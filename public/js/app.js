@@ -2236,7 +2236,8 @@ document.addEventListener('mousedown', e => {
   if (td && !td.classList.contains('editing') && !t.closest('button,input,a,select,textarea')) {
     if (UI.editing) commitEdit();
     if (!td.dataset.k || td.dataset.k === 'act' || td.dataset.k === 'color') return;
-    e.preventDefault(); selCell(td, true, e.shiftKey); DR = { type: 'sel' };
+    const closeSel = UI.sel.size > 0 && !e.shiftKey && !(e.ctrlKey || e.metaKey); if (closeSel) { UI.sel.clear(); UI.selAnchor = null; paintRowSel(); } // clicking a cell closes the selected-rows panel
+    e.preventDefault(); selCell(td, true, e.shiftKey); DR = { type: 'sel', closeSel };
   }
 });
 document.addEventListener('mouseover', e => {
@@ -2258,6 +2259,7 @@ document.addEventListener('mouseup', e => {
   if (!DR) return; const d = DR; DR = null; document.body.classList.remove('dragging', 'rowsizing'); $$('.gs .drop,.gs .dropb,.gs .fillp').forEach(x => x.classList.remove('drop', 'dropb', 'fillp'));
   if (d.type === 'rowmove') { if (d.moved && d.target != null) return moveRows([...UI.sel], d.target); if (UI.sel.size === 1) { UI.sel.clear(); UI.selAnchor = null; } else { UI.sel.clear(); UI.sel.add(d.id); } softRender(); return; }
   if (d.type === 'rowsel') { if (d.toggleOff && !d.moved) { UI.sel.clear(); UI.selAnchor = null; } softRender(); return; }
+  if (d.type === 'sel' && d.closeSel) { softRender(); return; }
   if (d.type === 'fill') return fillDown(d.to);
   if (d.type === 'rh') { if (d.nh) { const id = d.tr.dataset.rid; api('POST', '/rows/cells', { changes: [{ id, patch: { h: d.nh } }] }).then(r => r.rows.forEach(putRow)).catch(err => toast(err.message, '', 1)); } return; }
   if (d.type === 'col') { if (d.moved && d.target != null) return moveColumn(d.ci, d.target); const last = UI.vrows.length - 1; if (last < 0) return; if (d.shift && UI.anchor) return selRange(0, UI.anchor.ci, last, d.ci); return selRange(0, d.ci, last, d.ci); }
