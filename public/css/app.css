@@ -1471,3 +1471,32 @@ table.t th.num{text-align:right}
 .sysm{border:1px solid #e6f4ee;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;background:#fbfefc}.sysm b{font-size:18px}
 .sysbars{display:flex;align-items:flex-end;gap:3px;height:90px;border-bottom:1px solid var(--line)}.sysbars i{flex:1;max-width:34px;background:linear-gradient(180deg,#34d399,#059669);border-radius:3px 3px 0 0;min-height:2px}
 .sysbars.tall{height:140px}
+
+/* 1.8.3 — active filters are coloured */
+#main select.sel.fon,#main .search input.fon,#main input[type=search].fon{border-color:#059669!important;background-color:#ecfdf5!important;color:#065f46!important;font-weight:600;box-shadow:0 0 0 2px rgba(5,150,105,.15)}
+#main .search:has(input.fon) svg{color:#059669}
+.gs thead th:has(.hm.flt){background:#d1fae5!important;color:#065f46}
+.gs thead th:has(.hm.flt) .hl{font-weight:700}
+[data-theme=dark] #main select.sel.fon,[data-theme=dark] #main .search input.fon{background-color:rgba(5,150,105,.18)!important;color:#a7f3d0!important}
+[data-theme=dark] .gs thead th:has(.hm.flt){background:rgba(5,150,105,.25)!important;color:#a7f3d0}
+
+/* 1.8.4 — sheet tabs: sharp edges, light full colour on the open tab, no dark underline, hidden scrollbar */
+.xltabs{border-radius:0!important}
+.tbs{scrollbar-width:none!important;-ms-overflow-style:none}
+.tbs::-webkit-scrollbar{display:none!important;height:0!important}
+.tb{border-radius:0!important;border-bottom:0!important}
+.tb.on,.tb.master.on{background:#d1fae5!important;color:#065f46!important;box-shadow:none!important;border:0!important;font-weight:600}
+.tb.on .tm,.tb.on .tn{color:#047857}
+[data-theme=dark] .tb.on,[data-theme=dark] .tb.master.on{background:rgba(5,150,105,.25)!important;color:#a7f3d0!important}
+/* 1.8.5 — buttons never squeeze their text: they keep their size and the row wraps instead */
+.btn,.seg button,.tb,.chip,.pill{flex-shrink:0;white-space:nowrap}
+.bcard .ft{flex-wrap:wrap;row-gap:6px}
+.bcard .ft>.small{flex:1 1 100%;min-width:0}
+.xltool{flex-wrap:wrap!important;overflow:visible!important;row-gap:6px}
+.seg{flex-wrap:wrap;max-width:100%!important}
+.setapp .seg{max-width:100%!important}
+.fr2a{flex-wrap:wrap;row-gap:5px}
+.fc2a{grid-template-columns:repeat(auto-fit,minmax(78px,1fr))!important}
+.fc2a .btn.pri{grid-column:1/-1}
+.addrows{flex-wrap:wrap;row-gap:6px}
+.seg button{flex:1 0 auto!important;min-width:max-content}
