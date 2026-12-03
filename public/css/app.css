@@ -1500,3 +1500,11 @@ table.t th.num{text-align:right}
 .fc2a .btn.pri{grid-column:1/-1}
 .addrows{flex-wrap:wrap;row-gap:6px}
 .seg button{flex:1 0 auto!important;min-width:max-content}
+/* 1.8.6 — a colour-label filter that is switched on is coloured too */
+#main .colors button.on{background:#d1fae5!important;border-color:#059669!important;color:#065f46!important;font-weight:600;box-shadow:0 0 0 2px rgba(5,150,105,.15)}
+#main .btn.fon-btn{border-color:#059669!important;background:#ecfdf5!important;color:#065f46!important}
+/* 1.8.6 — a column with a filter on is coloured in the sheet / master sheet */
+.gs thead th.fcol{background:#d1fae5!important;color:#065f46!important}
+.gs thead th.hn.fcol .hl{font-weight:700}
+.gs thead th.hn.fcol .hm{color:#fff;background:#059669;border-radius:4px;opacity:1}
+[data-theme=dark] .gs thead th.fcol{background:rgba(5,150,105,.28)!important;color:#a7f3d0!important}
