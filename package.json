@@ -1,6 +1,6 @@
 {
   "name": "rarevo-crm",
-  "version": "1.6.0",
+  "version": "1.8.0",
   "description": "RAREVO CRM \u2014 multi-business lead CRM with Excel-style sheets, master sheet, Rarevo WhatsApp (view-only) and Meta ads connections",
   "main": "server/server.js",
   "scripts": {
