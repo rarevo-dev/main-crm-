@@ -252,7 +252,18 @@ function bizTabs(b) {
   const m = canManage(b.id);
   return [['overview', 'Overview', 'home'], ...(canMaster(b.id) ? [['master', 'Master sheet (everything)', 'master']] : []), ['sheets', 'Sheets', 'sheet'], ...(m ? [['live', 'Live sheet sync (Google / Excel)', 'link']] : []), ['appointments', 'Appointments', 'cal'], ['follow-ups', 'Follow-ups', 'cal'], ['clients', 'Clients & payments', 'chart'], ...(CAN(b.id, 'comm.viewOwn') || CAN(b.id, 'comm.viewAll') ? [['commissions', 'Commissions', 'chart']] : []), ...(CAN(b.id, 'perf.viewOwn') || CAN(b.id, 'perf.viewAll') ? [['performance', 'POC performance', 'chart']] : []), ...(m ? [['permissions', 'Permissions & access', 'lock'], ['config', 'Business configuration', 'gear']] : []), ...(canSources(b.id) ? [['sources', 'Connect to master', 'link']] : []), ['whatsapp', 'WhatsApp', 'wa'], ...(m ? [['web', 'Website & forms', 'globe'], ['meta', 'Meta ads', 'meta'], ['email', 'Email marketing', 'mail']] : []), ...(pperm('reports') ? [['reports', 'Reports', 'chart']] : []), ...(m ? [['auto', 'Automation', 'bolt'], ['syncs', 'Sync history & duplicates', 'sync'], ['team', 'Team & access', 'team'], ['activity', 'Activity log', 'log'], ['settings', 'Settings', 'gear']] : [])];
 }
+// colour every filter that is switched on (dropdown not on its first "All…" choice, search box with text)
+function markFilters(root) {
+  (root || document).querySelectorAll('#main select.sel, #main .search input, #main input[type=search]').forEach(el => {
+    if (el.closest('#modal, .form, .pop, .selp, .drawer, td')) return;
+    const first = el.tagName === 'SELECT' && el.options[0] ? el.options[0].text.trim() : '', on = el.tagName === 'SELECT' ? (el.options.length > 1 && el.selectedIndex > 0 && /^(all|any|everyone|every|no filter)\b/i.test(first)) : !!el.value.trim();
+    el.classList.toggle('fon', on);
+  });
+}
+document.addEventListener('change', e => { if (e.target.matches && e.target.matches('#main select.sel')) markFilters(); });
+document.addEventListener('input', e => { if (e.target.matches && e.target.matches('#main .search input, #main input[type=search]')) markFilters(); });
 function after() {
+  try { markFilters(); } catch (e) {}
   if (R.page === 'biz' && R.tab === 'sources' && UI.src && UI.src.step === 'map') requestAnimationFrame(srcLines);
   if (R.page === 'biz' && R.tab === 'sources' && UI.src && UI.src.step === 'shmap') requestAnimationFrame(shLines);
   if (R.page === 'biz' && R.tab === 'whatsapp') { const b = B(R.bid); if (b && b.rarevo && !UI.wa[b.id]) loadContacts(b.id); }
@@ -302,7 +313,7 @@ function vHome() {
   const recent = sup && (X.recent || []).length ? `<div class="card recent"><div class="ch"><h2>Recent business activity</h2><span class="sp"></span>${sperm('audit') ? '<button class="btn sm" data-act="actall">All activity</button>' : ''}</div><div class="list">${X.recent.map(a => `<div class="li"><div class="tx"><b>${esc(a.what)}</b><small>${esc(a.name || '')}${a.bid && B(a.bid) ? ' · ' + esc(B(a.bid).name) : ''} · ${esc(rel(a.at))}</small></div></div>`).join('')}</div></div>` : '';
   return `<div class="ph"><div class="t"><h1 class="row">${ic('n_biz')} ${sup ? esc(brandOf().name) + ' — Super Admin' : 'Businesses'}</h1><p>${sup ? 'Every business you manage. Open one to work in its sheets, or use ⋯ on a card for logins, access and status.' : 'Your businesses.'}</p></div>
    <div class="row">${sup ? `<button class="btn" data-go="/team">${ic('team')}All users</button>${sperm('businesses') ? `<button class="btn pri" data-act="addbiz">${ic('plus')}Add business</button>` : ''}` : ''}</div></div>
-  ${stats}${sup ? sysCard(true) : ''}
+  ${stats}
   <div class="row" style="margin-bottom:10px"><input class="inp search" type="search" placeholder="Search name, ID, industry, number…" data-act="homeq" value="${esc(UI.home.q)}">
    <div class="chips">${[['all', 'All', list.length], ['active', 'Active', cnt('active')], ['onboarding', 'Onboarding', cnt('onboarding')], ['paused', 'Paused', cnt('paused')], ...(cnt('revoked') ? [['revoked', 'Revoked', cnt('revoked')]] : [])].map(([k, l, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="homef" data-v="${k}">${l} <span class="n">${n}</span></button>`).join('')}</div></div>
   <div class="bgrid">${shown.map(bcard).join('')}${sup && sperm('businesses') ? `<div class="addcard" data-act="addbiz" role="button" tabindex="0"><span class="plus">+</span><b>Add business</b><span class="small">Details · WhatsApp · Meta · Sheets</span></div>` : ''}</div>
