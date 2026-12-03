@@ -225,10 +225,12 @@ function render() {
   const bizPage = R.page === 'biz', sheetPage = bizPage && ['sheets', 'master'].includes(R.tab);
   const bc = document.body.classList; bc.toggle('app-on', true); bc.toggle('sb-c', sbCollapsed()); bc.remove('sb-open');
   if (bizPage && B(R.bid)) UI.lastBiz = R.bid;
+  const sbn0 = $('.sbn'), sbTop = sbn0 ? sbn0.scrollTop : (UI.sbTop || 0);
   $('#app').innerHTML = sidebar() + `<div class="mainc">${top()}<main class="wrap${bizPage ? ' biz' : ''}${sheetPage ? ' sheetpage' : ''}" id="main">${body}</main></div>`;
   for (const c of $$('table.stk td')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i++; const h = c.closest('table').querySelector('thead tr'); c.dataset.l = h && h.cells[i] ? h.cells[i].textContent : ''; }
   document.body.style.overflow = UI.fs && R.page === 'biz' && ['sheets', 'master'].includes(R.tab) ? 'hidden' : '';
   if (UI.cur && $('.gs')) { const ri = (UI.vrows || []).indexOf(UI.cur.rid), ci = (UI.dcols || []).findIndex(c => c.k === UI.cur.k); if (ri >= 0 && ci >= 0) { const keep = UI.rng; UI.anchor = { ri, ci }; UI.focus = UI.focus && keep ? UI.focus : UI.anchor; UI.rng = keep && keep.r2 < UI.vrows.length && keep.c2 < UI.dcols.length ? keep : normR(UI.anchor, UI.anchor); paint(); } else { UI.cur = null; UI.anchor = null; } } else if (!$('.gs')) { UI.anchor = null; }
+  { const sbn = $('.sbn'); if (sbn) { sbn.scrollTop = sbTop; UI.sbTop = sbTop; const on = sbn.querySelector('.on,[aria-current]'); if (on) { const a = on.offsetTop, h = on.offsetHeight; if (a < sbn.scrollTop || a + h > sbn.scrollTop + sbn.clientHeight) on.scrollIntoView({ block: 'nearest' }); } sbn.onscroll = () => { UI.sbTop = sbn.scrollTop; }; } }
   after();
   if (vOn() && $('.gs')) { const old = UI.rh; vMeasure(); if (UI.vlist && UI.rh !== old) UI.voff = vOffsets(UI.vlist); vRender(true); }
 }
@@ -2703,7 +2705,7 @@ function presHtml(sc) {
   return `<span class="small muted">Active now</span>${av({ ...me, where: at, name: me.name + ' (you)' }, 'me')}${same.map(p => av(p, 'on')).join('')}${other.map(p => av(p, 'off')).join('')}${here.length ? '' : '<span class="small muted">only you</span>'}`;
 }
 async function presTick() {
-  if (!S.me || document.hidden) return; const sc = UI.scopes && UI.scopes[UI.curScope]; let where = sc ? sc.bid + ':' + sc.sid : (R.bid ? R.bid + ':' + (R.tab || '') : '');
+  if (!S || !S.me || document.hidden) return; const sc = UI.scopes && UI.scopes[UI.curScope]; let where = sc ? sc.bid + ':' + sc.sid : (R.bid ? R.bid + ':' + (R.tab || '') : '');
   if (!where) where = 'x:' + (R.page || ''); try { const r = await api('GET', '/presence?where=' + encodeURIComponent(where)); UI.pres = r.here || []; const el = $('#presBar'); if (el) el.innerHTML = presHtml(sc);
     // someone changed data since our last load → pull once (only on live pages, and never while you are editing)
     const others = UI.rev != null && r.rev - UI.rev > (UI.myW || 0); UI.myW = 0; if (UI.rev == null) UI.rev = r.rev; else if (others || UI.stale) { UI.rev = r.rev; UI.stale = false; if (R && (R.page === 'home' || (R.page === 'biz' && LIVE_TABS.includes(R.tab))) && !UI.editing && $('#modal').hidden && !typing() && !UI.popEl && !UI.fuSel.size) { if (UI.fin) Object.keys(UI.fin).forEach(k => { UI.fin[k].at = 0; }); refresh(); } else UI.stale = true; } else UI.rev = r.rev; } catch (e) {}
