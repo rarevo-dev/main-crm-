@@ -254,9 +254,12 @@ function bizTabs(b) {
 }
 // colour every filter that is switched on (dropdown not on its first "All…" choice, search box with text)
 function markFilters(root) {
+  { let st = document.getElementById('fcolStyle'); if (!st) { st = document.createElement('style'); st.id = 'fcolStyle'; document.head.append(st); }
+    const ks = document.querySelector('.gs') && UI.fcolKeys ? [...UI.fcolKeys] : [];
+    st.textContent = ks.map(k => `.gs td.c[data-k="${CSS.escape(k)}"]`).join(',') + (ks.length ? '{box-shadow:inset 0 0 0 999px rgba(5,150,105,.07)}' : ''); }
   (root || document).querySelectorAll('#main select.sel, #main .search input, #main input[type=search]').forEach(el => {
     if (el.closest('#modal, .form, .pop, .selp, .drawer, td')) return;
-    const first = el.tagName === 'SELECT' && el.options[0] ? el.options[0].text.trim() : '', on = el.tagName === 'SELECT' ? (el.options.length > 1 && el.selectedIndex > 0 && /^(all|any|everyone|every|no filter)\b/i.test(first)) : !!el.value.trim();
+    const first = el.tagName === 'SELECT' && el.options[0] ? el.options[0].text.trim() : '', blank = el.tagName === 'SELECT' && el.options[0] && el.options[0].value === '', on = el.tagName === 'SELECT' ? (el.options.length > 1 && el.selectedIndex > 0 && (blank || /^(all|any|everyone|every|no filter)\b/i.test(first))) : !!el.value.trim();
     el.classList.toggle('fon', on);
   });
 }
@@ -531,6 +534,8 @@ function grid(sc) {
   const tw = 46 + cols.reduce((a, c) => a + c.w, 0) + 0;
   // organised toolbar: search · filters · sort | add row · add column · import · export · view · more
   const fkeys = Object.keys(g).filter(x => ['dr', 'st', 'pr', 'src', 'ow', 'shf', 'col'].includes(x) || x.startsWith('cf:')).filter(x => g[x]);
+  // columns that have a filter on (filter bar, Excel-style column filter, custom-column filter) are coloured
+  const FK = new Set([...fkeys.map(x => ({ dr: 'added', st: 'status', pr: 'priority', src: 'source', ow: 'owner', shf: 'sheet', col: 'color' })[x] || (x.startsWith('cf:') ? x.slice(3) : '')), ...(g.sg ? ['source'] : []), ...Object.keys(g).filter(x => x.startsWith('xf:') && Array.isArray(g[x])).map(x => x.slice(3))].filter(Boolean)); UI.fcolKeys = FK;
   const fOpen = UI.fopen && UI.fopen[k] !== undefined ? UI.fopen[k] : fkeys.length > 0;
   const sortL = (UI.cols[g.sort] || {}).l || (g.sort === 'pos' ? 'Sheet order' : g.sort === 'added' ? 'Date added' : g.sort);
   const canCol = single && m && !isViewer(), canImp = (single ? (m || (pperm('upload') && sheetPerm(SH(sc.sid)) === 'edit')) : m) && sc.bid;
@@ -550,11 +555,11 @@ function grid(sc) {
    ${!single ? `<label class="sw small"><input type="checkbox" data-act="allcols" data-g="${esc(k)}" ${g.allCols ? 'checked' : ''}>All columns</label>` : ''}</div>` : ''}
   <div class="fbar"><div class="fmt">${[['fmtb', 'bold', 'Bold (Ctrl+B)'], ['fmti', 'italic', 'Italic (Ctrl+I)'], ['fmtu', 'und', 'Underline (Ctrl+U)'], ['fmta', 'alg', 'Align left / centre / right'], ['fmtc', 'txtc', 'Text colour'], ['fmtfill', 'fill', 'Row fill colour'], ['fmtclear', 'clear', 'Clear formatting']].map(([a, i2, t2]) => `<button class="fb" data-act="${a}" title="${t2}" aria-label="${t2}">${ic(i2)}</button>`).join('')}</div><input class="namebox" id="nameBox" readonly value="" aria-label="Cell"><span class="fx">fx</span><input class="fxin" id="fx" placeholder="Select a cell — double-click or start typing to edit" aria-label="Cell value"></div>
   <div class="sheetwrap ${UI.wrap ? 'wrapon' : ''} ${UI.frz ? 'frz' : ''}"><table class="gs" style="width:${tw}px"><colgroup><col style="width:46px">${cols.map(c => `<col data-k="${esc(c.k)}" style="width:${c.w}px">`).join('')}</colgroup>
-   <thead><tr class="lt"><th class="corner" data-act="selallcells" title="Select all"></th>${cols.map(c => `<th class="${c.letter ? 'lc' : 'nol'}" ${c.letter ? `data-ci="${UI.dcols.indexOf(c)}" title="Click to select column · drag to move · right-click for options"` : ''}>${c.letter || ''}${c.k !== 'act' && c.k !== 'color' ? `<span class="rz" data-rk="${esc(c.k)}"></span>` : ''}</th>`).join('')}${single && m ? '<th></th>' : ''}</tr>
+   <thead><tr class="lt"><th class="corner" data-act="selallcells" title="Select all"></th>${cols.map(c => `<th class="${c.letter ? 'lc' : 'nol'}${FK.has(c.k) ? ' fcol' : ''}" ${c.letter ? `data-ci="${UI.dcols.indexOf(c)}" title="Click to select column · drag to move · right-click for options"` : ''}>${c.letter || ''}${c.k !== 'act' && c.k !== 'color' ? `<span class="rz" data-rk="${esc(c.k)}"></span>` : ''}</th>`).join('')}${single && m ? '<th></th>' : ''}</tr>
    <tr class="hd"><th class="rnh" data-act="selallrows" data-g="${esc(k)}" title="Select all rows" aria-label="Select all rows">${allSel ? '✓' : ''}</th>${cols.map(c => {
      if (c.k === 'act' || c.k === 'color') return '<th></th>';
      const ren = single && m && (c.built || c.def);
-     return `<th class="hn" ${ren ? `data-ren="${esc(c.k)}" data-sid="${esc(sc.sid)}" title="Double-click to rename"` : ''}><span class="hl">${esc(c.l)}${c.req ? ' <span style="color:var(--red)" title="Required">*</span>' : ''}</span>${c.lock ? '<span class="lk" title="Locked by the business admin">🔒</span>' : ''}${g.sort === c.k ? `<span class="ar">${g.dir > 0 ? '↑' : '↓'}</span>` : ''}<button class="hm ${Array.isArray(g['xf:' + c.k]) ? 'flt' : ''}" data-act="colfilt" data-g="${esc(k)}" data-v="${esc(c.k)}" aria-label="Filter and column menu" title="Filter">▾</button></th>`;
+     return `<th class="hn${FK.has(c.k) ? ' fcol' : ''}" ${ren ? `data-ren="${esc(c.k)}" data-sid="${esc(sc.sid)}" title="Double-click to rename"` : ''}><span class="hl">${esc(c.l)}${c.req ? ' <span style="color:var(--red)" title="Required">*</span>' : ''}</span>${c.lock ? '<span class="lk" title="Locked by the business admin">🔒</span>' : ''}${g.sort === c.k ? `<span class="ar">${g.dir > 0 ? '↑' : '↓'}</span>` : ''}<button class="hm ${Array.isArray(g['xf:' + c.k]) ? 'flt' : ''}" data-act="colfilt" data-g="${esc(k)}" data-v="${esc(c.k)}" aria-label="Filter and column menu" title="Filter">▾</button></th>`;
    }).join('')}</tr></thead>
    <tbody id="tb-${esc(k)}">${gbody(sc, rows, cols)}</tbody></table></div>
 
