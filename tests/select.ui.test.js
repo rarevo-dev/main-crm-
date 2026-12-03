@@ -71,6 +71,9 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   ok(await p.evaluate(() => window.__crm.UI.vrows.length) === n0 + 107, 'custom number of rows');
   // master sheet works the same
   await p.keyboard.press('Escape'); await p.goto(BASE + `/#/b/${bid}/master`); await p.waitForSelector('.gs tbody tr[data-rid]'); await p.click(num(1)); await p.waitForSelector('.selp'); ok(true, 'same on the master sheet');
+  // clicking a normal cell closes the selected-rows panel; shift-click keeps it
+  await p.click('.gs tbody tr[data-rid] >> nth=4 >> td.c >> nth=3'); await p.waitForTimeout(500); ok(!(await p.$('.selp')), 'clicking a cell closes the row panel');
+  await p.click(num(2)); await p.waitForSelector('.selp'); await p.click('.gs tbody tr[data-rid] >> nth=5 >> td.c >> nth=3', { modifiers: ['Shift'] }); await p.waitForTimeout(400); ok(!!(await p.$('.selp')), 'shift-click keeps the row panel');
   ok(!errs.length, 'no page errors: ' + errs.join(' | '));
   await b.close(); console.log(`select UI: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
