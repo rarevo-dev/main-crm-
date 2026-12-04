@@ -1508,3 +1508,30 @@ table.t th.num{text-align:right}
 .gs thead th.hn.fcol .hl{font-weight:700}
 .gs thead th.hn.fcol .hm{color:#fff;background:#059669;border-radius:4px;opacity:1}
 [data-theme=dark] .gs thead th.fcol{background:rgba(5,150,105,.28)!important;color:#a7f3d0!important}
+
+/* 1.9.0 — Server & usage: "Your setup" */
+.setup .setupgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.setup .setupgrid>div{border:1px solid var(--line,#e5e7eb);padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.setup .setupgrid .k{font-size:11.5px;color:var(--muted,#64748b);font-weight:600}
+.setup .setupgrid b{font-size:14px;overflow-wrap:anywhere}
+.setup .setuph{font-size:13px;margin:14px 0 6px}
+.setup .setupcmd{user-select:all;padding:2px 6px}
+.setup .setuplog{white-space:pre-wrap;font-size:11.5px;background:var(--bg2,#f8fafc);border:1px solid var(--line,#e5e7eb);padding:8px 10px;margin:6px 0 0;max-height:220px;overflow:auto}
+.setup tr.sub td{padding-top:0;border-top:0}
+.setup .pill{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;background:#f1f5f9;color:#475569;white-space:nowrap}
+.setup .pill.ok{background:#d1fae5;color:#065f46}.setup .pill.bad{background:#fee2e2;color:#991b1b}
+.setup .small.bad{color:#b91c1c;font-weight:600}
+.setup .setupjobs{margin:0;padding-left:18px}.setup .setupjobs li{margin:2px 0;overflow-wrap:anywhere}
+[data-theme=dark] .setup .pill{background:rgba(148,163,184,.18);color:#cbd5e1}[data-theme=dark] .setup .pill.ok{background:rgba(5,150,105,.25);color:#a7f3d0}[data-theme=dark] .setup .pill.bad{background:rgba(220,38,38,.25);color:#fecaca}
+
+/* 1.9.0 — Your setup: WhatsApp activity, storage */
+.setup b.bad,.setup td.bad{color:#b91c1c}
+.setup .wadays{display:flex;gap:8px;margin-top:10px;align-items:flex-end;flex-wrap:wrap}
+.setup .wad{flex:1 1 70px;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:60px}
+.setup .wab{height:80px;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px;border-bottom:1px solid var(--line,#e5e7eb)}
+.setup .wab i{width:14px;display:block;min-height:1px}
+.setup .wab i.in,.setup .lg.in{background:#059669}.setup .wab i.out,.setup .lg.out{background:#93c5fd}
+.setup .wad span{font-size:11.5px;color:var(--muted,#64748b)}.setup .wad small{font-size:11px}
+.setup .lg{display:inline-block;width:10px;height:10px;vertical-align:-1px;margin:0 2px 0 6px}
+.setup .sysbar{height:8px;background:var(--bg2,#f1f5f9);overflow:hidden}.setup .sysbar i{display:block;height:100%;background:#059669}
+.setup .sysbar.sm{height:6px}
