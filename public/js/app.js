@@ -4314,6 +4314,7 @@ function vServer() {
   return `<div class="ph"><div class="t"><h1 class="row">${ic('n_report')} Server & usage</h1><p>How busy the server is, who uses it, and how much traffic each business makes.</p></div>
     <div class="seg" role="group" aria-label="Period">${RLA.map(([k, l]) => `<button class="${String(rg) === k ? 'on' : ''}" data-act="sysrange" data-v="${k}">${l}</button>`).join('')}</div></div>
    ${card}
+   ${setupHtml(X.setup)}
    <div class="kpis">${[['Requests · ' + lab, num(T.n), X.daysIn > 1 ? `about ${num(Math.round(T.n / X.daysIn))} a day` : ''], ['Traffic · ' + lab, kb(T.out + T.in), `${kb(T.out)} sent · ${kb(T.in)} received`], ['Businesses using it', num((X.per || []).filter(b => !['system', 'public'].includes(b.id)).length), lab.toLowerCase()], ['People active', num((X.users || []).length), lab.toLowerCase()]].map(([l, v2, s2]) => `<div class="kpi"><small>${l}</small><b>${v2}</b><span>${s2}</span></div>`).join('')}</div>
    <div class="card" style="margin-bottom:12px"><div class="ch"><h2>Requests per day</h2><span class="small muted">hover a bar for the numbers</span></div><div class="sysbars tall">${days.map(d => `<i style="height:${Math.max(2, d.n / mx * 100)}%" title="${esc(d.d)}: ${num(d.n)} requests · ${kb(d.in + d.out)}"></i>`).join('') || '<span class="small muted">No data yet</span>'}</div><div class="axis"><span>${esc(days[0] ? days[0].d : '')}</span><span>${esc(days.length ? days[days.length - 1].d : '')}</span></div></div>
    <div class="card p0" style="margin-bottom:12px"><div class="ch" style="padding:12px 14px 4px"><h2>Usage by business · ${esc(lab)}</h2></div><div class="scroll"><table class="t"><thead><tr><th>Business</th><th class="num">Records</th><th class="num">Requests</th><th class="num">Sent</th><th class="num">Received</th><th class="num">Total traffic</th><th style="width:24%">Share of requests</th></tr></thead><tbody>
@@ -4323,6 +4324,98 @@ function vServer() {
    <div class="card p0" style="margin-top:12px"><div class="ch" style="padding:12px 14px 4px"><h2>Containers on the VPS (right now)</h2>${C ? `<span class="small muted">updated ${esc(rel(C.at))}</span>` : ''}</div>
     ${C && C.list.length ? `<div class="scroll"><table class="t"><thead><tr><th>Container</th><th class="num">CPU</th><th>Memory</th><th class="num">Memory %</th><th>Network in / out</th><th>Disk read / write</th></tr></thead><tbody>${C.list.map(c => `<tr><td><b>${esc(c.Name || c.Container || '')}</b></td><td class="num">${esc(c.CPUPerc || '')}</td><td class="small">${esc(c.MemUsage || '')}</td><td class="num">${esc(c.MemPerc || '')}</td><td class="small">${esc(c.NetIO || '')}</td><td class="small">${esc(c.BlockIO || '')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="small muted" style="padding:6px 14px 14px">${X.host === 'vps' ? 'No container data yet. Run the setup script again — it adds a 1-minute job that records <code>docker stats</code> for every container.' : 'Shown when the CRM runs on your VPS.'}</div>`}</div>`;
 }
+// "Your setup": the server, each app (version, GitHub, last update, auto-update), web addresses with HTTPS, backups, scheduled jobs.
+// Written on the VPS by deploy/server-info.py every few minutes; no passwords or keys are ever included.
+function setupHtml(G) {
+  const kb = b => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round((b || 0) / 1024) + ' KB';
+  const when = t => t ? rel(Date.parse(t)) : '—', up = sec => { if (sec == null) return '—'; const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600); return d ? `${d}d ${h}h` : `${h}h ${Math.floor(sec % 3600 / 60)}m`; };
+  const repo = r => { const m = /(?:github\.com|github-[\w-]+)[:/](.+?)(\.git)?$/.exec(r || ''); return m ? `<a href="https://github.com/${esc(m[1])}" target="_blank" rel="noopener">${esc(m[1])}</a>` : esc(r || '—'); };
+  const head = `<div class="ch"><h2>Your setup</h2>${G ? `<span class="small muted">checked ${esc(rel(G.at))}</span>` : ''}</div>`;
+  if (!G) return `<div class="card setup" style="margin-bottom:12px">${head}<p class="small muted" style="margin:0">Server details appear here within about 5 minutes of the next automatic check on the VPS (it runs <code>deploy/server-info.py</code> from the auto-update). Nothing to do if auto-update is on.</p></div>`;
+  const H = G.host || {}, apps = G.apps || [], doms = G.domains || [], B = G.backups || {}, J = G.jobs || [];
+  const daysLeft = t => t ? Math.floor((Date.parse(t) - Date.now()) / 86400000) : null;
+  const domRows = doms.map(d => { const ok = d.status >= 200 && d.status < 400, dl = daysLeft(d.certExpires);
+    return `<tr><td><a href="https://${esc(d.host)}" target="_blank" rel="noopener"><b>${esc(d.host)}</b></a></td><td>${ok ? `<span class="pill ok">Online · ${d.status}</span>` : `<span class="pill bad">${d.status ? 'Error ' + d.status : 'Not reachable'}</span>`}</td><td class="num">${d.ms != null ? num(d.ms) + ' ms' : '—'}</td><td>${d.certExpires ? `${esc(new Date(d.certExpires).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))} <span class="small ${dl < 15 ? 'bad' : 'muted'}">(${dl} days left)</span>` : '<span class="muted">—</span>'}</td></tr>`; }).join('');
+  const appRows = apps.map(a => `<tr><td><b>${esc(a.name)}</b><div class="small muted"><code>${esc(a.dir)}</code></div></td><td>${a.version ? esc(a.version) : '<span class="muted">—</span>'}</td><td>${repo(a.remote)}${a.branch ? `<div class="small muted">branch ${esc(a.branch)}</div>` : ''}</td>
+     <td>${a.commit ? `<code class="small">${esc(a.commit)}</code> ${esc(a.commitMessage || '')}<div class="small muted">${esc(when(a.commitDate))}</div>` : '<span class="muted">—</span>'}</td>
+     <td>${a.autoUpdate ? '<span class="pill ok">On · every 2 min</span>' : '<span class="pill">Off</span>'}${(a.localChanges || []).length ? `<div class="small muted" title="${esc(a.localChanges.join('\n'))}">${a.localChanges.length} file(s) changed on the server</div>` : ''}</td></tr>
+     ${(a.updateLog || []).length ? `<tr class="sub"><td colspan="5"><details><summary class="small">Update log · last ${a.updateLog.length} lines</summary><pre class="setuplog">${esc(a.updateLog.join('\n'))}</pre></details></td></tr>` : ''}`).join('');
+  const ssh = `ssh -o ServerAliveInterval=30 -p ${H.sshPort || 22} root@${H.ip || 'SERVER-IP'}`;
+  return `<div class="card setup" style="margin-bottom:12px">${head}
+    <div class="setupgrid">
+      <div><span class="k">Server</span><b>${esc(H.ip || '—')}</b><span class="small muted">${esc(H.hostname || '')}</span></div>
+      <div><span class="k">SSH port</span><b>${esc(H.sshPort || '—')}</b><span class="small muted">user root</span></div>
+      <div><span class="k">System</span><b>${esc(H.os || '—')}</b><span class="small muted">${esc(H.cpus ? H.cpus + ' cores · ' : '')}${esc(H.timezone || '')}</span></div>
+      <div><span class="k">Running for</span><b>${up(H.uptime)}</b><span class="small muted">since last restart</span></div>
+      <div><span class="k">Docker</span><b>${esc(H.docker || '—')}</b><span class="small muted">all apps run in containers</span></div>
+    </div>
+    <div class="small" style="margin:10px 0 4px">Log in from your PC (PowerShell): <code class="setupcmd">${esc(ssh)}</code> <button class="btn xs" data-act="copytxt" data-v="${esc(ssh)}">Copy</button></div>
+    <h3 class="setuph">Apps on this server</h3>
+    <div class="scroll"><table class="t"><thead><tr><th>App</th><th>Version</th><th>GitHub</th><th>Last update</th><th>Auto-update</th></tr></thead><tbody>${appRows || '<tr><td colspan="5" class="muted">No apps found</td></tr>'}</tbody></table></div>
+    <h3 class="setuph">Web addresses</h3>
+    <div class="scroll"><table class="t"><thead><tr><th>Address</th><th>Status</th><th class="num">Response</th><th>HTTPS certificate</th></tr></thead><tbody>${domRows || '<tr><td colspan="4" class="muted">No web addresses found</td></tr>'}</tbody></table></div>
+    ${waHtml(G.whatsapp)}
+    ${storageHtml(G.storage, kb)}
+    ${contHtml(G.containers)}
+    <div class="g2" style="margin-top:12px">
+      <div><h3 class="setuph" style="margin-top:0">Backups</h3><div class="small">${B.daily ? '<span class="pill ok">Daily backup on</span>' : '<span class="pill bad">Daily backup off</span>'} · kept 14 days</div>
+        <div class="small" style="margin-top:6px">${B.latest ? `Latest: <b>${esc(B.latest)}</b> · ${kb(B.latestBytes)} · ${esc(when(B.latestAt))}` : 'No backups yet'}</div>
+        <div class="small muted">${num(B.count || 0)} files · ${kb(B.totalBytes)} in <code>${esc(B.dir || '')}</code> (on this same server — keep a copy elsewhere too)</div></div>
+      <div><h3 class="setuph" style="margin-top:0">Scheduled jobs</h3>${J.length ? `<ul class="small setupjobs">${J.map(j => `<li><code>${esc(j.file.split('/').pop())}</code> <span class="muted">${esc(j.line)}</span></li>`).join('')}</ul>` : '<div class="small muted">None found</div>'}</div>
+    </div>
+    <details class="small" style="margin-top:10px"><summary><b>Useful commands</b> (run on the server after logging in)</summary><pre class="setuplog">${esc([
+      '# Update by hand (normally automatic)',
+      'cd /opt/rarevo-crm && bash deploy/update.sh',
+      'cd /opt/rarevo-whatsapp && git pull && docker compose up -d --build forgecrm-backend forgecrm-frontend',
+      '', '# See what is running', 'docker ps',
+      '', '# Logs', 'docker logs --tail 50 rarevo-crm', 'docker logs --tail 50 rarevo-whatsapp-forgecrm-backend-1',
+      'cat /opt/rarevo-crm/backups/auto-update.log', 'cat /opt/wa-auto-update.log',
+      '', '# Never run: docker compose ... --remove-orphans  (it removes Caddy = both sites go offline)'].join('\n'))}</pre></details>
+  </div>`;
+}
+// WhatsApp platform activity (messages received / sent / failed per day, per business today, automations, broadcasts)
+function waHtml(W) {
+  if (!W) return `<h3 class="setuph">WhatsApp activity</h3><div class="small muted">Not available yet (the WhatsApp database container was not found or is starting).</div>`;
+  const days = (W.days || []).slice(-7), today = days.find(d => d.d === new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)) || { in: 0, out: 0, failed: 0, read: 0, contacts: 0 };
+  const mx = Math.max(1, ...days.map(d => d.in + d.out)), pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const obj = o => Object.entries(o || {}), sum = o => obj(o).reduce((t, [, n]) => t + n, 0);
+  const dd = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' });
+  return `<h3 class="setuph">WhatsApp activity</h3>
+    <div class="setupgrid">
+      <div><span class="k">Received today</span><b>${num(today.in)}</b><span class="small muted">${num(today.contacts)} customers</span></div>
+      <div><span class="k">Sent today</span><b>${num(today.out)}</b><span class="small muted">${pct(today.read, today.out)} read</span></div>
+      <div><span class="k">Failed to send today</span><b class="${today.failed ? 'bad' : ''}">${num(today.failed)}</b><span class="small muted">${pct(today.failed, today.out)} of sent</span></div>
+      <div><span class="k">Automation runs today</span><b>${num(sum(W.automationsToday))}</b><span class="small muted">${obj(W.automationsToday).map(([k, n]) => `${esc(k)} ${num(n)}`).join(' · ') || 'none'}</span></div>
+      <div><span class="k">Broadcast messages today</span><b>${num(sum(W.broadcastsToday))}</b><span class="small muted">${obj(W.broadcastsToday).map(([k, n]) => `${esc(k)} ${num(n)}`).join(' · ') || 'none'}</span></div>
+      <div><span class="k">All time</span><b>${num(W.messagesTotal)}</b><span class="small muted">messages · ${num(W.contacts)} customers</span></div>
+    </div>
+    ${days.length ? `<div class="wadays">${days.map(d => `<div class="wad" title="${esc(dd(d.d))}: ${num(d.in)} received, ${num(d.out)} sent, ${num(d.failed)} failed"><div class="wab"><i class="in" style="height:${d.in / mx * 100}%"></i><i class="out" style="height:${d.out / mx * 100}%"></i></div><span>${esc(dd(d.d))}</span><small>${num(d.in)} / ${num(d.out)}</small></div>`).join('')}</div>
+      <div class="small muted" style="margin-top:4px"><i class="lg in"></i> received <i class="lg out"></i> sent · last 7 days, India time</div>` : ''}
+    ${(W.businesses || []).length ? `<div class="scroll" style="margin-top:8px"><table class="t"><thead><tr><th>Business · today</th><th class="num">Received</th><th class="num">Sent</th><th class="num">Failed</th><th class="num">Daily limit</th></tr></thead><tbody>${W.businesses.map(b => `<tr><td><b>${esc(b.name)}</b></td><td class="num">${num(b.in)}</td><td class="num">${num(b.out)}</td><td class="num ${b.failed ? 'bad' : ''}">${num(b.failed)}</td><td class="num">${b.limit ? num(b.limit) + (b.out >= b.limit * 0.8 ? ' <span class="small bad">near limit</span>' : '') : '<span class="muted">none</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
+// Storage: disk, each app's folders, WhatsApp volumes (database, media), Docker images / build cache
+function storageHtml(S, kb) {
+  if (!S) return '';
+  const D = S.disk || {}, used = (D.total || 0) - (D.free || 0), pc = D.total ? Math.round(used / D.total * 100) : 0;
+  const rows = [...(S.folders || []).map(f => [f.name, f.path, f.bytes]), ...(S.volumes || []).map(v => [v.name.replace(/^rarevo-whatsapp_/, 'WhatsApp · '), 'Docker volume', v.bytes])].filter(r => r[2] != null).sort((a, b) => b[2] - a[2]);
+  const mx = Math.max(1, ...rows.map(r => r[2]));
+  return `<h3 class="setuph">Storage <span class="small muted" style="font-weight:400">· sizes counted ${esc(rel(Date.parse(S.checkedAt)))}</span></h3>
+    <div class="small" style="margin-bottom:6px"><b>Disk:</b> ${kb(used)} used of ${kb(D.total)} (${pc}%) · ${kb(D.free)} free</div>
+    <div class="sysbar"><i style="width:${pc}%"></i></div>
+    <div class="scroll" style="margin-top:8px"><table class="t"><thead><tr><th>What</th><th>Where</th><th class="num">Size</th><th style="width:30%"></th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r[0])}</b></td><td class="small muted"><code>${esc(r[1])}</code></td><td class="num">${kb(r[2])}</td><td><div class="sysbar sm"><i style="width:${Math.max(1, r[2] / mx * 100)}%"></i></div></td></tr>`).join('')}
+      ${(S.docker || []).map(d => `<tr><td><b>Docker ${esc(String(d.type || '').toLowerCase())}</b></td><td class="small muted">${esc(d.count)} total · ${esc(d.active)} in use</td><td class="num">${esc(d.size)}</td><td class="small muted">${esc(d.reclaimable)} can be freed</td></tr>`).join('')}</tbody></table></div>`;
+}
+// Every container on the VPS (running and stopped)
+function contHtml(L) {
+  if (!L) return '';
+  const run = L.filter(c => c.state === 'running').length, bad = L.filter(c => c.state !== 'running' || /unhealthy|restarting/i.test(c.status || ''));
+  return `<h3 class="setuph">Containers · ${run} running${L.length - run ? `, ${L.length - run} stopped` : ''}</h3>
+    <div class="scroll"><table class="t"><thead><tr><th>Container</th><th>Status</th><th>Image</th><th>Ports</th><th>Created</th></tr></thead><tbody>${L.map(c => {
+      const ok = c.state === 'running' && !/unhealthy|restarting/i.test(c.status || '');
+      return `<tr><td><b>${esc(c.name)}</b></td><td>${ok ? `<span class="pill ok">${esc(c.status)}</span>` : `<span class="pill bad">${esc(c.status || c.state)}</span>`}</td><td class="small"><code>${esc(c.image)}</code></td><td class="small">${(c.ports || []).map(esc).join(', ') || '<span class="muted">—</span>'}</td><td class="small muted">${esc(c.created || '')}</td></tr>`; }).join('')}</tbody></table></div>
+    ${bad.length ? `<div class="small bad" style="margin-top:4px">${bad.length} container(s) not running normally — check <code>docker ps -a</code> and its logs.</div>` : ''}`;
+}
+A.copytxt = el => { const v = el.dataset.v; Promise.resolve().then(() => navigator.clipboard.writeText(v)).then(() => toast('Copied'), () => toast('Select the command and copy it', 'Your browser blocked automatic copying')); };
 A.sysrange = el => { UI.sysR = el.dataset.v; render(); };
 A.sysrefresh = () => { UI.sysAt = 0; render(); };
 window.__crm = { get S() { return S; }, get UI() { return UI; }, open: id => detail(id), render: () => render() };
