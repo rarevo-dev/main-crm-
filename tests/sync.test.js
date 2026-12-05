@@ -41,6 +41,17 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   ok(cv.status === 200, 'conversion recorded ' + JSON.stringify(cv.body).slice(0, 200));
   ok(String(r.data[C('Sale Amount')]) === '4500' && r.data[C('Status')] === 'Won', 'conversion → sheet: ' + JSON.stringify([r.data[C('Sale Amount')], r.data[C('Status')]]));
 
+  // ---- assign a whole sheet ----
+  const sb = (await A('POST', '/users', { name: 'Kittu', role: 'staff', businessId: b.id, password: 'kittupass123' })).body, kit = sb.user || sb;
+  for (let i = 0; i < 3; i++) await O('POST', '/rows', { sheetId: sh.id, data: { [C('Customer Name')]: 'X' + i } });
+  const all = db.rows.filter(x => x.sheetId === sh.id).length;
+  const as1 = await O('POST', `/sheets/${sh.id}/assign`, { owner: kit.id, newRows: true });
+  ok(as1.status === 200 && db.rows.filter(x => x.sheetId === sh.id).every(x => x.owner === kit.id) && as1.body.changed >= 1, 'whole sheet assigned: ' + JSON.stringify([as1.status, as1.body.changed, all]));
+  const nr2 = (await O('POST', '/rows', { sheetId: sh.id, data: { [C('Customer Name')]: 'Later' } })).body;
+  ok(nr2.owner === kit.id, 'new rows in the sheet go to the assigned person');
+  ok((await O('POST', `/sheets/${sh.id}/assign`, { owner: 'no_such_user' })).status === 400, 'cannot assign to someone outside the business');
+  const ks = as(db.users.find(x => x.id === kit.id)); ok((await ks('POST', `/sheets/${sh.id}/assign`, { owner: kit.id })).status === 403, 'team member cannot assign a whole sheet');
+
   // ---- devices ----
   const login = () => core.auth({ method: 'POST', path: '/login', body: { login: 'admin', password: 'admin123' }, ip: '1.2.3.4', ua: 'Mozilla/5.0 (iPhone) Safari/1' });
   const l1 = await login(), l2 = await login(); const sid1 = /sid=([^;]+)/.exec(l1.cookie)[1], sid2 = /sid=([^;]+)/.exec(l2.cookie)[1];

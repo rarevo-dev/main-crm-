@@ -179,7 +179,7 @@
       };
       if (d.wa && typeof d.wa === 'object') r.wa = { msg: String(d.wa.msg || ''), at: d.wa.at || null, auto: String(d.wa.auto || '') };
       if (d.fmt && typeof d.fmt === 'object') { r.fmt = {}; for (const ck in d.fmt) { const o = cleanFmt(d.fmt[ck]); if (o) r.fmt[ck] = o; } }
-      if (canWork(u, sh.businessId)) r.owner = ownerFrom(d.owner, sh.businessId) || (d.owner === undefined || d.owner === '' ? autoOwner(b) : '');
+      if (canWork(u, sh.businessId)) r.owner = ownerFrom(d.owner, sh.businessId) || (d.owner === undefined || d.owner === '' ? (sh.assignTo && sh.assignTo !== 'round' && canAssignTo(sh.businessId, sh.assignTo) ? sh.assignTo : autoOwner(b)) : '');
       else r.owner = u.id;
       if (d.data && typeof d.data === 'object') for (const k in d.data) if (sh.columns.some(c => c.id === k)) r.data[k] = d.data[k];
       if (sh.master && sh.master.raw && sh.master.on) { try { masterApply(sh, r, u); } catch (e) {} }
@@ -1202,6 +1202,15 @@
     const devId = k => String(k).slice(-16);
     const devOf = (k, s) => ({ id: devId(k), at: s.at || null, seen: s.seen || s.at || null, exp: s.exp, ip: s.ip || '', ua: s.ua || '', by: s.by || '' });
     const devList = uidv => Object.entries(db.sessions || {}).filter(([, s]) => s.uid === uidv && s.exp > now()).map(([k, s]) => devOf(k, s)).sort((a, c) => (c.seen || 0) - (a.seen || 0));
+    // assign a whole sheet to one person (or share it out round-robin); optionally new rows in the sheet go to them too
+    on('POST', '/sheets/:id/assign', (u, p, b) => {
+      const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); work(u, sh.businessId); need(can(u, sh.businessId, 'lead.assign'), 403, 'You do not have permission to assign leads');
+      const owner = String(b.owner || ''), bz = biz(sh.businessId); need(owner === 'round' || canAssignTo(sh.businessId, owner), 400, 'That person is not part of this business');
+      const only = b.only === 'unassigned', out = [];
+      for (const r of db.rows) { if (r.sheetId !== sh.id || (only && r.owner)) continue; const o = owner === 'round' ? (autoOwner(bz) || '') : owner; if (r.owner === o) continue; patchRow(r, { owner: o }, u); out.push(r); }
+      if (b.newRows !== undefined) sh.assignTo = b.newRows ? owner : '';
+      sh.updated = now(); return { sheet: sh, rows: out, changed: out.length };
+    });
     on('GET', '/users/:id/sessions', (u, p) => {
       const t = userById(p.id); need(t, 404, 'User not found'); need(canEditUser(u, t) || t.id === u.id, 403, 'Not allowed');
       return { sessions: devList(t.id), logins: (t.logins || []).slice(0, 30) };
@@ -1690,7 +1699,7 @@
       [/^POST \/sheets$/, b => 'Created sheet “' + (b.name || '') + '”'], [/^PUT \/sheets\/[^/]+$/, 'Changed sheet settings'], [/^DELETE \/sheets\//, 'Deleted a sheet'], [/\/sync$/, b => 'Uploaded a sheet (' + (b.mode || '') + ')'], [/\/live/, 'Live sheet sync'], [/\/access$/, 'Changed sheet access'], [/\/column$/, 'Changed a column'], [/undo-import/, 'Undid an upload'],
       [/^POST \/users$/, b => 'Added user ' + (b.name || '')], [/^PUT \/users\//, 'Changed a user'], [/^DELETE \/users\//, 'Removed a user'], [/^POST \/businesses$/, b => 'Created business ' + (b.name || '')], [/^PUT \/businesses\/[^/]+$/, 'Changed business settings'],
       [/^POST \/login$/, 'Signed in'], [/^PUT \/me\/password$/, 'Changed own password'], [/^POST \/impersonate$/, b => `Opened the CRM as ${b.name || 'a user'} (${b.role || ''}) — audited admin access`],
-      [/sessions\/[^/]+\/revoke$/, 'Signed a user out of one device'],[/credentials$/, b => b.action === 'reset' ? 'Reset a password (temporary password issued)' : b.action === 'revoke' ? 'Signed a user out of all devices' : 'Forced a password change'], [/\/dropdowns$/, 'Changed the dropdown library'], [/apply-dropdown$/, 'Applied a dropdown to a column'], [/\/colperm$/, 'Changed column permissions'], [/^PUT \/brand$/, 'Changed the CRM logo / name'], [/\/logo$/, 'Changed the business logo'],
+      [/sessions\/[^/]+\/revoke$/, 'Signed a user out of one device'],[/\/sheets\/[^/]+\/assign$/, 'Assigned a whole sheet'], [/credentials$/, b => b.action === 'reset' ? 'Reset a password (temporary password issued)' : b.action === 'revoke' ? 'Signed a user out of all devices' : 'Forced a password change'], [/\/dropdowns$/, 'Changed the dropdown library'], [/apply-dropdown$/, 'Applied a dropdown to a column'], [/\/colperm$/, 'Changed column permissions'], [/^PUT \/brand$/, 'Changed the CRM logo / name'], [/\/logo$/, 'Changed the business logo'],
       [/trash\/restore/, b => `Restored ${(b.ids || []).length} deleted rows`], [/trash\/purge/, 'Permanently removed deleted rows'], [/^POST \/restore$/, 'Restored a full backup'], [/rarevo|meta|wa-/, 'Changed WhatsApp / Meta connection'], [/\/web$|\/forms/, 'Changed website / forms']];
     function audit(u, method, path, b, bid) {
       if (!u || u.id === 'system' || /^\/(requests|me)/.test(path) && method === 'GET') return;
