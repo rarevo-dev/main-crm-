@@ -225,12 +225,14 @@ function render() {
   const bizPage = R.page === 'biz', sheetPage = bizPage && ['sheets', 'master'].includes(R.tab);
   const bc = document.body.classList; bc.toggle('app-on', true); bc.toggle('sb-c', sbCollapsed()); bc.remove('sb-open');
   if (bizPage && B(R.bid)) UI.lastBiz = R.bid;
-  const sbn0 = $('.sbn'), sbTop = sbn0 ? sbn0.scrollTop : (UI.sbTop || 0);
+  const sbn0 = $('.sbn'), sbTop = sbn0 ? sbn0.scrollTop : (UI.sbTop || 0); const tbs0 = $('.xltabs .tbs'); if (tbs0) UI.tbsX = tbs0.scrollLeft;
   $('#app').innerHTML = sidebar() + `<div class="mainc">${top()}<main class="wrap${bizPage ? ' biz' : ''}${sheetPage ? ' sheetpage' : ''}" id="main">${body}</main></div>`;
   for (const c of $$('table.stk td')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i++; const h = c.closest('table').querySelector('thead tr'); c.dataset.l = h && h.cells[i] ? h.cells[i].textContent : ''; }
   document.body.style.overflow = UI.fs && R.page === 'biz' && ['sheets', 'master'].includes(R.tab) ? 'hidden' : '';
   if (UI.cur && $('.gs')) { const ri = (UI.vrows || []).indexOf(UI.cur.rid), ci = (UI.dcols || []).findIndex(c => c.k === UI.cur.k); if (ri >= 0 && ci >= 0) { const keep = UI.rng; UI.anchor = { ri, ci }; UI.focus = UI.focus && keep ? UI.focus : UI.anchor; UI.rng = keep && keep.r2 < UI.vrows.length && keep.c2 < UI.dcols.length ? keep : normR(UI.anchor, UI.anchor); paint(); } else { UI.cur = null; UI.anchor = null; } } else if (!$('.gs')) { UI.anchor = null; }
   { const sbn = $('.sbn'); if (sbn) { sbn.scrollTop = sbTop; UI.sbTop = sbTop; const on = sbn.querySelector('.on,[aria-current]'); if (on) { const a = on.offsetTop, h = on.offsetHeight; if (a < sbn.scrollTop || a + h > sbn.scrollTop + sbn.clientHeight) on.scrollIntoView({ block: 'nearest' }); } sbn.onscroll = () => { UI.sbTop = sbn.scrollTop; }; } }
+  // sheet tabs bar keeps its scroll position when a tab is picked; it only moves if the picked tab is out of view
+  { const tb = $('.xltabs .tbs'); if (tb) { tb.scrollLeft = UI.tbsX || 0; tb.onscroll = () => { UI.tbsX = tb.scrollLeft; }; const on = tb.querySelector('.tb.on'); if (on) { const a = tb.getBoundingClientRect(), o = on.getBoundingClientRect(); if (o.left < a.left) tb.scrollLeft += o.left - a.left - 8; else if (o.right > a.right) tb.scrollLeft += o.right - a.right + 8; UI.tbsX = tb.scrollLeft; } } }
   after();
   if (vOn() && $('.gs')) { const old = UI.rh; vMeasure(); if (UI.vlist && UI.rh !== old) UI.voff = vOffsets(UI.vlist); vRender(true); }
 }
