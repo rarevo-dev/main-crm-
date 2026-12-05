@@ -22,6 +22,12 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   // sheet → master
   await O('PUT', '/rows/' + r.id, { data: { [C('Customer Name')]: 'Jannat K' } }); ok(r.name === 'Jannat K', 'sheet edit → master');
   ok(r.data[C('Customer Name')] === 'Jannat K', 'typed sheet text kept as typed');
+  // connected sheet shows the master working columns it does not already feed
+  const shx = db.sheets.find(x => x.id === sh.id);
+  ok(['owner', 'source', 'priority'].every(k => !shx.hidden.includes(k)) && shx.mShown, 'POC / Source / Priority shown in the connected sheet: ' + JSON.stringify(shx.hidden));
+  // Edited column data: who created, who last edited
+  ok(r.cBy && r.eBy === 'Ravi' && r.eAt, 'last editor recorded: ' + JSON.stringify([r.cBy, r.eBy]));
+  const eAt0 = r.eAt; await O('PUT', '/rows/' + r.id, { h: 40 }); ok(r.eAt === eAt0, 'row height change is not counted as an edit');
   // master / record panel → sheet
   await O('PUT', '/rows/' + r.id, { status: 'Contacted', notes: 'Didn\'t pick up' });
   ok(r.data[C('Status')] === 'Contacted' && r.data[C('Notes')] === 'Didn\'t pick up', 'master edit → sheet: ' + JSON.stringify(r.data));

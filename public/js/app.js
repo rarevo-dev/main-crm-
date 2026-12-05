@@ -438,6 +438,13 @@ const isBlankRow = r => !r.name && !r.phone && !r.email && !r.notes && !r.follow
 function scopeRows(sc) { const ids = new Set(scopeSheets(sc).map(s => s.id)), dn = sc.fu && (UI.grid[sk(sc)] || {}).fw === 'done', ms = sc.sid === 'master'; return S.rows.filter(r => ids.has(r.sheetId) && (!ms || !isBlankRow(r) || (UI.keepBlank && UI.keepBlank.has(r.id))) && (!sc.fu || (dn ? (r.fuDone && r.fuDone > Date.now() - 30 * DAY && canEdit(r)) : (r.followUp && canEdit(r))))); }
 const FUW = [['all', 'All pending'], ['over', 'Overdue'], ['today', 'Today'], ['tom', 'Tomorrow'], ['week', 'This week'], ['done', 'Completed']];
 function fuMatch(r, w) { const now = Date.now(), t = sod(now); if (w === 'done') return !!r.fuDone; if (!r.followUp) return false; return w === 'over' ? r.followUp < now : w === 'today' ? r.followUp < t + DAY : w === 'tom' ? r.followUp >= t + DAY && r.followUp < t + 2 * DAY : w === 'week' ? r.followUp < t + 7 * DAY : true; }
+// who created / last edited a row (stored on the row; older rows fall back to the row's activity log)
+function editInfo(r) {
+  const lg = r.log || [], first = lg[lg.length - 1], last = lg.find(x => x.by && x.by !== 'Automation' && x.by !== 'System') || lg[0];
+  return { cBy: r.cBy || (first && first.by) || '', cAt: r.cAt || (first && first.t) || r.added || null, eBy: r.eBy || (last && last.by) || '', eAt: r.eAt || (last && last.t) || r.updated || null };
+}
+const shortT = t => { if (!t) return ''; const d = Date.now() - t; if (d < 60e3) return 'just now'; if (d < 36e5) return Math.round(d / 60e3) + 'm ago'; if (d < 864e5) return Math.round(d / 36e5) + 'h ago'; return fD(t); };
+const editText = r => { const e = editInfo(r); return (e.eBy ? 'Last edited by ' + e.eBy + ' · ' + fDT(e.eAt) : '') + (e.cBy ? ' | First: ' + e.cBy + ' · ' + fDT(e.cAt) : ''); };
 function gcols(sc) {
   const shs = scopeSheets(sc), one = sc.sid !== 'master' ? shs[0] : null;
   let lw = {}; try { lw = JSON.parse(localStorage.getItem('rarevo-colw-' + sk(sc)) || '{}'); } catch (e) {}
@@ -454,7 +461,7 @@ function gcols(sc) {
   if (sc.sid === 'master' || (one && one.source === 'whatsapp')) c.push({ k: 'wa', l: 'Last WhatsApp', w: W('wa', 220) }, { k: 'waAt', l: 'Last chat', w: W('waAt', 140) });
   if (one && one.order && one.order.length) { const idx = k => { const i = one.order.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); }
   { let po = null; try { po = JSON.parse(localStorage.getItem('rarevo-colord-' + sk(sc)) || 'null'); } catch (e) {} if (Array.isArray(po) && po.length) { const idx = k => { const i = po.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); } }
-  c.push({ k: 'act', l: '', w: 118 });
+  c.push({ k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
     const FX = [fx('date'), 'name', 'phone', fx('business'), fx('category'), 'owner', 'status', 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
@@ -476,7 +483,7 @@ const colLetter = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26
 function colDef(r, col) { if (col.k.startsWith('d:')) return col.def; const n = col.k.slice(2); return ((SH(r.sheetId) || {}).columns || []).find(x => x.name.trim().toLowerCase() === n); }
 function sval(r, k, col) {
   if (k.startsWith('m:')) return (r.m || {})[k.slice(2)] ?? '';
-  if (k === 'wa') return r.wa ? r.wa.msg : ''; if (k === 'waAt') return r.wa ? r.wa.at : null;
+  if (k === 'wa') return r.wa ? r.wa.msg : ''; if (k === 'waAt') return r.wa ? r.wa.at : null; if (k === 'edited') return editInfo(r).eAt;
   if (V8K[k]) return v8val(r, k, false);
   if (k === 'owner') return uname(r.owner); if (k === 'sheet') return (SH(r.sheetId) || {}).name; if (k === 'category') return (SH(r.sheetId) || {}).category; if (k === 'business') return (B(r.businessId) || {}).name;
   if (k.startsWith('d:') || k.startsWith('x:')) { const d = col && colDef(r, col); return d ? (r.data || {})[d.id] : ''; }
@@ -628,7 +635,7 @@ function rowHtml(r, i, cols, extra) {
 function cellType(c) {
   if (['status', 'priority', 'owner', 'source', 'sheet'].includes(c.k)) return 'select';
   if (c.k === 'followUp') return 'datetime'; if (c.k === 'closed') return 'date'; if (c.k === 'price' || c.k === 'budget') return 'number';
-  if (['added', 'business', 'category', 'act', 'color', 'wa', 'waAt'].includes(c.k) || V8K[c.k]) return 'ro';
+  if (['added', 'business', 'category', 'act', 'color', 'wa', 'waAt', 'edited'].includes(c.k) || V8K[c.k]) return 'ro';
   if (c.k === 'notes') return 'long';
   if (c.def && c.def.type === 'multi') return 'multi';
   if (c.def) return ['select', 'yesno'].includes(c.def.type) ? 'select' : c.def.type === 'check' ? 'check' : c.def.type === 'number' ? 'number' : c.def.type === 'date' ? 'date' : 'long';
@@ -637,7 +644,7 @@ function cellType(c) {
 function rawVal(r, c) {
   if (c.k.startsWith('m:')) return (r.m || {})[c.k.slice(2)] ?? '';
   if (V8K[c.k]) return v8val(r, c.k, false);
-  if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa ? r.wa.at : '';
+  if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa ? r.wa.at : ''; if (c.k === 'edited') return editText(r);
   if (c.k.startsWith('d:') || c.k.startsWith('x:')) { const d = colDef(r, c); return d ? (r.data || {})[d.id] ?? '' : ''; }
   if (c.k === 'owner') return r.owner; if (c.k === 'sheet') return r.sheetId;
   return r[c.k] ?? '';
@@ -645,7 +652,7 @@ function rawVal(r, c) {
 function shownVal(r, c) {
   const v = rawVal(r, c);
   if (V8K[c.k]) return String(v8val(r, c.k, true) ?? '');
-  if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa && r.wa.at ? fDT(r.wa.at) : '';
+  if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa && r.wa.at ? fDT(r.wa.at) : ''; if (c.k === 'edited') return editText(r);
   if (c.k === 'owner') return uname(v); if (c.k === 'sheet') { const n = (SH(r.sheetId) || {}).name || ''; const d = (UI.dups || {})[r.id]; return d ? n + '  +' + d.map(x => (SH(x.sheetId) || {}).name).join(', ') : n; }
   if (c.k === 'category') return (SH(r.sheetId) || {}).category || ''; if (c.k === 'business') return (B(r.businessId) || {}).name || '';
   if (c.k === 'added' || c.k === 'followUp') return v ? fDT(v) : ''; if (c.k === 'closed') return v ? fD(v) : '';
@@ -671,6 +678,7 @@ function cellHtml(r, c) {
   const xs = (fm.bg ? `background:${fm.bg};` : '') + (fm.fg ? `color:${fm.fg};` : '');
   const base = `class="c t-${t}${c.k === 'name' || fm.b ? ' bold' : ''}${fm.i ? ' ital' : ''}${fm.u ? ' und' : ''}${fm.a ? ' al-' + fm.a : ''}${fm.c ? ' tc-' + fm.c : ''}${c.k === 'followUp' && r.followUp && r.followUp < Date.now() ? ' over' : ''}" data-k="${esc(c.k)}" data-c="${c.letter || ''}"${ed ? '' : ' data-ro="1"'}${xs ? ` style="${xs}"` : ''}`;
   if (c.k === 'color') return `<td class="c cc" data-k="color" data-ro="1"><button class="cbtn" data-act="color" data-id="${r.id}" ${canEdit(r) && !isViewer() ? '' : 'disabled'} title="${esc(labelsOf(r.businessId)[r.color] || 'No colour')} — click to change"><i class="cd" ${r.color ? `style="--c:var(--c-${r.color})"` : ''}></i></button></td>`;
+  if (c.k === 'edited') { const e = editInfo(r); return `<td class="c t-ro ced" data-k="edited" data-ro="1" title="${esc(editText(r))}"><div class="ed1">${e.eBy ? `<b>${esc(e.eBy)}</b> · ${esc(shortT(e.eAt))}` : '<span class="muted">—</span>'}</div><div class="ed2">${e.cBy ? `first: ${esc(e.cBy)} · ${esc(shortT(e.cAt))}` : ''}</div></td>`; }
   if (c.k === 'act') { const ph = rowPhone(r); return `<td class="c ca" data-k="act" data-ro="1"><div class="acts"><button class="abtn wa ${ph ? '' : 'off'}" data-act="chat" data-id="${r.id}" title="${ph ? 'WhatsApp ' + esc(ph) : 'No phone number in this row'}" aria-label="WhatsApp">${ic('wa')}</button><button class="abtn" data-act="meet" data-id="${r.id}" title="Meeting / calendar" aria-label="Meeting">${ic('cal')}</button><button class="abtn op" data-act="open" data-id="${r.id}" title="Open record" aria-label="Open record">Open</button></div></td>`; }
   if ((c.k.startsWith('d:') || c.k.startsWith('x:')) && !colDef(r, c)) return `<td class="c" data-k="${esc(c.k)}" data-c="${c.letter || ''}" data-ro="1"><span class="muted">—</span></td>`;
   const v = shownVal(r, c), cvv = !['select', 'check', 'ro'].includes(t) && cvOf(r, c);
@@ -814,7 +822,7 @@ function patchFor(r, c, val) {
   if (c.k.startsWith('m:')) return { m: { [c.k.slice(2)]: val } };
   if (c.k.startsWith('d:') || c.k.startsWith('x:')) { const d = colDef(r, c); if (!d) return null; return { data: { [d.id]: val } }; }
   if (c.k === 'sheet') return { sheetId: val };
-  if (['wa', 'waAt', 'added', 'business', 'category', 'act', 'color'].includes(c.k) || V8K[c.k]) return null;
+  if (['wa', 'waAt', 'added', 'business', 'category', 'act', 'color', 'edited'].includes(c.k) || V8K[c.k]) return null;
   return { [c.k]: val === '' && ['followUp', 'closed', 'price', 'budget'].includes(c.k) ? null : val };
 }
 function mergeP(a, b) { if (!b) return a; const o = { ...a, ...b }; if (a.data || b.data) o.data = { ...(a.data || {}), ...(b.data || {}) }; if (a.m || b.m) o.m = { ...(a.m || {}), ...(b.m || {}) }; return o; }

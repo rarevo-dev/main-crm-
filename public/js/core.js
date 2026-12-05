@@ -184,6 +184,7 @@
       if (d.data && typeof d.data === 'object') for (const k in d.data) if (sh.columns.some(c => c.id === k)) r.data[k] = d.data[k];
       if (sh.master && sh.master.raw && sh.master.on) { try { masterApply(sh, r, u); } catch (e) {} }
       if (!['Won', 'Lost'].includes(r.status)) r.closed = null; else if (!r.closed) r.closed = now();
+      if (u && u.name) { r.cBy = r.eBy = u.name; r.cAt = r.eAt = now(); }
       log(r, u, `Added to ${sh.name} (${r.source})` + (r.owner ? ' → ' + uname(r.owner) : ''));
       try { applyRules(r, 'new'); } catch (e) {}
       return r;
@@ -300,6 +301,8 @@
         const ks = mChanged(r, mBefore).filter(k => !fed.has(k)); if (p.m) ks.push('m'); if (ks.length) masterBack(sh, r, ks);
       } catch (e) {} }
       r.updated = now();
+      // "Edited" column: who last changed this row (layout-only changes such as row height / order / formatting do not count)
+      if (u && u.id !== 'system' && u.name && Object.keys(p).some(k => !['pos', 'h', 'fmt'].includes(k))) { if (!r.cBy) { const f = (r.log || [])[(r.log || []).length - 1]; r.cBy = (f && f.by) || u.name; r.cAt = (f && f.t) || r.added || now(); } r.eBy = u.name; r.eAt = now(); }
       if (hist) {
         const base = { at: r.updated, bid: r.businessId, sid: r.sheetId, rid: r.id, uid: u.id, by: u.name };
         for (const k of HIST_KEYS) if (String(before[k] ?? '') !== String(r[k] ?? '')) histPush({ ...base, k, o: before[k] ?? null, n: r[k] ?? null });
@@ -2137,6 +2140,18 @@
     // ---------- v10: every sheet tab connects to the master sheet by its own column connections ----------
     // sh.master = { on: bool, raw: bool, map: { colId: masterField }, conf: { at, by, uid } }. No sh.master = an older sheet: in the master sheet as before.
     const inMaster = sh => !sh || !sh.master || sh.master.on !== false;
+    // once a sheet is connected, it shows the master working columns (POC, Status, Source, Priority, Next follow-up) next to its own,
+    // unless its own columns already feed them. Done once per sheet, so a column hidden later stays hidden.
+    function showMasterCols(sh) {
+      if (!sh || !sh.master || !sh.master.on || !sh.master.raw || sh.mShown) return;
+      const fed = new Set(Object.values(sh.master.map || {})), add = ['owner', 'status', 'source', 'priority', 'followUp'].filter(k => !fed.has(k));
+      sh.hidden = (sh.hidden || []).filter(k => !add.includes(k));
+      if (Array.isArray(sh.order) && sh.order.length) sh.order = [...sh.order.filter(k => !add.includes(k)), ...add];
+      sh.mShown = true;
+    }
+    db.sheets.forEach(showMasterCols);   // sheets that were connected before this update
+    // rows from before the Edited column: take first / last person from the row's activity log
+    db.rows.forEach(r => { if (r.cBy || !Array.isArray(r.log) || !r.log.length) return; const pp = r.log.filter(x => x.by && x.by !== 'System' && x.by !== 'Automation' && x.by !== 'Auto-sync'); const f = r.log[r.log.length - 1], l = pp[0]; r.cBy = f.by || ''; r.cAt = f.t || r.added || null; if (l) { r.eBy = l.by; r.eAt = l.t; } });
     const SET_FIELD = (r, f, v, u, bid) => {
       if (f === 'owner') { r.owner = v ? (ownerFrom(v, bid) || '') : ''; return; }
       if (['added', 'followUp', 'closed'].includes(f)) { const t = v == null || v === '' ? null : typeof v === 'number' ? v : parseTime(v); if (f === 'added') { if (t) r.added = t; } else r[f] = t; return; }
@@ -2182,7 +2197,7 @@
         if (v.every((x, i) => !x || x.toLowerCase() === hl[i])) continue;   // repeated header row
         const data = {}; cols.forEach((c, i) => { if (v[i]) data[c.id] = v[i]; });
         const r = { id: uid(), sheetId: sh.id, businessId: sh.businessId, name: '', phone: '', email: '', source: fromFile ? 'Excel / Sheets' : 'Import', status: 'New', priority: 'Medium', color: '', owner: canWork(u, sh.businessId) ? '' : u.id, added: now(), followUp: null, closed: null, price: null, budget: null, notes: '', data, ref: '', log: [], updated: now(), pos: ++pos };
-        log(r, u, `Imported into “${sh.name}” (not in the master sheet until the sheet is connected)`); db.rows.push(r); added++;
+        if (u && u.name) { r.cBy = r.eBy = u.name; r.cAt = r.eAt = now(); } log(r, u, `Imported into “${sh.name}” (not in the master sheet until the sheet is connected)`); db.rows.push(r); added++;
       }
       sh.updated = now(); return added;
     }
@@ -2229,7 +2244,7 @@
         need(!used[f], 400, `Two columns point to ${MF[f] ? MF[f][1] : targetLabel(f, sh)} — choose one`); used[f] = 1; map[cid] = f; }
       if (b.confirm) {
         need(used.name || used.phone || used.email, 400, 'Connect at least one of Name, Phone or Email');
-        m.map = map; m.on = true; m.conf = { at: now(), by: u.name, uid: u.id };
+        m.map = map; m.on = true; m.conf = { at: now(), by: u.name, uid: u.id }; showMasterCols(sh);
         let bad = 0, n = 0; const rs = db.rows.filter(r => r.sheetId === sh.id);
         for (const r of rs) { bad += masterApply(sh, r, u); r.updated = now(); n++; }
         sh.updated = now(); return { sheet: sh, rows: rs, report: { rows: n, problems: bad } };
