@@ -232,7 +232,7 @@
         if (a.color) { r.color = a.color; done.push('colour'); }
         if (a.fuHours) { r.followUp = now() + a.fuHours * 36e5; done.push('follow-up in ' + a.fuHours + 'h'); }
         if (a.note) { r.notes = r.notes ? r.notes + ' · ' + a.note : a.note; }
-        r.auto.push(key); r.auto = r.auto.slice(-40);
+        r.auto.push(key); r.auto = r.auto.slice(-40); if (done.length) syncBack(r, ['owner', 'status', 'priority', 'followUp', 'color']);
         log(r, { name: 'Automation' }, `Rule “${q.name}”: ${done.join(', ') || 'ran'}`);
         b.autoLog = b.autoLog || []; b.autoLog.unshift({ at: now(), rule: q.name, rid: r.id, who: r.name || r.phone || '', did: done.join(', ') }); b.autoLog = b.autoLog.slice(0, 300);
       }
@@ -254,6 +254,12 @@
       }
       return out;
     }
+    // master fields of a row: snapshot + diff, so changes made outside the sheet (master sheet, record panel,
+    // conversions, follow-ups, automation) are written back into the connected sheet columns
+    const M_KEYS = ['name', 'phone', 'email', 'source', 'status', 'priority', 'owner', 'followUp', 'closed', 'added', 'price', 'budget', 'notes', 'color'];
+    const mSnap = r => M_KEYS.map(k => r[k] ?? null);
+    const mChanged = (r, before) => M_KEYS.filter((k, i) => String(before[i] ?? '') !== String(r[k] ?? ''));
+    function syncBack(r, keys) { try { const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.raw && sh.master.map) masterBack(sh, r, keys || M_KEYS.concat('m')); } catch (e) {} }
     function patchRow(r, p, u, o) {
       o = o || {};
       const sh0 = sheet(r.sheetId);
@@ -266,7 +272,7 @@
       }
       const hist = o.hist !== false && u && u.id !== 'system';
       const before = hist ? HIST_KEYS.reduce((m, k) => { m[k] = r[k]; return m; }, {}) : null, bdata = hist ? { ...(r.data || {}) } : null;
-      const sh = sh0;
+      const sh = sh0, mBefore = mSnap(r);
       for (const k of Object.keys(p)) {
         const v = p[k];
         if (k === 'data') { for (const c in v) if (sh && sh.columns.some(x => x.id === c)) r.data[c] = v[c]; continue; }
@@ -289,7 +295,9 @@
       }
       if (sh && sh.master && sh.master.raw && sh.master.map) { try {
         if (p.data && Object.keys(p.data).some(c => sh.master.map[c])) { if (sh.master.on) masterApply(sh, r, u); }
-        const ks = Object.keys(p).filter(k => k !== 'data' && (k === 'm' || Object.values(sh.master.map).includes(k))); if (ks.length) masterBack(sh, r, ks);
+        // every master field that changed (directly, or as a side effect: status → closed / follow-up, automation rules) goes back into its sheet column
+        const fed = new Set(Object.keys(p.data || {}).map(c => sh.master.map[c]).filter(Boolean));   // fields just filled FROM the sheet keep the typed text
+        const ks = mChanged(r, mBefore).filter(k => !fed.has(k)); if (p.m) ks.push('m'); if (ks.length) masterBack(sh, r, ks);
       } catch (e) {} }
       r.updated = now();
       if (hist) {
@@ -424,7 +432,7 @@
       const t = userById(p.id); need(t, 404, 'User not found'); need(canEditUser(u, t), 403, 'You cannot remove this person'); need(t.id !== u.id, 400, 'You cannot remove yourself');
       need(!(t.role === 'super' && db.users.filter(x => x.role === 'super').length < 2), 400, 'Keep at least one system admin');
       db.users = db.users.filter(x => x.id !== t.id);
-      db.rows.forEach(r => { if (r.owner === t.id) r.owner = ''; });
+      db.rows.forEach(r => { if (r.owner === t.id) { r.owner = ''; syncBack(r, ['owner']); } });
       db.businesses.forEach(b => { if (b.assign) b.assign.pool = (b.assign.pool || []).filter(x => x !== t.id); if (b.masterAccess) b.masterAccess.view = (b.masterAccess.view || []).filter(x => x !== t.id); });
       db.sheets.forEach(s => { s.access.view = s.access.view.filter(x => x !== t.id); s.access.edit = s.access.edit.filter(x => x !== t.id); });
       db.requests = db.requests.filter(q => q.userId !== t.id);
@@ -1187,10 +1195,25 @@
       if (b.action === 'revoke') { const n = revokeSessions(t.id, t.id === u.id ? b.keepSid : undefined); return { revoked: n, user: pubUser(t) }; }
       throw E(400, 'Unknown action');
     });
+    // signed-in devices: every active session of a login (public id = end of the stored hash, never the token itself)
+    const devId = k => String(k).slice(-16);
+    const devOf = (k, s) => ({ id: devId(k), at: s.at || null, seen: s.seen || s.at || null, exp: s.exp, ip: s.ip || '', ua: s.ua || '', by: s.by || '' });
+    const devList = uidv => Object.entries(db.sessions || {}).filter(([, s]) => s.uid === uidv && s.exp > now()).map(([k, s]) => devOf(k, s)).sort((a, c) => (c.seen || 0) - (a.seen || 0));
     on('GET', '/users/:id/sessions', (u, p) => {
       const t = userById(p.id); need(t, 404, 'User not found'); need(canEditUser(u, t) || t.id === u.id, 403, 'Not allowed');
-      const list = Object.values(db.sessions || {}).filter(s => s.uid === t.id && s.exp > now()).map(s => ({ at: s.at || null, exp: s.exp, ip: s.ip || '', ua: s.ua || '', by: s.by || '' }));
-      return { sessions: list, logins: (t.logins || []).slice(0, 30) };
+      return { sessions: devList(t.id), logins: (t.logins || []).slice(0, 30) };
+    });
+    // sign one device out
+    on('POST', '/users/:id/sessions/:sid/revoke', (u, p) => {
+      const t = userById(p.id); need(t, 404, 'User not found'); need(canEditUser(u, t) || t.id === u.id, 403, 'Not allowed');
+      const k = Object.keys(db.sessions || {}).find(k => db.sessions[k].uid === t.id && devId(k) === p.sid); need(k, 404, 'That device is already signed out');
+      delete db.sessions[k];
+      return { ok: true, sessions: devList(t.id) };
+    });
+    // all logins with how many devices each is signed in on (system admin: everyone; business admin: own team)
+    on('GET', '/devices', u => {
+      const list = db.users.filter(t => t.id === u.id || canEditUser(u, t)).map(t => { const d = devList(t.id); return { uid: t.id, name: t.name, username: t.username || '', role: t.role, businessId: t.businessId || '', business: (biz(t.businessId) || {}).name || '', disabled: !!t.disabled, lastLogin: t.lastLogin || null, count: d.length, devices: d }; });
+      return { users: list.sort((a, c) => c.count - a.count || a.name.localeCompare(c.name)), total: list.reduce((n, x) => n + x.count, 0) };
     });
 
     /* =====================================================================================
@@ -1404,6 +1427,7 @@
       const cm = makeComm(x, c, u);
       patchRow(r, { status: 'Won' }, u, { hist: true }); r.price = value;
       if (r.status !== 'Won') { r.status = 'Won'; if (!r.closed) r.closed = c.at; }
+      syncBack(r, ['price', 'status', 'closed', 'followUp']); r.updated = now();
       log(r, u, `Converted by ${uname(by)} · deal ${value}${c.apptBy ? ' · appointment by ' + uname(c.apptBy) : ''}`);
       audit8(u, r.businessId, `Conversion: ${r.name || 'lead'} by ${uname(by)}, deal value ${value}, commission ${cm.total} (${cm.status})`, r.id);
       return { conv: maskConv(u, c), comm: maskComm(u, cm), row: r };
@@ -1454,8 +1478,8 @@
     const fuOf = (u, id) => { const f = db.fus.find(x => x.id === id); need(f, 404, 'Follow-up not found'); const r = apptRow(u, f.rid); return [f, r]; };
     on('POST', '/fus', (u, p, b) => { const r = apptRow(u, b.rid); needCan(u, r.businessId, 'fu.edit'); need(canRow(u, r), 403, 'You cannot change this lead'); const at = parseTime(b.at); need(at, 400, 'Choose the date and time'); patchRow(r, { followUp: at }, u); const f = db.fus.find(x => x.rid === r.id && x.status === 'pending'); if (f) { if (b.type) f.type = String(b.type).slice(0, 60); if (b.notes) f.notes = String(b.notes).slice(0, 1000); } audit8(u, r.businessId, 'Follow-up scheduled — ' + (r.name || ''), r.id); return { fu: f, row: r }; });
     on('PUT', '/fus/:id', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Only pending follow-ups can be changed'); if (b.at !== undefined) { const at = parseTime(b.at); need(at, 400, 'Invalid date'); patchRow(r, { followUp: at }, u); } if (b.type !== undefined) f.type = String(b.type).slice(0, 60); if (b.notes !== undefined) { f.notes = String(b.notes).slice(0, 1000); hpush(f, u, 'note'); } f.updated = now(); return { fu: f, row: r }; });
-    on('POST', '/fus/:id/complete', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Already closed'); if (b.notes) f.notes = (f.notes ? f.notes + ' · ' : '') + String(b.notes).slice(0, 1000); f.status = 'done'; f.doneAt = now(); f.doneBy = u.name; f.updated = now(); hpush(f, u, 'completed'); r.fuDone = now(); r.fuDoneBy = u.name; r.followUp = null; log(r, u, 'Follow-up completed'); audit8(u, f.bid, 'Follow-up completed — ' + (r.name || ''), r.id); if (b.next) { const at = parseTime(b.next); if (at) { patchRow(r, { followUp: at }, u); delete r.fuDone; } } return { fu: f, row: r }; });
-    on('POST', '/fus/:id/cancel', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.delete'); need(f.status === 'pending', 400, 'Already closed'); r.followUp = null; f.status = 'cancelled'; f.updated = now(); hpush(f, u, 'cancelled', { reason: String(b.reason || '') }); log(r, u, 'Follow-up cancelled'); return { fu: f, row: r }; });
+    on('POST', '/fus/:id/complete', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Already closed'); if (b.notes) f.notes = (f.notes ? f.notes + ' · ' : '') + String(b.notes).slice(0, 1000); f.status = 'done'; f.doneAt = now(); f.doneBy = u.name; f.updated = now(); hpush(f, u, 'completed'); r.fuDone = now(); r.fuDoneBy = u.name; r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); log(r, u, 'Follow-up completed'); audit8(u, f.bid, 'Follow-up completed — ' + (r.name || ''), r.id); if (b.next) { const at = parseTime(b.next); if (at) { patchRow(r, { followUp: at }, u); delete r.fuDone; } } return { fu: f, row: r }; });
+    on('POST', '/fus/:id/cancel', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.delete'); need(f.status === 'pending', 400, 'Already closed'); r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); f.status = 'cancelled'; f.updated = now(); hpush(f, u, 'cancelled', { reason: String(b.reason || '') }); log(r, u, 'Follow-up cancelled'); return { fu: f, row: r }; });
     on('GET', '/businesses/:id/fus', (u, p, b, q) => { see(u, p.id); const st = (q && q.get('status')) || ''; return { fus: db.fus.filter(f => f.bid === p.id && (!st || f.status === st) && canSeeRow(u, row(f.rid) || {})).slice(-2000) }; });
     // ---------- saved views ----------
     on('PUT', '/businesses/:id/views', (u, p, b) => {
@@ -1663,7 +1687,7 @@
       [/^POST \/sheets$/, b => 'Created sheet “' + (b.name || '') + '”'], [/^PUT \/sheets\/[^/]+$/, 'Changed sheet settings'], [/^DELETE \/sheets\//, 'Deleted a sheet'], [/\/sync$/, b => 'Uploaded a sheet (' + (b.mode || '') + ')'], [/\/live/, 'Live sheet sync'], [/\/access$/, 'Changed sheet access'], [/\/column$/, 'Changed a column'], [/undo-import/, 'Undid an upload'],
       [/^POST \/users$/, b => 'Added user ' + (b.name || '')], [/^PUT \/users\//, 'Changed a user'], [/^DELETE \/users\//, 'Removed a user'], [/^POST \/businesses$/, b => 'Created business ' + (b.name || '')], [/^PUT \/businesses\/[^/]+$/, 'Changed business settings'],
       [/^POST \/login$/, 'Signed in'], [/^PUT \/me\/password$/, 'Changed own password'], [/^POST \/impersonate$/, b => `Opened the CRM as ${b.name || 'a user'} (${b.role || ''}) — audited admin access`],
-      [/credentials$/, b => b.action === 'reset' ? 'Reset a password (temporary password issued)' : b.action === 'revoke' ? 'Signed a user out of all devices' : 'Forced a password change'], [/\/dropdowns$/, 'Changed the dropdown library'], [/apply-dropdown$/, 'Applied a dropdown to a column'], [/\/colperm$/, 'Changed column permissions'], [/^PUT \/brand$/, 'Changed the CRM logo / name'], [/\/logo$/, 'Changed the business logo'],
+      [/sessions\/[^/]+\/revoke$/, 'Signed a user out of one device'],[/credentials$/, b => b.action === 'reset' ? 'Reset a password (temporary password issued)' : b.action === 'revoke' ? 'Signed a user out of all devices' : 'Forced a password change'], [/\/dropdowns$/, 'Changed the dropdown library'], [/apply-dropdown$/, 'Applied a dropdown to a column'], [/\/colperm$/, 'Changed column permissions'], [/^PUT \/brand$/, 'Changed the CRM logo / name'], [/\/logo$/, 'Changed the business logo'],
       [/trash\/restore/, b => `Restored ${(b.ids || []).length} deleted rows`], [/trash\/purge/, 'Permanently removed deleted rows'], [/^POST \/restore$/, 'Restored a full backup'], [/rarevo|meta|wa-/, 'Changed WhatsApp / Meta connection'], [/\/web$|\/forms/, 'Changed website / forms']];
     function audit(u, method, path, b, bid) {
       if (!u || u.id === 'system' || /^\/(requests|me)/.test(path) && method === 'GET') return;
@@ -2134,7 +2158,7 @@
     }
     // a master field edited (in the master sheet or record panel) is written back into its sheet column
     function masterBack(sh, r, keys) {
-      const m = sh && sh.master; if (!m || !m.raw || !m.map) return;
+      const m = sh && sh.master; if (!m || !m.raw || !m.map) return; r.data = r.data || {};
       for (const cid in m.map) { const f = m.map[cid]; if (f && f.startsWith('m:')) { if (keys.includes('m')) r.data[cid] = (r.m || {})[f.slice(2)] ?? ''; continue; } if (!keys.includes(f)) continue; const v = r[f];
         r.data[cid] = v == null ? '' : f === 'owner' ? uname(v) : ['added', 'followUp', 'closed'].includes(f) ? (v ? new Date(v).toISOString().slice(0, 16).replace('T', ' ') : '') : v; }
     }
@@ -2304,6 +2328,7 @@
       if (!s && db.sessions[ctx.sid]) { s = db.sessions[ctx.sid]; k = ctx.sid; }   // sessions made before tokens were hashed
       if (!s || s.exp < now()) return null;
       const x = userById(s.uid); if (!x || x.disabled || bizBlocked(x)) return null;
+      if (!s.seen || now() - s.seen > 60000) s.seen = now();   // "last active" on the devices list
       return { u: x, s, key: k };
     }
     async function newSession(x, ctx, extra, hours) {
@@ -2347,6 +2372,7 @@
       const me = ses.u;
       if (path === '/logout' && method === 'POST') { delete db.sessions[ses.key]; save(); return { status: 200, body: { ok: true }, cookie: cookie('', 0, ctx.secure) }; }
       if (path === '/me' && method === 'GET') return { status: 200, body: { me: pubUser(me) } };
+      if (path === '/me/sessions' && method === 'GET') return { status: 200, body: { current: String(ses.key).slice(-16), sessions: Object.entries(db.sessions).filter(([, s]) => s.uid === me.id && s.exp > now()).map(([k, s]) => ({ id: String(k).slice(-16), at: s.at || null, seen: s.seen || s.at || null, exp: s.exp, ip: s.ip || '', ua: s.ua || '', by: s.by || '' })).sort((a, c) => (c.seen || 0) - (a.seen || 0)) } };
       if (path === '/me/password' && method === 'PUT') {
         if (!(await opt.check(String(body.current || ''), me.password))) return { status: 400, body: { error: 'Current password is wrong' } };
         const pw = String(body.password || '');

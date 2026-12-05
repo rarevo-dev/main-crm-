@@ -14,6 +14,7 @@ node tests/sources.test.js
 node tests/push.test.js
 node tests/perms.test.js
 node tests/master.test.js
+node tests/sync.test.js
 if node -e "require(process.env.PLAYWRIGHT || 'playwright')" 2>/dev/null; then
   node tests/seed.js test-data/ui 3000 > /dev/null
   DATA_DIR=test-data/ui PORT=4110 SYNC_MINUTES=0 node server/server.js > test-data/ui.log 2>&1 & S2=$!

@@ -198,7 +198,7 @@ function userMenu() {
   return `<div class="mh"><b>${esc(S.me.name)}</b><br><small class="muted">${esc(S.me.username || S.me.email)} · ${ROLE_N[S.me.role] || ''}${hbb ? ' · ' + esc(hbb.name) : ''}</small></div>
    <div class="mh small"><span class="muted">Appearance</span><div class="seg" role="group" aria-label="Theme">${[['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['system', 'monitor', 'System']].map(([k, i, l]) => `<button class="${tp === k ? 'on' : ''}" data-act="settheme" data-v="${k}" aria-pressed="${tp === k}">${ic(i)}${l}</button>`).join('')}</div><span class="muted" style="display:block;margin-top:8px">Accent colour</span>${accentPicker()}</div>
    ${MODE === 'demo' ? `<div class="mh small muted">Switch login (demo)</div>${(window.RDemo.allUsers ? window.RDemo.allUsers() : S.users).map(u => `<button class="mi" data-act="asuser" data-id="${u.id}">${u.id === S.me.id ? '✓ ' : ''}${esc(u.name)} <span class="muted small">${ROLE_N[u.role] || ''}</span></button>`).join('')}<button class="mi" data-act="resetdemo">Reset demo data</button>`
-    : `${isFull() ? '<button class="mi" data-act="brand">CRM logo &amp; name…</button>' : ''}${isSuper() ? '<button class="mi" data-act="gates">Business login pages</button>' + (sperm('audit') ? '<button class="mi" data-act="actall">Activity log — all businesses</button>' : '') + (sperm('backup') ? '<button class="mi" data-act="backup">Backup &amp; restore</button>' : '') : ''}<button class="mi" data-act="ucred" data-id="${S.me.id}">My login &amp; sessions</button><button class="mi" data-act="pw">Change password</button><button class="mi danger" data-act="logout">Sign out</button>`}`;
+    : `${isFull() ? '<button class="mi" data-act="brand">CRM logo &amp; name…</button>' : ''}${isSuper() ? '<button class="mi" data-act="gates">Business login pages</button>' + (sperm('audit') ? '<button class="mi" data-act="actall">Activity log — all businesses</button>' : '') + (sperm('backup') ? '<button class="mi" data-act="backup">Backup &amp; restore</button>' : '') : ''}<button class="mi" data-act="ucred" data-id="${S.me.id}">My login &amp; devices</button>${S.me.role === 'super' || S.me.role === 'owner' ? '<button class="mi" data-act="devices">Logins &amp; devices — everyone</button>' : ''}<button class="mi" data-act="pw">Change password</button><button class="mi danger" data-act="logout">Sign out</button>`}`;
 }
 function top() {
   const due = dueRows(), hb = homeBiz(), n = due.length + pendingReqs(hb).length + (S.srcAlerts || []).filter(x => !hb || x.bid === hb).length, tp = themePref();
@@ -315,7 +315,7 @@ function vHome() {
     </div>` : `<div class="kpis">${st(list.length, 'Businesses', '')}${st(num(S.rows.length), 'Total leads', `${S.rows.filter(open_).length} open`)}</div>`;
   const recent = sup && (X.recent || []).length ? `<div class="card recent"><div class="ch"><h2>Recent business activity</h2><span class="sp"></span>${sperm('audit') ? '<button class="btn sm" data-act="actall">All activity</button>' : ''}</div><div class="list">${X.recent.map(a => `<div class="li"><div class="tx"><b>${esc(a.what)}</b><small>${esc(a.name || '')}${a.bid && B(a.bid) ? ' · ' + esc(B(a.bid).name) : ''} · ${esc(rel(a.at))}</small></div></div>`).join('')}</div></div>` : '';
   return `<div class="ph"><div class="t"><h1 class="row">${ic('n_biz')} ${sup ? esc(brandOf().name) + ' — Super Admin' : 'Businesses'}</h1><p>${sup ? 'Every business you manage. Open one to work in its sheets, or use ⋯ on a card for logins, access and status.' : 'Your businesses.'}</p></div>
-   <div class="row">${sup ? `<button class="btn" data-go="/team">${ic('team')}All users</button>${sperm('businesses') ? `<button class="btn pri" data-act="addbiz">${ic('plus')}Add business</button>` : ''}` : ''}</div></div>
+   <div class="row">${sup ? `<button class="btn" data-act="devices">${ic('lock')}Logins &amp; devices</button><button class="btn" data-go="/team">${ic('team')}All users</button>${sperm('businesses') ? `<button class="btn pri" data-act="addbiz">${ic('plus')}Add business</button>` : ''}` : ''}</div></div>
   ${stats}
   <div class="row" style="margin-bottom:10px"><input class="inp search" type="search" placeholder="Search name, ID, industry, number…" data-act="homeq" value="${esc(UI.home.q)}">
    <div class="chips">${[['all', 'All', list.length], ['active', 'Active', cnt('active')], ['onboarding', 'Onboarding', cnt('onboarding')], ['paused', 'Paused', cnt('paused')], ...(cnt('revoked') ? [['revoked', 'Revoked', cnt('revoked')]] : [])].map(([k, l, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="homef" data-v="${k}">${l} <span class="n">${n}</span></button>`).join('')}</div></div>
@@ -2678,6 +2678,47 @@ function histHtml(items, showRow) {
   if (!items.length) return '<div class="empty">No changes recorded yet. Every edit from now on is kept here (who, when, old → new).</div>';
   return `<div class="hist">${items.map(h => { const sh = SH(h.sid) || { columns: [], labels: {} }, r = showRow ? RW(h.rid) : null; return `<div><span class="small muted">${esc(fDT(h.at))}<br>${esc(h.by || '')}</span><span><b>${esc(colName(sh, h.k))}</b>${r ? ` · <button class="lnk" data-act="open" data-id="${r.id}">${esc(r.name || '(no name)')}</button>` : ''}<br><del>${histVal(sh, h.k, h.o)}</del> → <ins>${histVal(sh, h.k, h.n)}</ins></span></div>`; }).join('')}</div>`;
 }
+// ---------- signed-in devices (per login) ----------
+function devName(ua) {
+  ua = String(ua || ''); if (!ua) return 'Unknown device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : /curl|node|python/i.test(ua) ? 'Script' : 'Browser';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+  return br + (os ? ' on ' + os : '');
+}
+const devIcon = ua => /iPhone|Android.*Mobile|Mobile/.test(String(ua || '')) ? '📱' : /iPad|Tablet/.test(String(ua || '')) ? '📲' : '💻';
+function devRows(list, uid, current) {
+  if (!list.length) return '<div class="muted small" style="padding:6px 0">Not signed in on any device right now.</div>';
+  return list.map(d => `<div class="row" style="justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:7px 0">
+    <span><b>${devIcon(d.ua)} ${esc(devName(d.ua))}</b>${d.id === current ? ' <span class="pill ok">This device</span>' : ''}${d.by ? ` <span class="pill warn">opened by ${esc(d.by)}</span>` : ''}<br>
+    <span class="small muted">IP ${esc(d.ip || '—')} · signed in ${esc(fDT(d.at))} · last active ${esc(fDT(d.seen))}</span></span>
+    ${d.id === current ? '' : `<button class="btn xs danger" data-act="devrm" data-uid="${uid}" data-sid="${esc(d.id)}">Remove</button>`}</div>`).join('');
+}
+async function loadDevs(uid) {
+  const box = document.getElementById('devbox'); if (!box) return;
+  try {
+    const self = uid === S.me.id, r = self ? await api('GET', '/me/sessions') : await api('GET', `/users/${uid}/sessions`);
+    const n = r.sessions.length, h = document.getElementById('devcount'); if (h) h.textContent = n;
+    box.innerHTML = devRows(r.sessions, uid, self ? r.current : '');
+  } catch (e) { box.innerHTML = `<div class="muted small">${esc(e.message)}</div>`; }
+}
+// system admin / business admin: every login with how many devices it is signed in on
+async function devicesPanel() {
+  UI.menu = null;
+  const r = await run(() => api('GET', '/devices')); if (!r) return;
+  const cur = await api('GET', '/me/sessions').then(x => x.current, () => '');
+  UI.devs = r; const q = String(UI.devq || '').toLowerCase();
+  const list = r.users.filter(x => !q || [x.name, x.username, x.business, ROLE_N[x.role] || x.role].join(' ').toLowerCase().includes(q));
+  modal('Logins & devices', `<p class="hint" style="margin-top:0">${num(r.total)} active device session${r.total === 1 ? '' : 's'} across ${num(r.users.filter(x => x.count).length)} login${r.users.filter(x => x.count).length === 1 ? '' : 's'}. Remove a device to sign it out at once — the person must sign in again on that device.</p>
+    <input class="inp" id="devQ" placeholder="Search name, login ID, business…" value="${esc(UI.devq || '')}" style="margin-bottom:8px">
+    <div style="max-height:60vh;overflow:auto">${list.map(x => `<details style="border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:6px"${x.count && list.length < 6 ? ' open' : ''}>
+      <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>${esc(x.name)}</b> <code>${esc(x.username)}</code> <span class="small muted">${esc(ROLE_N[x.role] || x.role)}${x.business ? ' · ' + esc(x.business) : ''}${x.disabled ? ' · blocked' : ''}</span></span>
+        <span class="pill ${x.count > 2 ? 'warn' : x.count ? 'ok' : ''}">${x.count} device${x.count === 1 ? '' : 's'}</span></summary>
+      <div style="margin-top:4px">${devRows(x.devices, x.uid, x.uid === S.me.id ? cur : '')}</div>
+      <div class="row" style="gap:6px;margin:6px 0 2px"><button class="btn xs" data-act="ucred" data-id="${x.uid}">Login details</button>${x.count && x.uid !== S.me.id ? `<button class="btn xs danger" data-act="devall" data-uid="${x.uid}">Remove all devices</button>` : ''}</div>
+    </details>`).join('') || '<div class="empty">No logins match.</div>'}</div>`,
+    `<button class="btn" data-act="devices">Refresh</button><span class="sp"></span><button class="btn pri" data-act="close">Done</button>`, { nofocus: true });
+  const inp = document.getElementById('devQ'); if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { UI.devq = inp.value; devicesPanel(); } });
+}
 // ---------- login / credentials panel (Super Admin + business admin) ----------
 function credPanel(uid) {
   const u = U(uid); if (!u) return toast('User not found', '', 1);
@@ -2690,9 +2731,11 @@ function credPanel(uid) {
     ${line('Status', `<span class="pill ${state[0]}">${state[1]}</span>`)}
     ${line('Last sign-in', u.lastLogin ? esc(fDT(u.lastLogin)) : 'never')}${line('Password last changed', u.pwAt ? esc(fDT(u.pwAt)) : '—')}
    </div>
+   <h3 style="margin:12px 0 4px">Signed-in devices (<span id="devcount">…</span>)</h3><div id="devbox" class="small" style="max-height:220px;overflow:auto"><span class="muted">Loading…</span></div>
    ${(u.logins || []).length ? `<h3 style="margin:12px 0 4px">Recent sign-ins</h3><div class="small" style="max-height:120px;overflow:auto">${u.logins.map(l => `<div class="row" style="justify-content:space-between;padding:3px 0"><span>${esc(fDT(l.at))}</span><span class="muted">${esc(l.ip || '')} · ${esc(String(l.ua || '').replace(/\(.*?\)/g, '').slice(0, 40))}</span></div>`).join('')}</div>` : ''}
    <p class="hint" style="margin-top:12px">Passwords are stored only as secure hashes — nobody (not even RAREVO) can see a password. “Generate temporary password” shows a new one once; the person must change it after signing in.</p>`,
    `${u.id !== S.me.id ? `<button class="btn" data-act="credreset" data-id="${u.id}">${ic('lock')}Generate temporary password</button><button class="btn" data-act="credforce" data-id="${u.id}" ${u.mustChange ? 'disabled' : ''}>Force change on next login</button>` : ''}<button class="btn" data-act="credrevoke" data-id="${u.id}">Sign out everywhere</button>${u.id !== S.me.id ? `<button class="btn ${u.disabled ? '' : 'danger'}" data-act="credblock" data-id="${u.id}" data-v="${u.disabled ? '' : '1'}">${u.disabled ? 'Unblock login' : 'Block login'}</button>` : ''}<span class="sp"></span>${isFull() && u.role !== 'super' && !u.disabled ? `<button class="btn" data-act="viewas" data-id="${u.id}">${ic('eye')}Open as</button>` : ''}<button class="btn pri" data-act="close">Done</button>`, { nofocus: true });
+  loadDevs(u.id);
 }
 function closeDrawer() { const d = $('.drawer'); if (d) d.remove(); UI.drawer = null; }
 // ---------- More Options: every advanced tool in one searchable panel ----------
@@ -2882,7 +2925,10 @@ Object.assign(A, {
   credreset: el => { const u = U(el.dataset.id); UI.cr = u.id; modal('Generate a temporary password?', `<p style="margin:0">${esc(u.name)}'s current password stops working and they are signed out of every device. You'll see the temporary password <b>once</b> — they must change it when they sign in.</p>`, `<button class="btn" data-act="ucred" data-id="${u.id}">Cancel</button><button class="btn pri" data-act="docredreset">Generate</button>`); },
   docredreset: () => run(async () => { const r = await api('POST', `/users/${UI.cr}/credentials`, { action: 'reset' }); const i = S.users.findIndex(x => x.id === r.user.id); if (i >= 0) S.users[i] = r.user; credModal(r.user, r.password); }),
   credforce: el => run(async () => { const r = await api('POST', `/users/${el.dataset.id}/credentials`, { action: 'force' }); const i = S.users.findIndex(x => x.id === r.user.id); if (i >= 0) S.users[i] = r.user; credPanel(r.user.id); }, 'They must set a new password at next sign-in'),
-  credrevoke: el => run(async () => { const r = await api('POST', `/users/${el.dataset.id}/credentials`, { action: 'revoke' }); toast(`Signed out of ${r.revoked} session${r.revoked === 1 ? '' : 's'}`); }),
+  credrevoke: el => run(async () => { const r = await api('POST', `/users/${el.dataset.id}/credentials`, { action: 'revoke' }); toast(`Signed out of ${r.revoked} session${r.revoked === 1 ? '' : 's'}`); loadDevs(el.dataset.id); }),
+  devices: () => devicesPanel(),
+  devrm: el => run(async () => { await api('POST', `/users/${el.dataset.uid}/sessions/${el.dataset.sid}/revoke`); if (document.getElementById('devbox')) loadDevs(el.dataset.uid); else devicesPanel(); }, 'Device signed out'),
+  devall: el => run(async () => { const r = await api('POST', `/users/${el.dataset.uid}/credentials`, { action: 'revoke' }); toast(`Signed out of ${r.revoked} device${r.revoked === 1 ? '' : 's'}`); devicesPanel(); }),
   credblock: el => run(async () => { const u = await api('PUT', '/users/' + el.dataset.id, { disabled: !!el.dataset.v }); const i = S.users.findIndex(x => x.id === u.id); if (i >= 0) S.users[i] = u; credPanel(u.id); render(); }, el.dataset.v ? 'Login blocked and signed out' : 'Login unblocked'),
   delbiz: el => { closePop(); const b = B(el.dataset.id); UI.delb = b.id; modal('Delete ' + b.name + '?', `<div class="alert">This permanently removes the business, all ${num(rowsOf(b.id).length)} records, ${sheetsOf(b.id).length} sheets, forms and spend. Its logins are blocked. Download a backup first if you might need it.</div><label class="f">Type the business name to confirm<input class="inp" id="delbN" placeholder="${esc(b.name)}" autocomplete="off"></label>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="dodelbiz">Delete permanently</button>`); },
   dodelbiz: () => run(async () => { await api('DELETE', '/businesses/' + UI.delb, { confirm: v('delbN') }); closeModal(); UI.statsAt = 0; await refresh(); go('/'); }, 'Business deleted'),
