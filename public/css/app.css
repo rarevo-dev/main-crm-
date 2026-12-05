@@ -1546,3 +1546,6 @@ td.c .shlink{border:1px solid var(--line,#e5e7eb);background:var(--bg2,#f8fafc);
 td.c .shlink:hover{border-color:var(--pri,#2563eb);color:var(--pri,#2563eb)}
 tr.flashrow>td{animation:flashrow 2.6s ease-out}
 @keyframes flashrow{0%,40%{background:#fde68a}100%{background:transparent}}
+
+/* Connect to master: the master column list follows while scrolling the sheet columns */
+@media (min-width:761px){.cbcol.cbsticky{position:sticky;top:8px;max-height:calc(100vh - 150px);overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 8px 2px;scrollbar-width:thin}}

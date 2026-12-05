@@ -4190,15 +4190,16 @@ function shMapView(b) {
     return `<div class="cbr ${cs.length ? 'has' : ''} ${M.arm ? 'armable' : ''}" data-k="${x.k}" tabindex="0" role="button"><div class="row"><b>${esc(x.l)}</b><span class="sp"></span>${cs.length ? '<span class="okc">✓</span>' : ''}</div><div class="small ${cs.length ? '' : 'muted'}">${cs.length ? '← ' : ''}${gets}</div></div>`; }).join('');
   const hasKey = byT.name || byT.phone || byT.email, n = Object.keys(M.map).length;
   return head + `<div class="card cbwrap"><div class="row" style="gap:8px;margin-bottom:8px"><span class="pill ok">${n} connected</span><span class="pill">${sh.columns.length - n} sheet only</span>${M.arm ? '<span class="pill info">Now click a master column · Esc to cancel</span>' : ''}</div>
-   <div class="cb" id="cb"><div class="cbcol"><div class="cbh">This sheet's columns (${sh.columns.length})</div>${left}</div><div class="cbmid"></div><div class="cbcol"><div class="cbh">Master sheet columns</div>${right}${canManage(b.id) ? `<button class="btn sm cbadd" data-act="mcadd" data-id="${b.id}">＋ Add a master column${M.arm ? ' and connect it' : ''}</button>` : ''}</div><svg class="cbsvg" aria-hidden="true"></svg></div></div>
+   <div class="cb" id="cb"><div class="cbcol"><div class="cbh">This sheet's columns (${sh.columns.length})</div>${left}</div><div class="cbmid"></div><div class="cbcol cbsticky"><div class="cbh">Master sheet columns</div>${right}${canManage(b.id) ? `<button class="btn sm cbadd" data-act="mcadd" data-id="${b.id}">＋ Add a master column${M.arm ? ' and connect it' : ''}</button>` : ''}</div><svg class="cbsvg" aria-hidden="true"></svg></div></div>
    <div class="card srcconf ${m.on && m.conf && !M.dirty ? 'ok' : ''}" style="margin-top:10px"><div class="row" style="gap:10px;flex-wrap:wrap"><div><b>${m.on && m.conf ? 'Connected' : 'Confirm connections'}</b><div class="small muted">${m.on && m.conf ? `by ${esc(m.conf.by)} · ${fDT(m.conf.at)}. ${M.dirty ? '<b class="warntxt">You changed connections — confirm to re-apply them to every record.</b>' : 'Change any connection and confirm again to re-apply.'}` : hasKey ? `Confirm to fill the master columns of all ${rows.length} records and show them in the master sheet.` : 'Connect at least one of Name, Phone or Email.'}</div></div><span class="sp"></span>
     ${m.on && m.conf ? `<button class="btn sm" data-act="shoff" data-id="${sh.id}">Disconnect</button>` : ''}<button class="btn pri" data-act="shconfirm" ${hasKey ? '' : 'disabled'}>✓ ${m.on && m.conf ? 'Save & re-apply' : 'Confirm & add to master sheet'}</button></div></div>`;
 }
 function shLines() {
   const cb = $('#cb'), svg = cb && cb.querySelector('.cbsvg'), M = UI.shm; if (!cb || !svg || !M) return;
   const box = cb.getBoundingClientRect(); svg.setAttribute('width', box.width); svg.setAttribute('height', box.height); let out = '';
+  const rc = cb.querySelector('.cbsticky'), rb = rc ? rc.getBoundingClientRect() : null;   // the master column list stays on screen and scrolls by itself: keep line ends inside it
   for (const [c, t] of Object.entries(M.map)) { const l = cb.querySelector(`.cbl[data-h="${CSS.escape(c)}"]`), r = cb.querySelector(`.cbr[data-k="${CSS.escape(t)}"]`); if (!l || !r) continue;
-    const a = l.getBoundingClientRect(), d = r.getBoundingClientRect(), x1 = a.right - box.left, y1 = a.top + 18 - box.top, x2 = d.left - box.left, y2 = d.top + d.height / 2 - box.top, mx = (x1 + x2) / 2;
+    const a = l.getBoundingClientRect(), d = r.getBoundingClientRect(), x1 = a.right - box.left, y1 = a.top + 18 - box.top, x2 = d.left - box.left, mx = (x1 + x2) / 2; let y2 = d.top + d.height / 2 - box.top; if (rb) y2 = Math.max(rb.top + 6 - box.top, Math.min(rb.bottom - 6 - box.top, y2));
     out += `<path d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" stroke="#16a34a" stroke-width="2" fill="none"/><circle cx="${x1}" cy="${y1}" r="3.5" fill="#16a34a"/><circle cx="${x2}" cy="${y2}" r="3.5" fill="#16a34a"/>`; }
   svg.innerHTML = out;
 }
@@ -4211,6 +4212,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { const el = e.target; if (el && el.classList && el.classList.contains('shpick')) shConnect(el.dataset.h, el.value); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && UI.shm && UI.shm.arm) { UI.shm.arm = ''; render(); } });
 window.addEventListener('resize', () => { if (UI.src.step === 'shmap') shLines(); });
+let shRaf = 0; document.addEventListener('scroll', () => { if (UI.src.step !== 'shmap' || shRaf) return; shRaf = requestAnimationFrame(() => { shRaf = 0; shLines(); }); }, true);   // lines follow while the page or the master list scrolls
 
 
 // ---------- master columns (extra columns of the master sheet, added once, connectable from every sheet) ----------
