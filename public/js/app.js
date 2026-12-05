@@ -464,11 +464,12 @@ function gcols(sc) {
   c.push({ k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
-    const FX = [fx('date'), 'name', 'phone', fx('business'), fx('category'), 'owner', 'status', 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
+    const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), 'owner', 'status', 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
     c.forEach(x => { if (FX.includes(x.k)) x.fixed = true; });
     let po = null; try { po = JSON.parse(localStorage.getItem('rarevo-colord-' + sk(sc)) || 'null'); } catch (e) {}
     if (!(Array.isArray(po) && po.length)) { const idx = k => { const i = FX.indexOf(k); return i < 0 ? 100 : i; }; const fixed = c.filter(x => x.k === 'color'), act = c.filter(x => x.k === 'act'), rest = c.filter(x => x.k !== 'color' && x.k !== 'act'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c = [...fixed, ...rest, ...act]; }
-    const g0 = gs(sk(sc)); if (!g0.hc) g0.hc = ['email', 'added', 'closed', 'price', 'budget', 'sheet', 'category', 'business', 'wa', 'waAt', ...Object.keys(V8K)].filter(k => c.some(x => x.k === k));
+    const g0 = gs(sk(sc)); if (g0.hc && !g0.shv) g0.hc = g0.hc.filter(k => k !== 'sheet'); g0.shv = 1;   // the Sheet column (which sheet a row comes from) is shown by default
+    if (!g0.hc) g0.hc = ['email', 'added', 'closed', 'price', 'budget', 'category', 'business', 'wa', 'waAt', ...Object.keys(V8K)].filter(k => c.some(x => x.k === k));
   }
   { const hc = (UI.grid[sk(sc)] || {}).hc; if (hc && hc.length) c = c.filter(x => !hc.includes(x.k)); }
   if (one && one.myCols && one.myCols.hide.length) c = c.filter(x => !one.myCols.hide.includes(x.k));
