@@ -53,7 +53,7 @@ function sysInfo() {
 }
 // containers on the VPS: the setup script writes `docker stats` into data/containers.json every minute (the CRM never touches Docker itself)
 function containers() { try { const f = path.join(DATA_DIR, 'containers.json'), st = fs.statSync(f); const list = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); return { at: st.mtimeMs, list }; } catch (e) { return null; } }
-const core = createCore(db, { host: 'vps', sysInfo, containers,
+const core = createCore(db, { host: 'vps', syncMin: SYNC_MIN, sysInfo, containers,
   save, integrations, hash, check, ms: { id: process.env.MS_CLIENT_ID || '', secret: process.env.MS_CLIENT_SECRET || '' },
   randBytes: n => crypto.randomBytes(n), newSid: () => crypto.randomBytes(32).toString('hex'),
   sidKey: raw => crypto.createHash('sha256').update(String(raw)).digest('hex'),   // session tokens are stored hashed
@@ -186,9 +186,17 @@ async function autosync() {
     }
   }
   for (const sh of db.sheets) if (sh.live && sh.live.url && sh.live.on !== false) await core.handle('POST', `/sheets/${sh.id}/live/sync`, {}, system).catch(() => {});
-  for (const so of (db.sources || [])) if (so.type === 'gsheet' && so.url && so.status === 'connected') await core.handle('POST', `/sources/${so.id}/sync`, {}, system).catch(() => {});
+
   for (const sh of db.sheets) if (sh.ms && sh.ms.item && sh.ms.auto !== false) await core.handle('POST', `/sheets/${sh.id}/ms/sync`, {}, system).catch(() => {});
 }
 if (SYNC_MIN > 0) setInterval(autosync, SYNC_MIN * 60000);
+// Google Sheet links: each link has its own interval (Connect to master → Auto-update every …). Checked once a minute.
+let gsBusy = false;
+async function gsheetTick() {
+  if (gsBusy) return; gsBusy = true;
+  try { for (const so of (db.sources || [])) { if (so.type !== 'gsheet' || !so.url || so.status !== 'connected') continue; const ev = so.every == null ? SYNC_MIN : so.every; if (!(ev > 0) || Date.now() - (so.lastSync || 0) < ev * 60000 - 20000) continue;
+    const b = db.businesses.find(x => x.id === so.bid); if (!b || b.status === 'paused') continue; await core.handle('POST', `/sources/${so.id}/sync`, {}, system).catch(() => {}); } } finally { gsBusy = false; }
+}
+if (SYNC_MIN > 0) setInterval(gsheetTick, 60000);
 process.on('SIGINT', () => { clearTimeout(timer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); process.exit(0); });
 process.on('SIGTERM', () => { clearTimeout(timer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); process.exit(0); });

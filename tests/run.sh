@@ -14,6 +14,7 @@ node tests/sources.test.js
 node tests/push.test.js
 node tests/perms.test.js
 node tests/sheetaccess.test.js
+node tests/gsauto.test.js
 node tests/master.test.js
 node tests/sync.test.js
 if node -e "require(process.env.PLAYWRIGHT || 'playwright')" 2>/dev/null; then

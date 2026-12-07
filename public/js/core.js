@@ -1765,7 +1765,7 @@
       return s;
     }
     const pubSrc = (s, withRows) => {
-      const o = { id: s.id, bid: s.bid, name: s.name, ws: s.ws, type: s.type, url: s.url ? s.url.replace(/([?&](key|token)=)[^&]+/g, '$1…') : '', status: s.status, created: s.created, by: s.by, rowsAt: s.rowsAt, lastSync: s.lastSync || null, syncMsg: s.syncMsg || '', auto: !!s.auto, autoMode: s.autoMode || 'update', sheetId: s.sheetId || '', idCol: s.idCol ?? -1, map: s.map || {}, extra: s.extra || {}, merge: s.merge || [], heads: s.heads, total: s.rows.length, cols: s.heads.length, truncated: !!s.truncated, mapState: mapState(s).state, lastImport: s.lastImport || null, deleted: s.deleted || 0, hist: (s.hist || []).slice(0, 40), fails: (s.fails || []).slice(0, 200), pending: s.pending || { added: [], removed: [], renames: [] }, lost: s.lost || {}, health: s.health || '', confirmed: isConfirmed(s) ? s.conf : null, wasConfirmed: !!s.conf && !isConfirmed(s), undecided: undecided(s), copied: (s.copied || []).filter(h => s.heads.includes(h)), queue: s.queue || 0, pushAt: s.pushAt || null, hasIds: !!s.hasIds, gone: db.rows.reduce((n, r) => n + (r.src && r.src.c === s.id && r.src.gone ? 1 : 0), 0), ssId: s.ssId || '', gid: s.gid ?? '', tab: s.tab || '' };
+      const o = { id: s.id, bid: s.bid, name: s.name, ws: s.ws, type: s.type, url: s.url ? s.url.replace(/([?&](key|token)=)[^&]+/g, '$1…') : '', status: s.status, created: s.created, by: s.by, rowsAt: s.rowsAt, lastSync: s.lastSync || null, every: s.every ?? null, nextSync: s.type === 'gsheet' && s.status === 'connected' && s.every !== 0 && s.lastSync ? s.lastSync + (s.every || opt.syncMin || 30) * 60000 : null, syncMsg: s.syncMsg || '', auto: !!s.auto, autoMode: s.autoMode || 'update', sheetId: s.sheetId || '', idCol: s.idCol ?? -1, map: s.map || {}, extra: s.extra || {}, merge: s.merge || [], heads: s.heads, total: s.rows.length, cols: s.heads.length, truncated: !!s.truncated, mapState: mapState(s).state, lastImport: s.lastImport || null, deleted: s.deleted || 0, hist: (s.hist || []).slice(0, 40), fails: (s.fails || []).slice(0, 200), pending: s.pending || { added: [], removed: [], renames: [] }, lost: s.lost || {}, health: s.health || '', confirmed: isConfirmed(s) ? s.conf : null, wasConfirmed: !!s.conf && !isConfirmed(s), undecided: undecided(s), copied: (s.copied || []).filter(h => s.heads.includes(h)), queue: s.queue || 0, pushAt: s.pushAt || null, hasIds: !!s.hasIds, gone: db.rows.reduce((n, r) => n + (r.src && r.src.c === s.id && r.src.gone ? 1 : 0), 0), ssId: s.ssId || '', gid: s.gid ?? '', tab: s.tab || '' };
       if (withRows) o.rows = s.rows.map(r => r.v);
       return o;
     };
@@ -2031,6 +2031,9 @@
       if (full) mine.forEach(r => { if (!seen.has(r.src.rid) && !r.src.gone) { r.src.gone = now(); log(r, u, `Row deleted in Google Sheet “${s.name}” — kept here`); } });
       sh.updated = now(); return { sheet: sh, added, changed };
     }
+    // how often a Google Sheet link is checked (minutes; 0 = only by hand). Not set = the server default (SYNC_MINUTES).
+    const SYNC_EVERY = [0, 5, 10, 15, 30, 60, 180, 360, 1440];
+    const everyLabel = m => m >= 1440 ? 'day' : m >= 60 ? (m / 60) + ' hour' + (m > 60 ? 's' : '') : m + ' min';
     async function syncSource(u, s, b) {
       need(s.type === 'gsheet' && s.url, 400, 'Only connected Google Sheets can be synced — upload the file again for Excel / CSV');
       need(s.status !== 'disconnected', 400, 'This connection is disconnected — reconnect it first');
@@ -2083,6 +2086,7 @@
       if (b.extra && typeof b.extra === 'object') { const x = {}; for (const h of s.heads) if (['ignore', 'keep', 'field'].includes(b.extra[h])) x[h] = b.extra[h]; if (Object.values(x).includes('field')) need(canManage(u, s.bid), 403, 'Only the business admin can add new CRM fields'); s.extra = x; }
       if (Array.isArray(b.merge)) s.merge = b.merge.filter(t => MERGEABLE.includes(t));
       if (b.auto !== undefined) { need(canManage(u, s.bid), 403, 'Only the business admin can change sync settings'); s.auto = !!b.auto; }
+      if (b.every !== undefined) { need(canManage(u, s.bid), 403, 'Only the business admin can change sync settings'); const ev = +b.every; need(SYNC_EVERY.includes(ev), 400, 'Choose how often to check'); s.every = ev; srcHist(s, u, 'status', ev ? 'Auto-update every ' + everyLabel(ev) : 'Auto-update turned off'); }
       if (b.autoMode !== undefined) { need(canManage(u, s.bid), 403, 'Only the business admin can change sync settings'); s.autoMode = ['append', 'update', 'skip'].includes(b.autoMode) ? b.autoMode : 'update'; }
       if (b.status !== undefined) { need(canManage(u, s.bid), 403, 'Only the business admin can pause, resume or disconnect'); need(['connected', 'paused', 'disconnected'].includes(b.status), 400, 'Unknown status'); s.status = b.status; srcHist(s, u, 'status', 'Connection ' + b.status); }
       if (b.url !== undefined && s.type === 'gsheet') { need(canManage(u, s.bid), 403, 'Only the business admin can change the link'); liveUrl(b.url); s.url = String(b.url).trim(); }
