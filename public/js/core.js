@@ -1962,6 +1962,19 @@
       return { tx: { id: tx.id, at: tx.at, counts: tx.counts }, fails, sheet: sh, rows: db.rows.filter(r => r.sheetId === sh.id && (created.includes(r.id) || updated.some(x => x.id === r.id))), fieldMap };
     }
     function srcHist(s, u, kind, msg, extra) { s.hist = s.hist || []; s.hist.unshift({ at: now(), by: u ? u.name : 'System', kind, msg: String(msg).slice(0, 300), ...(extra || {}) }); s.hist = s.hist.slice(0, 100); const bb = biz(s.bid); if (bb) syncLog(bb, 'Source · ' + s.name, kind !== 'error', msg); }
+    // file and tab names of a shared Google Sheet (best effort: the public "htmlview" page lists every tab with its gid)
+    async function gsNames(url) {
+      const id = (String(url).match(/docs\.google\.com\/spreadsheets\/d\/([\w-]+)/) || [])[1]; if (!id || id === 'e') return null;
+      const gid = (String(url).match(/[#&?]gid=(\d+)/) || [])[1] || null;
+      try {
+        const res = await fetch(`https://docs.google.com/spreadsheets/d/${id}/htmlview`, { redirect: 'follow', headers: { 'User-Agent': 'RAREVO-CRM' } }); if (!res.ok) return null;
+        const h = await res.text(), un = x => String(x).replace(/\\x([0-9a-f]{2})/gi, (_, c) => String.fromCharCode(parseInt(c, 16))).replace(/\\u([0-9a-f]{4})/gi, (_, c) => String.fromCharCode(parseInt(c, 16))).replace(/\\(.)/g, '$1').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();
+        const file = un(((h.match(/<title>([^<]*)<\/title>/) || [])[1] || '').replace(/\s+-\s+Google (Drive|Sheets)\s*$/i, ''));
+        const tabs = [...h.matchAll(/items\.push\(\{name: "((?:[^"\\]|\\.)*)",[^}]*?gid: "(-?\d+)"/g)].map(m => ({ name: un(m[1]), gid: m[2] }));
+        const t = (gid != null && tabs.find(x => x.gid === gid)) || tabs[0];
+        return { file: file.slice(0, 120), tab: t ? t.name.slice(0, 120) : '' };
+      } catch (e) { return null; }
+    }
     async function pullGsheet(s) {
       const res = await fetch(liveUrl(s.url), { redirect: 'follow', headers: { 'User-Agent': 'RAREVO-CRM' } });
       if (!res.ok) throw E(400, res.status === 401 || res.status === 403 || res.status === 404 ? 'Could not open the Google Sheet. Share it as “Anyone with the link → Viewer”, or publish the tab.' : 'Google answered ' + res.status);
@@ -2013,7 +2026,7 @@
     function mirrorToSheet(s, u, onlyRids, full) {
       let sh = s.tab && sheet(s.tab);
       if (!sh) {
-        let name = `${s.name}${s.ws ? ' – ' + s.ws : ''}`.slice(0, 80), n = 2; const base = name; while (db.sheets.some(x => x.businessId === s.bid && x.name.toLowerCase() === name.toLowerCase())) name = `${base} (${n++})`;
+        let name = (s.tabName || `${s.name}${s.ws ? ' – ' + s.ws : ''}`).slice(0, 80), n = 2; const base = name; while (db.sheets.some(x => x.businessId === s.bid && x.name.toLowerCase() === name.toLowerCase())) name = `${base} (${n++})`;
         sh = { id: uid(), businessId: s.bid, name, category: 'Google Sheets', columns: [], labels: {}, hidden: BUILTIN.slice(), widths: {}, order: [], bin: [], access: { view: [], edit: [] }, created: now(), updated: now(), source: 'gsheet', gsrc: s.id, master: { on: false, raw: true, map: {} }, createdBy: s.by || (u && u.id) || '', createdByName: s.byName || (u && u.name) || '' };
         db.sheets.push(sh); s.tab = sh.id;
       }
@@ -2041,6 +2054,8 @@
       try { m = await pullGsheet(s); } catch (e) { s.syncMsg = e.message; s.health = 'error'; s.lastSync = now(); srcHist(s, u, 'error', e.message); throw e.status ? e : E(400, 'Could not reach Google Sheets: ' + e.message); }
       // header row = first row unless the saved header text is found further down (title rows above the table)
       let hr = 0; if (s.heads && s.heads.length) { const want = s.heads.map(h => h.toLowerCase().replace(/ \(\d+\)$/, '')); const f = m.slice(0, 15).findIndex(r => want.filter(w => r.some(x => String(x).trim().toLowerCase() === w)).length >= Math.min(2, want.length)); if (f >= 0) hr = f; }
+      if (s.autoName || s.autoWs) { const nm = await gsNames(s.url); if (nm) { const old = `${s.name}${s.ws ? ' – ' + s.ws : ''}`.slice(0, 80); if (s.autoName && nm.file) s.name = nm.file; if (s.autoWs && nm.tab) s.ws = nm.tab; const nu = `${s.name}${s.ws ? ' – ' + s.ws : ''}`.slice(0, 80), t = s.tab && sheet(s.tab);
+        if (nu !== old && t && t.name === old && !db.sheets.some(x => x !== t && x.businessId === s.bid && x.name.toLowerCase() === nu.toLowerCase())) { t.name = nu; srcHist(s, u, 'status', `Renamed in Google Sheets — tab is now “${nu}”`); } } }
       const ch = restage(s, m[hr], m.slice(hr + 1), u);
       s.lastSync = now(); s.health = 'ok';
       let msg = `${s.rows.length} rows read` + (s.deleted ? ` · ${s.deleted} rows no longer in Google Sheets (CRM records kept)` : '') + ch.msg;
@@ -2061,7 +2076,8 @@
       const type = ['excel', 'csv', 'gsheet'].includes(b.type) ? b.type : 'csv';
       if (type === 'gsheet') need(canManage(u, p.id), 403, 'Only the business admin can connect Google Sheets');
       const s = { id: 'src' + uid(), bid: p.id, name: String(b.name || 'Uploaded sheet').trim().slice(0, 120), ws: String(b.ws || '').trim().slice(0, 120), type, url: '', status: 'connected', created: now(), by: u.name, byId: u.id, idCol: -1, map: {}, extra: {}, merge: [], hist: [], rows: [], heads: [] };
-      if (type === 'gsheet') { s.url = String(b.url || '').trim(); liveUrl(s.url); const m = await pullGsheet(s); stage(s, m[0], m.slice(1)); s.lastSync = now(); s.health = 'ok'; if (!b.ws) s.ws = (s.url.match(/gid=(\d+)/) || [])[1] ? 'Tab gid ' + s.url.match(/gid=(\d+)/)[1] : 'First tab'; }
+      if (type === 'gsheet') { s.url = String(b.url || '').trim(); liveUrl(s.url); const m = await pullGsheet(s); stage(s, m[0], m.slice(1)); s.lastSync = now(); s.health = 'ok'; const nm = await gsNames(s.url); if (!String(b.name || '').trim()) { s.name = (nm && nm.file) || 'Google Sheet'; s.autoName = true; } else if (!b.into && !String(b.ws || '').trim()) s.tabName = s.name; if (!b.ws) { s.ws = (nm && nm.tab) || ((s.url.match(/gid=(\d+)/) || [])[1] ? 'Tab gid ' + s.url.match(/gid=(\d+)/)[1] : 'First tab'); s.autoWs = true; }
+        if (b.every !== undefined && b.every !== '' && b.every !== null) { const ev = +b.every; need(SYNC_EVERY.includes(ev), 400, 'Choose how often to check'); s.every = ev; } }
       else { need(Array.isArray(b.heads) && b.heads.length, 400, 'The file has no column headings'); stage(s, b.heads, b.rows); }
       const sh0 = db.sheets.find(x => x.id === b.sheetId && x.businessId === p.id) || db.sheets.find(x => x.businessId === p.id && sheetPerm(u, x) === 'edit');
       if (sh0) s.sheetId = sh0.id;
