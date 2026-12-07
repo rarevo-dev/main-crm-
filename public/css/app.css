@@ -1229,7 +1229,7 @@ table.t td{padding-top:9px;padding-bottom:9px}
 /* v10.9 overview dashboard */
 .dsh{margin-bottom:14px}
 .dbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}.dbar h2{margin:0;font-size:16px}
-.kxs{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.kxs{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:1180px){.kxs{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.kxs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpi.kx{position:relative;overflow:hidden;padding:13px 14px 34px;min-height:104px}
 .kpi.kx b{font-size:26px}
 .kpi.kx em{font-style:normal;font-size:11.5px;font-weight:600;padding:1px 6px;border-radius:4px}
@@ -1238,7 +1238,7 @@ table.t td{padding-top:9px;padding-bottom:9px}
 .kpi.kr{display:flex;gap:12px;align-items:center;padding-bottom:13px}
 .ring{width:64px;height:64px;flex:none}.ring text{font-size:8px;font-weight:700;fill:var(--ink)}
 .trk{stroke:var(--line)}
-.kms{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.kms{grid-template-columns:repeat(8,minmax(0,1fr))}@media(max-width:1180px){.kms{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:640px){.kms{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .kpi.km{display:flex;gap:10px;align-items:center;padding:9px 12px}
 .kpi.km>i{width:8px;height:30px;border-radius:4px;flex:none}.kpi.km b{font-size:18px;margin:0}
 .dg2{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:12px}.dg2.r{grid-template-columns:3fr 2fr}
@@ -1549,3 +1549,5 @@ tr.flashrow>td{animation:flashrow 2.6s ease-out}
 
 /* Connect to master: the master column list follows while scrolling the sheet columns */
 @media (min-width:761px){.cbcol.cbsticky{position:sticky;top:8px;max-height:calc(100vh - 150px);overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 8px 2px;scrollbar-width:thin}}
+.wontodo{margin-bottom:12px;border-left:3px solid var(--warn,#b45309)}.wontodo .wtl{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 14px;margin-top:8px}.wontodo .wti{display:flex;align-items:center;gap:8px;min-width:0}.wontodo .wti small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wontodo .wti .btn{flex:none}
+.tbl.perf td:first-child,.tbl.perf th:first-child{position:sticky;left:0;z-index:1;background:var(--surface,#fff);box-shadow:1px 0 0 var(--line)}
