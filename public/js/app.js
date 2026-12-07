@@ -475,7 +475,7 @@ function gcols(sc) {
   if (one && one.order && one.order.length) { const idx = k => { const i = one.order.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); }
   { let po = null; try { po = JSON.parse(localStorage.getItem('rarevo-colord-' + sk(sc)) || 'null'); } catch (e) {} if (Array.isArray(po) && po.length) { const idx = k => { const i = po.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); } }
   c.push({ k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
-  if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
+  if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Sheet, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
     const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), 'owner', 'status', 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
     c.forEach(x => { if (FX.includes(x.k)) x.fixed = true; });

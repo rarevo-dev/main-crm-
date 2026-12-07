@@ -1551,3 +1551,5 @@ tr.flashrow>td{animation:flashrow 2.6s ease-out}
 @media (min-width:761px){.cbcol.cbsticky{position:sticky;top:8px;max-height:calc(100vh - 150px);overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 8px 2px;scrollbar-width:thin}}
 .wontodo{margin-bottom:12px;border-left:3px solid var(--warn,#b45309)}.wontodo .wtl{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 14px;margin-top:8px}.wontodo .wti{display:flex;align-items:center;gap:8px;min-width:0}.wontodo .wti small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wontodo .wti .btn{flex:none}
 .tbl.perf td:first-child,.tbl.perf th:first-child{position:sticky;left:0;z-index:1;background:var(--surface,#fff);box-shadow:1px 0 0 var(--line)}
+/* a sheet shown inside a normal page (WhatsApp, embedded views): fits the screen and scrolls up/down and sideways inside itself */
+.bmain:not(.sm) .xl:not(.fs) .sheetwrap{height:calc(100vh - 150px);height:calc(100dvh - 150px);max-height:calc(100dvh - 150px)!important;min-height:260px;overflow:auto;overscroll-behavior:contain}

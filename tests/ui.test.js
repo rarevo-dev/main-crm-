@@ -63,7 +63,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   // v8: business admin arranges an appointment, converts from the record panel, approves commission; pages render
   p = await page(1440, 900); await p.request.post(BASE + '/api/login', { data: { login: 'varrun-bags.admin', password: 'pass1234' } }); await p.goto(BASE + `/#/b/${bid}/master`); await p.waitForSelector('.gs');
   ok(await p.$('.vbar select[data-v="vw"] option[value="appt"]'), 'master sheet view dropdown');
-  ok(await p.evaluate(() => { const L = [...document.querySelectorAll('.gs tr.hd th .hl')].map(t => t.textContent.trim()); return L.slice(0, 4).join('|').startsWith('Date|Name|Phone|Business') && !L.some(x => /Appointed by/.test(x)); }), 'master sheet starts with the fixed columns; extra columns hidden by default');
+  ok(await p.evaluate(() => { const L = [...document.querySelectorAll('.gs tr.hd th .hl')].map(t => t.textContent.trim()); return L.slice(0, 5).join('|').startsWith('Date|Name|Phone|Sheet|Business') && !L.some(x => /Appointed by/.test(x)); }), 'master sheet starts with the fixed columns; extra columns hidden by default');
   await p.evaluate(() => { const g = Object.entries(window.__crm.UI.grid).find(([k]) => /master/.test(k)); g[1].hc = []; }); await p.evaluate(() => window.__crm.render && window.__crm.render());
   await p.waitForTimeout(300); ok(await p.evaluate(() => [...document.querySelectorAll('.gs thead th')].some(t => /Appointed by/.test(t.textContent))), 'hidden master columns can be shown again (Appointed by)');
   const rid = await p.evaluate(() => window.__crm.S.rows.find(r => r.status !== 'Won' && r.owner).id);
