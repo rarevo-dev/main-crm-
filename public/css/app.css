@@ -1553,3 +1553,14 @@ tr.flashrow>td{animation:flashrow 2.6s ease-out}
 .tbl.perf td:first-child,.tbl.perf th:first-child{position:sticky;left:0;z-index:1;background:var(--surface,#fff);box-shadow:1px 0 0 var(--line)}
 /* a sheet shown inside a normal page (WhatsApp, embedded views): fits the screen and scrolls up/down and sideways inside itself */
 .bmain:not(.sm) .xl:not(.fs) .sheetwrap{height:calc(100vh - 150px);height:calc(100dvh - 150px);max-height:calc(100dvh - 150px)!important;min-height:260px;overflow:auto;overscroll-behavior:contain}
+/* sheet tools on one row: menus (Sheet, Rows & columns …) · formatting · formula bar · who is here */
+.toolrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
+.toolrow .ribbon{flex:none;display:flex;flex-wrap:nowrap;gap:0;padding:0;margin:0;border:0}
+.toolrow .rbn{height:26px;padding:0 7px;gap:4px;font-size:12px}
+.toolrow .rbn i{font-size:9px;opacity:.6}
+.toolrow .fbar{flex:1 1 380px;min-width:300px}
+.toolrow .pres{flex:none;display:flex;align-items:center;gap:4px;margin:0}
+.toolrow .pres .small{display:none}
+@media(max-width:900px){.toolrow .rbn span{display:none}.toolrow .fbar{flex-basis:100%}}
+.xl .xlcats.vbar{min-height:0;padding-top:0;padding-bottom:0}
+.xl .addrows{padding:3px 10px}
