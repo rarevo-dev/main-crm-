@@ -13,6 +13,7 @@ sleep 1; node tests/v8.test.js http://localhost:4112 || { kill $S3; exit 1; }; k
 node tests/sources.test.js
 node tests/push.test.js
 node tests/perms.test.js
+node tests/sheetaccess.test.js
 node tests/master.test.js
 node tests/sync.test.js
 if node -e "require(process.env.PLAYWRIGHT || 'playwright')" 2>/dev/null; then

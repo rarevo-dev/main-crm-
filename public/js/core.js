@@ -68,7 +68,9 @@
     const canSeeBiz = (u, bid) => superIn(u, bid) || u.businessId === bid || (!u.businessId && db.rows.some(r => r.businessId === bid && r.owner === u.id));
     const sheetPerm0 = (u, sh) => { if (!sh) return 'none'; if (canWork(u, sh.businessId)) return 'edit'; const a = sh.access || {}; if ((a.edit || []).includes(u.id)) return 'edit'; if ((a.view || []).includes(u.id)) return 'view'; return 'none'; };
     const sheetPerm = (u, sh) => { const p = sheetPerm0(u, sh); return isViewer(u) && p === 'edit' ? 'view' : p; };
-    const canSeeRow = (u, r) => canWork(u, r.businessId) || r.owner === u.id || sheetPerm(u, sheet(r.sheetId)) !== 'none';
+    // master sheet "Can view" (team members / viewers): every row that is in the master sheet, view only
+    const masterView = (u, bid) => { const x = biz(bid); return !!(x && x.masterAccess && (x.masterAccess.view || []).includes(u.id)); };
+    const canSeeRow = (u, r) => canWork(u, r.businessId) || r.owner === u.id || sheetPerm(u, sheet(r.sheetId)) !== 'none' || (u.businessId === r.businessId && masterView(u, r.businessId) && (() => { const sh = sheet(r.sheetId); return !sh || !sh.master || sh.master.on !== false; })());
     const canRow = (u, r) => !isViewer(u) && (canWork(u, r.businessId) || r.owner === u.id || sheetPerm(u, sheet(r.sheetId)) === 'edit');
 
     /* ---- column permissions: sh.colPerm[key] = { lock, req, role: {manager|staff|viewer: 'edit'|'view'|'hide'}, user: {uid: same} }
@@ -1032,7 +1034,7 @@
     });
 
     // rows
-    on('POST', '/rows', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(!isViewer(u), 403, 'Viewers cannot add rows'); need(sheetPerm(u, sh) === 'edit' || u.role === 'staff', 403, 'You can only view this sheet'); need(can(u, sh.businessId, 'lead.add'), 403, 'You do not have permission to add leads'); const r = makeRow(sh, b, u); db.rows.push(r); sh.updated = now(); return r; });
+    on('POST', '/rows', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(!isViewer(u), 403, 'Viewers cannot add rows'); need(sheetPerm(u, sh) === 'edit', 403, 'You can only view this sheet — ask your admin for edit access to add rows'); need(can(u, sh.businessId, 'lead.add'), 403, 'You do not have permission to add leads'); const r = makeRow(sh, b, u); db.rows.push(r); sh.updated = now(); return r; });
     on('POST', '/rows/bulk', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(sheetPerm(u, sh) === 'edit', 403, 'You need edit access to this sheet to add rows'); need(can(u, sh.businessId, 'lead.add') && (b.source !== 'import' || can(u, sh.businessId, 'lead.import')), 403, 'You do not have permission to add rows'); need(Array.isArray(b.rows), 400, 'rows must be a list'); return bulkInsert(sh, b.rows.slice(0, 50000), u, b.dedupe !== false, b.blank === true && b.rows.length <= 1000); });
     on('PUT', '/rows/:id', (u, p, b) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canRow(u, r), 403, isViewer(u) ? 'Your account is read-only' : 'This record is assigned to someone else'); need(can(u, r.businessId, 'lead.edit') || Object.keys(b || {}).every(k => ['followUp', 'fuDone', 'budget'].includes(k)), 403, 'You do not have permission to edit leads'); patchRow(r, b || {}, u, { strict: true }); return maskRow(r, colMask(u, sheet(r.sheetId)).hide); });
     on('GET', '/rows/:id', (u, p) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canSeeRow(u, r), 403, 'You cannot see this record'); const m = colMask(u, sheet(r.sheetId)); const o = maskRow(r, m.hide); if (m.hide.length) { const drop = [m.hide.includes('price') && /^Sale price/, m.hide.includes('status') && /^Status:/, m.hide.includes('owner') && /^Assigned/].filter(Boolean); o.log = (r.log || []).filter(l => !drop.some(re => re.test(l.text))); }

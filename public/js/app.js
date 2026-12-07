@@ -551,7 +551,7 @@ function grid(sc) {
   const lab = sc.bid ? labelsOf(sc.bid) : LABELS, single = sc.sid !== 'master', m = sc.bid ? canWork(sc.bid) : isSuper();
   const sel = (f, list, ph) => `<select class="sel sm" data-act="gf" data-g="${esc(k)}" data-v="${f}" aria-label="${ph}"><option value="">${ph}</option>${list.map(([x, l]) => `<option value="${esc(x)}" ${g[f] === x ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const allSel = rows.length && rows.slice(0, vOn() ? rows.length : g.limit).every(r => UI.sel.has(r.id));
-  const canAdd = single && !isViewer() && (sheetPerm(SH(sc.sid)) === 'edit' || S.me.role === 'staff');
+  const canAdd = single && !isViewer() && sheetPerm(SH(sc.sid)) === 'edit';
   const tw = 46 + cols.reduce((a, c) => a + c.w, 0) + 0;
   // organised toolbar: search · filters · sort | add row · add column · import · export · view · more
   const fkeys = Object.keys(g).filter(x => ['dr', 'st', 'pr', 'src', 'ow', 'shf', 'col'].includes(x) || x.startsWith('cf:')).filter(x => g[x]);
