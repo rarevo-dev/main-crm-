@@ -648,7 +648,7 @@ function rowHtml(r, i, cols, extra) {
 }
 function cellType(c) {
   if (['status', 'priority', 'owner', 'source', 'sheet'].includes(c.k)) return 'select';
-  if (c.k === 'followUp') return 'datetime'; if (c.k === 'closed') return 'date'; if (c.k === 'price' || c.k === 'budget') return 'number'; if (c.mcol && (c.mcol.type === 'number' || c.mcol.type === 'price')) return 'number';
+  if (c.k === 'followUp') return 'datetime'; if (c.k === 'closed') return 'date'; if (c.k === 'price' || c.k === 'budget') return 'number'; if (c.mcol && (c.mcol.type === 'number' || c.mcol.type === 'price')) return 'number'; if (c.mcol && c.mcol.type === 'select') return 'select';
   if (['added', 'business', 'category', 'act', 'color', 'wa', 'waAt', 'edited'].includes(c.k) || V8K[c.k]) return 'ro';
   if (c.k === 'notes') return 'long';
   if (c.def && c.def.type === 'multi') return 'multi';
@@ -702,7 +702,7 @@ function cellHtml(r, c) {
     return `<td ${base.replace('class="c ', 'class="c cv ')}>${vs.map(x => `<span class="chip2 ${cvv.type === 'yesno' ? (x === 'Yes' ? 'yn-y' : x === 'No' ? 'yn-n' : '') : 'op' + (Math.max(0, ops.indexOf(x)) % 8)}">${esc(x)}${cvv.type !== 'multi' && ed ? '<i>▾</i>' : ''}</span>`).join(' ') || (ed ? '<span class="chip2 cvph">Choose ▾</span>' : '')}</td>`; }
   if (t === 'select') {
     if (!v && !ed) return `<td ${base}></td>`;
-    const cd = (c.k.startsWith('d:') || c.k.startsWith('x:')) ? colDef(r, c) : null, dt = cd && cd.type, oi = dt === 'select' ? (cd.options || []).indexOf(v) : -1;
+    const cd = c.mcol ? { type: 'select', options: c.mcol.options } : (c.k.startsWith('d:') || c.k.startsWith('x:')) ? colDef(r, c) : null, dt = cd && cd.type, oi = dt === 'select' ? (cd.options || []).indexOf(v) : -1;
     const cls = ddc && ddc.has(v) ? 'dd-' + ddc.get(v) : dt === 'yesno' ? (v === 'Yes' ? 'yn-y' : v === 'No' ? 'yn-n' : '') : oi >= 0 ? 'op' + (oi % 8) : c.k === 'status' ? 'st-' + esc(String(v).split(' ')[0]) : c.k === 'priority' ? 'pr-' + esc(v) : c.k === 'source' ? 'src ' + srcCls(v) : '';
     return `<td ${base}><span class="chip2 ${cls}">${esc(v || '—')}${ed ? '<i>▾</i>' : ''}</span></td>`;
   }
@@ -774,6 +774,7 @@ function editorOpts(r, c) {
   if (c.k === 'source') return [...new Set([...SOURCES, r.source])].map(x => [x, x]);
   if (c.k === 'owner') return [['', 'Unassigned'], ...assignable(r.businessId).map(u => [u.id, u.name + (S.me && u.id === S.me.id ? ' (you)' : '') + ' · ' + roleL(u.role)]), ...(canManage(r.businessId) ? [['__newpoc', '+ Add new POC…'], ['__editpoc', '✎ Edit POCs (Team & access)…']] : [])];
   if (c.k === 'sheet') return sheetsOf(r.businessId).map(x => [x.id, x.name]);
+  if (c.mcol) { const v0 = String(rawVal(r, c) || ''); return [['', ''], ...[...new Set([...(c.mcol.options || []), ...(v0 ? [v0] : [])])].map(x => [x, x])]; }
   const d = colDef(r, c); const v = String(rawVal(r, c) || ''); let base = d.type === 'yesno' ? ['Yes', 'No'] : (d.options || []);
   if (d.dep && d.dep.col) { const pv = String((r.data || {})[d.dep.col] ?? ''), allow = d.dep.map[pv]; if (allow && allow.length) base = base.filter(x => allow.includes(x)); }
   return [['', ''], ...[...new Set([...base, ...(v ? [v] : [])])].map(x => [x, x]), ...(d.type === 'select' && canManage(r.businessId) ? [['__new', '+ Add new option…']] : [])];
@@ -4262,17 +4263,18 @@ let shRaf = 0; document.addEventListener('scroll', () => { if (UI.src.step !== '
 
 // ---------- master columns (extra columns of the master sheet, added once, connectable from every sheet) ----------
 A.mcadd = el => { closePop(); const bid = el.dataset.id;
-  modal('Add a master column', `<p class="hint" style="margin-top:0">A master column is added once to the master sheet. Every sheet can then connect one of its columns to it.</p><div class="form"><label class="f full">Column name<input class="inp" id="mcN" placeholder="Business name"></label><label class="f">Type<select class="sel" id="mcT"><option value="text">Text</option><option value="number">Number</option><option value="price">Price (₹ 1,00,000)</option><option value="date">Date</option></select></label></div>`,
+  modal('Add a master column', `<p class="hint" style="margin-top:0">A master column is added once to the master sheet. Every sheet can then connect one of its columns to it.</p><div class="form"><label class="f full">Column name<input class="inp" id="mcN" placeholder="Business name"></label><label class="f">Type<select class="sel" id="mcT"><option value="text">Text</option><option value="number">Number</option><option value="price">Price (₹ 1,00,000)</option><option value="date">Date</option><option value="select">Dropdown / Status</option></select></label><label class="f full mcO" style="display:none">Dropdown options <span class="muted">(comma separated)</span><input class="inp" id="mcO" placeholder="New, Called, Visited, Booked"></label></div>`,
    `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="mcaddgo" data-id="${bid}">Add column</button>`); };
 A.mcaddgo = el => { const bid = el.dataset.id, name = v('mcN').trim(); if (!name) return toast('Enter a column name', '', 1);
-  run(async () => { const prev = mcolsOf(bid), r = await api('PUT', `/businesses/${bid}/master-cols`, { cols: [...prev, { name, type: v('mcT') }] }); const b = B(bid); b.masterCols = r.masterCols; closeModal();
+  run(async () => { const prev = mcolsOf(bid), r = await api('PUT', `/businesses/${bid}/master-cols`, { cols: [...prev, { name, type: v('mcT'), options: v('mcT') === 'select' ? v('mcO') : undefined }] }); const b = B(bid); b.masterCols = r.masterCols; closeModal();
     const nc = r.masterCols.find(x => !prev.some(y => y.id === x.id));
     if (nc && UI.src.step === 'shmap' && UI.shm && UI.shm.arm) shConnect(UI.shm.arm, 'm:' + nc.id); else if (nc && UI.src.step === 'map' && UI.src.arm) await srcConnect(UI.src.arm, 'm:' + nc.id); else render(); }, `Master column “${name}” added`); };
 A.mcmanage = el => { closePop(); const bid = el.dataset.id; UI.mcEdit = mcolsOf(bid).map(x => ({ ...x }));
-  const draw = () => `${UI.mcEdit.map((c, i) => `<div class="row" style="gap:6px;margin-bottom:6px"><input class="inp mcn" data-i="${i}" value="${esc(c.name)}"><select class="sel sm mct" data-i="${i}">${['text', 'number', 'price', 'date'].map(t => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>${c.fx ? '<span class="pill ok" title="Fixed column — rename or move it, it cannot be deleted">Fixed</span>' : `<button class="btn xs danger" data-act="mcdel" data-i="${i}" aria-label="Delete">✕</button>`}</div>`).join('') || '<p class="hint">No master columns yet.</p>'}`;
+  const draw = () => `${UI.mcEdit.map((c, i) => `<div class="row" style="gap:6px;margin-bottom:6px"><input class="inp mcn" data-i="${i}" value="${esc(c.name)}"><select class="sel sm mct" data-i="${i}">${[['text', 'Text'], ['number', 'Number'], ['price', 'Price ₹'], ['date', 'Date'], ['select', 'Dropdown']].map(([t, l]) => `<option value="${t}" ${c.type === t ? 'selected' : ''}>${l}</option>`).join('')}</select><input class="inp sm mco" data-i="${i}" style="${c.type === 'select' ? '' : 'display:none;'}flex:1" value="${esc((c.options || []).join(', '))}" placeholder="Options, comma separated">${c.fx ? '<span class="pill ok" title="Fixed column — rename or move it, it cannot be deleted">Fixed</span>' : `<button class="btn xs danger" data-act="mcdel" data-i="${i}" aria-label="Delete">✕</button>`}</div>`).join('') || '<p class="hint">No master columns yet.</p>'}`;
   modal('Master columns', `<p class="hint" style="margin-top:0">The fixed columns (Name, Phone, Email, Status…) are always there. These are your own extra master columns. Deleting one removes it from every sheet's connections.</p><div id="mcList">${draw()}</div><button class="btn sm" data-act="mcnew">＋ Add</button>`,
    `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="mcsave" data-id="${bid}">Save</button>`); UI.mcDraw = draw; };
-const mcKeep = () => { $$('.mcn').forEach(x => { UI.mcEdit[+x.dataset.i].name = x.value; }); $$('.mct').forEach(x => { UI.mcEdit[+x.dataset.i].type = x.value; }); };
+const mcKeep = () => { $$('.mcn').forEach(x => { UI.mcEdit[+x.dataset.i].name = x.value; }); $$('.mct').forEach(x => { UI.mcEdit[+x.dataset.i].type = x.value; }); $$('.mco').forEach(x => { UI.mcEdit[+x.dataset.i].options = x.value.split(',').map(y => y.trim()).filter(Boolean); }); };
+document.addEventListener('change', e => { const t = e.target; if (t.id === 'mcT') { const o = $('.mcO'); if (o) o.style.display = t.value === 'select' ? '' : 'none'; } if (t.classList && t.classList.contains('mct')) { const o = $(`.mco[data-i="${t.dataset.i}"]`); if (o) o.style.display = t.value === 'select' ? '' : 'none'; } });
 A.mcnew = () => { mcKeep(); UI.mcEdit.push({ name: '', type: 'text' }); $('#mcList').innerHTML = UI.mcDraw(); };
 A.mcdel = el => { mcKeep(); if (UI.mcEdit[+el.dataset.i].fx) return toast('Fixed columns cannot be deleted', '', 1); UI.mcEdit.splice(+el.dataset.i, 1); $('#mcList').innerHTML = UI.mcDraw(); };
 A.mcsave = el => { mcKeep(); const bid = el.dataset.id; run(async () => { const r = await api('PUT', `/businesses/${bid}/master-cols`, { cols: UI.mcEdit.filter(x => x.name.trim()) }); B(bid).masterCols = r.masterCols; closeModal(); render(); }, 'Master columns saved'); };
