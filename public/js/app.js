@@ -1295,6 +1295,13 @@ function vClients(b) {
     return { c, r, paid, rem, late: rem > 0 && c.payRemAt && c.payRemAt < now, dlate: c.deadline && c.deadline < now && c.proj !== 'Delivered' }; });
   const q = U2.q.trim().toLowerCase();
   if (q) L = L.filter(x => [x.r.name, x.r.phone, fB && (x.r.m || {})[fB.id], uname(x.c.by), uname(x.c.apptBy)].join(' ').toLowerCase().includes(q));
+  if (U2.ps) L = L.filter(x => (x.c.proj || 'Not started') === U2.ps);
+  if (U2.by) L = L.filter(x => x.c.by === U2.by || x.c.apptBy === U2.by);
+  if (U2.d) { const sd = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }, t0 = sd(now), DAYMS = 864e5, mo = new Date(t0); mo.setDate(1);
+    const pm = new Date(mo); pm.setMonth(pm.getMonth() - 1);
+    const [from, to] = U2.d === 'today' ? [t0, now + 1] : U2.d === 'yday' ? [t0 - DAYMS, t0] : U2.d === '7' ? [t0 - 6 * DAYMS, now + 1] : U2.d === '30' ? [t0 - 29 * DAYMS, now + 1] : U2.d === 'month' ? [mo.getTime(), now + 1] : U2.d === 'lastmonth' ? [pm.getTime(), mo.getTime()]
+      : [U2.df ? new Date(U2.df + 'T00:00').getTime() : 0, U2.dt ? new Date(U2.dt + 'T00:00').getTime() + DAYMS : 9e15];
+    L = L.filter(x => x.c.at >= from && x.c.at < to); }
   if (U2.f === 'due') L = L.filter(x => x.rem > 0); if (U2.f === 'late') L = L.filter(x => x.late || x.dlate); if (U2.f === 'open') L = L.filter(x => x.c.proj !== 'Delivered'); if (U2.f === 'done') L = L.filter(x => x.c.proj === 'Delivered');
   L.sort((a, c) => (c.late - a.late) || ((a.c.payRemAt || 9e15) - (c.c.payRemAt || 9e15)));
   const all = V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active'), tv = sum(all, c => c.value || 0), rc = sum(all, c => c.paidFull ? c.value : (c.payInit || 0));
@@ -1325,7 +1332,12 @@ function vClients(b) {
      <div class="clacts">${acts(c, rem)}</div></div>`;
   return `<div class="kpis">${k('Live clients', num(all.length), all.filter(c => c.proj !== 'Delivered').length + ' projects open')}${k('Total deal value', money(tv, cu), 'final deal values')}${k('Received', money(rc, cu), tv ? Math.round(rc / tv * 100) + '% collected' : '—')}${k('Remaining', money(remAll, cu), lateN + ' payment' + (lateN === 1 ? '' : 's') + ' overdue', lateN ? 'warn' : '')}${k('Delivered', num(all.filter(c => c.proj === 'Delivered').length), 'projects completed')}</div>
    ${wonTodo(b)}<div class="fubar card"><div class="search">${ic('search')}<input class="inp" placeholder="Search client, phone, POC…" value="${esc(U2.q)}" data-act="clq"></div>
-    <select class="sel sm" data-act="clf">${[['', 'All clients'], ['due', 'Payment remaining'], ['late', 'Overdue (payment or deadline)'], ['open', 'Project not delivered'], ['done', 'Delivered']].map(([x, l]) => `<option value="${x}" ${U2.f === x ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="sp"></span><span class="small muted">${L.length} client${L.length === 1 ? '' : 's'}</span>
+    <select class="sel sm" data-act="clf">${[['', 'All clients'], ['due', 'Payment remaining'], ['late', 'Overdue (payment or deadline)'], ['open', 'Project not delivered'], ['done', 'Delivered']].map(([x, l]) => `<option value="${x}" ${U2.f === x ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select class="sel sm" data-act="clf2" data-v="ps" aria-label="Project status"><option value="">Any project status</option>${PROJ.map(x => `<option ${U2.ps === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+    <select class="sel sm" data-act="clf2" data-v="d" aria-label="Closed date"><option value="">Closed: any time</option>${[['today', 'Closed today'], ['yday', 'Closed yesterday'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['month', 'This month'], ['lastmonth', 'Last month'], ['custom', 'Custom dates…']].map(([x, l]) => `<option value="${x}" ${U2.d === x ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    ${U2.d === 'custom' ? `<input type="date" class="inp sm" style="width:140px" data-act="clf2" data-v="df" value="${esc(U2.df || '')}" aria-label="From"><input type="date" class="inp sm" style="width:140px" data-act="clf2" data-v="dt" value="${esc(U2.dt || '')}" aria-label="To">` : ''}
+    <select class="sel sm" data-act="clf2" data-v="by" aria-label="Closed or booked by"><option value="">Everyone</option>${people(b.id).map(u => `<option value="${esc(u.id)}" ${U2.by === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
+    ${U2.f || U2.ps || U2.d || U2.by || U2.q ? '<button class="btn sm ghost" data-act="clclear">Clear filters</button>' : ''}<span class="sp"></span><span class="small muted">${L.length} client${L.length === 1 ? '' : 's'}</span>
     <div class="seg" role="group" aria-label="Layout"><button class="${mode === 'rows' ? 'on' : ''}" data-act="clmode" data-v="rows">Records</button><button class="${mode === 'cards' ? 'on' : ''}" data-act="clmode" data-v="cards">Cards</button></div></div>
    ${!L.length ? '<div class="card"><div class="empty">No won clients yet — open a lead and press <b>Mark converted</b>.</div></div>' : mode === 'cards' ? `<div class="clcards">${L.map(card).join('')}</div>` : `<div class="cllist">${L.map(row).join('')}</div>`}`;
 }
@@ -4406,7 +4418,8 @@ document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.p
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
 A.clpaid = el => run(async () => { const res = await api('PUT', '/convs/' + el.dataset.id + '/plan', { paidFull: true }); putIn('convs', res.conv); render(); }, 'Payment received — marked paid in full');
-document.addEventListener('change', e => { const d = e.target.dataset || {}; if (d.act === 'clproj') run(async () => { const res = await api('PUT', '/convs/' + d.id + '/plan', { proj: e.target.value }); putIn('convs', res.conv); render(); }, 'Project: ' + e.target.value); if (d.act === 'clf') { UI.cl2.f = e.target.value; render(); } });
+document.addEventListener('change', e => { const d = e.target.dataset || {}; if (d.act === 'clproj') run(async () => { const res = await api('PUT', '/convs/' + d.id + '/plan', { proj: e.target.value }); putIn('convs', res.conv); render(); }, 'Project: ' + e.target.value); if (d.act === 'clf') { UI.cl2.f = e.target.value; render(); } if (d.act === 'clf2') { UI.cl2[d.v] = e.target.value; render(); } });
+A.clf2 = () => {}; A.clclear = () => { UI.cl2 = { q: '', f: '' }; render(); };
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.act === 'clq') { UI.cl2.q = e.target.value; clearTimeout(UI.clT); UI.clT = setTimeout(() => { render(); const i = document.querySelector('[data-act="clq"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); } });
 function vServer() {
   const X = UI.sys, card = sysCard(false); if (!X) return `<div class="ph"><div class="t"><h1>Server & usage</h1></div></div><div class="empty">Loading…</div>`;
