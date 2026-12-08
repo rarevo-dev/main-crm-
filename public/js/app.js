@@ -1255,7 +1255,10 @@ function rRange() {
 }
 function report(b) {
   const [from, to, label] = rRange(), u = UI.rep, inR = t => t && t >= from && t <= to;
-  const rows = rowsOf(b.id).filter(r => !u.ow || (u.ow === '-' ? !r.owner : r.owner === u.ow));
+  // a converted lead counts on its conversion day with its final deal value (same as Clients & Commissions);
+  // other won leads use their own closing date and sale price
+  const CV = new Map(V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active').map(c => [c.rid, c]));
+  const rows = rowsOf(b.id).filter(r => !u.ow || (u.ow === '-' ? !r.owner : r.owner === u.ow)).map(r => { const c = CV.get(r.id); return c && r.status === 'Won' ? { ...r, closed: c.at, price: c.value } : r; });
   const added = rows.filter(r => inR(r.added)), won = rows.filter(r => r.status === 'Won' && inR(r.closed)), lost = rows.filter(r => r.status === 'Lost' && inR(r.closed));
   const act = rows.filter(r => inR(r.added) || inR(r.closed) || inR(r.followUp)).sort((a, c) => c.added - a.added);
   const spend = sum(spendOf(b.id, from ? ymd(from) : '', ymd(to)), s => s.spend), ecost = sum(emailsOf(b.id, from ? ymd(from) : '', ymd(to)), s => s.cost), rev = sum(won, r => r.price);
@@ -1350,7 +1353,7 @@ function vRep(b) {
   return `<div class="toolbar" style="padding-top:0">${sel('range', [['week', 'This week'], ['lastweek', 'Last week'], ['month', 'This month'], ['lastmonth', 'Last month'], ['all', 'All time'], ['custom', 'Custom dates']])}
    ${u.range === 'custom' ? `<input class="inp" type="date" data-act="rf" data-v="from" value="${esc(u.from)}"><input class="inp" type="date" data-act="rf" data-v="to" value="${esc(u.to)}">` : ''}${canManage(b.id) ? sel('ow', [['', 'All POCs'], ['-', 'Unassigned'], ...assignable(b.id).map(x => [x.id, x.name])]) : ''}
    <span class="sp"></span><button class="btn sm" data-act="repcopy" data-id="${b.id}">Copy</button><button class="btn sm pri" data-act="repcsv" data-id="${b.id}">${ic('down')}Download report</button></div>
-  <div class="kpis"><div class="kpi"><small>${esc(Rp.label)} · records added</small><b>${num(Rp.added.length)}</b><span>${esc(fDs(Rp.from) || 'start')} – ${esc(fDs(Rp.to))}</span></div><div class="kpi"><small>Won · by closing date</small><b>${num(Rp.won.length)}</b><span>${num(Rp.lost.length)} lost · win rate ${Rp.rate}</span></div><div class="kpi"><small>Revenue</small><b>${money(Rp.rev, cur)}</b><span>sale price of won deals</span></div>
+  <div class="kpis"><div class="kpi"><small>${esc(Rp.label)} · records added</small><b>${num(Rp.added.length)}</b><span>${esc(fDs(Rp.from) || 'start')} – ${esc(fDs(Rp.to))}</span></div><div class="kpi"><small>Won · closed or converted</small><b>${num(Rp.won.length)}</b><span>${num(Rp.lost.length)} lost · win rate ${Rp.rate}</span></div><div class="kpi"><small>Revenue</small><b>${money(Rp.rev, cur)}</b><span>deal value of these wins</span></div>
    <div class="kpi"><small>Meta spend</small><b>${money(Rp.spend, cur)}</b><span>${Rp.metaAdded ? money(Rp.spend / Rp.metaAdded, cur) + ' per Meta lead' : 'no Meta leads'}</span></div><div class="kpi"><small>Email marketing cost</small><b>${money(Rp.ecost, cur)}</b><span>${Rp.emailAdded} email leads in CRM</span></div><div class="kpi"><small>Revenue ÷ marketing cost</small><b>${Rp.spend + Rp.ecost ? (Rp.rev / (Rp.spend + Rp.ecost)).toFixed(2) + '×' : '—'}</b><span>revenue ÷ (Meta + email cost) — not profit ROI</span></div></div>
    ${(() => { const inP = t => t && (!Rp.from || t >= Rp.from) && (!Rp.to || t <= Rp.to), C = V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active' && inP(c.at) && (!u.ow || (u.ow === '-' ? !c.by : c.by === u.ow))), ids = new Set(C.map(c => c.id));
      const val = sum(C, c => c.value || 0), rec = sum(C, c => c.paidFull ? (c.value || 0) : (c.payInit || 0)), cm = V8L(S.comms).filter(x => ids.has(x.convId) && !['Rejected', 'Reversed'].includes(x.status)), wt = V8L(S.rows).filter(r => r.businessId === b.id && r.status === 'Won').length - V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active').length;
