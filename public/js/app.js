@@ -648,7 +648,7 @@ function rowHtml(r, i, cols, extra) {
 }
 function cellType(c) {
   if (['status', 'priority', 'owner', 'source', 'sheet'].includes(c.k)) return 'select';
-  if (c.k === 'followUp') return 'datetime'; if (c.k === 'closed') return 'date'; if (c.k === 'price' || c.k === 'budget') return 'number';
+  if (c.k === 'followUp') return 'datetime'; if (c.k === 'closed') return 'date'; if (c.k === 'price' || c.k === 'budget') return 'number'; if (c.mcol && (c.mcol.type === 'number' || c.mcol.type === 'price')) return 'number';
   if (['added', 'business', 'category', 'act', 'color', 'wa', 'waAt', 'edited'].includes(c.k) || V8K[c.k]) return 'ro';
   if (c.k === 'notes') return 'long';
   if (c.def && c.def.type === 'multi') return 'multi';
@@ -669,6 +669,7 @@ function shownVal(r, c) {
   if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa && r.wa.at ? fDT(r.wa.at) : ''; if (c.k === 'edited') return editText(r);
   if (c.k === 'owner') return uname(v); if (c.k === 'sheet') { const n = (SH(r.sheetId) || {}).name || ''; const d = (UI.dups || {})[r.id]; return d ? n + '  +' + d.map(x => (SH(x.sheetId) || {}).name).join(', ') : n; }
   if (c.k === 'category') return (SH(r.sheetId) || {}).category || ''; if (c.k === 'business') return (B(r.businessId) || {}).name || '';
+  if (c.mcol && c.mcol.type === 'price') { const n = String(v ?? '').replace(/[^d.-]/g, ''); return n !== '' && !isNaN(+n) ? money(+n, 'INR') : String(v ?? ''); }
   if (c.k === 'added' || c.k === 'followUp') return v ? fDT(v) : ''; if (c.k === 'closed') return v ? fD(v) : '';
   if (c.k === 'price' || c.k === 'budget') return v === '' || v == null ? '' : money(v, (B(r.businessId) || {}).currency);
   if (cellType(c) === 'date' && v && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fD(pD(v));
@@ -4261,14 +4262,14 @@ let shRaf = 0; document.addEventListener('scroll', () => { if (UI.src.step !== '
 
 // ---------- master columns (extra columns of the master sheet, added once, connectable from every sheet) ----------
 A.mcadd = el => { closePop(); const bid = el.dataset.id;
-  modal('Add a master column', `<p class="hint" style="margin-top:0">A master column is added once to the master sheet. Every sheet can then connect one of its columns to it.</p><div class="form"><label class="f full">Column name<input class="inp" id="mcN" placeholder="Business name"></label><label class="f">Type<select class="sel" id="mcT"><option value="text">Text</option><option value="number">Number</option><option value="date">Date</option></select></label></div>`,
+  modal('Add a master column', `<p class="hint" style="margin-top:0">A master column is added once to the master sheet. Every sheet can then connect one of its columns to it.</p><div class="form"><label class="f full">Column name<input class="inp" id="mcN" placeholder="Business name"></label><label class="f">Type<select class="sel" id="mcT"><option value="text">Text</option><option value="number">Number</option><option value="price">Price (₹ 1,00,000)</option><option value="date">Date</option></select></label></div>`,
    `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="mcaddgo" data-id="${bid}">Add column</button>`); };
 A.mcaddgo = el => { const bid = el.dataset.id, name = v('mcN').trim(); if (!name) return toast('Enter a column name', '', 1);
   run(async () => { const prev = mcolsOf(bid), r = await api('PUT', `/businesses/${bid}/master-cols`, { cols: [...prev, { name, type: v('mcT') }] }); const b = B(bid); b.masterCols = r.masterCols; closeModal();
     const nc = r.masterCols.find(x => !prev.some(y => y.id === x.id));
     if (nc && UI.src.step === 'shmap' && UI.shm && UI.shm.arm) shConnect(UI.shm.arm, 'm:' + nc.id); else if (nc && UI.src.step === 'map' && UI.src.arm) await srcConnect(UI.src.arm, 'm:' + nc.id); else render(); }, `Master column “${name}” added`); };
 A.mcmanage = el => { closePop(); const bid = el.dataset.id; UI.mcEdit = mcolsOf(bid).map(x => ({ ...x }));
-  const draw = () => `${UI.mcEdit.map((c, i) => `<div class="row" style="gap:6px;margin-bottom:6px"><input class="inp mcn" data-i="${i}" value="${esc(c.name)}"><select class="sel sm mct" data-i="${i}">${['text', 'number', 'date'].map(t => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>${c.fx ? '<span class="pill ok" title="Fixed column — rename or move it, it cannot be deleted">Fixed</span>' : `<button class="btn xs danger" data-act="mcdel" data-i="${i}" aria-label="Delete">✕</button>`}</div>`).join('') || '<p class="hint">No master columns yet.</p>'}`;
+  const draw = () => `${UI.mcEdit.map((c, i) => `<div class="row" style="gap:6px;margin-bottom:6px"><input class="inp mcn" data-i="${i}" value="${esc(c.name)}"><select class="sel sm mct" data-i="${i}">${['text', 'number', 'price', 'date'].map(t => `<option ${c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select>${c.fx ? '<span class="pill ok" title="Fixed column — rename or move it, it cannot be deleted">Fixed</span>' : `<button class="btn xs danger" data-act="mcdel" data-i="${i}" aria-label="Delete">✕</button>`}</div>`).join('') || '<p class="hint">No master columns yet.</p>'}`;
   modal('Master columns', `<p class="hint" style="margin-top:0">The fixed columns (Name, Phone, Email, Status…) are always there. These are your own extra master columns. Deleting one removes it from every sheet's connections.</p><div id="mcList">${draw()}</div><button class="btn sm" data-act="mcnew">＋ Add</button>`,
    `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="mcsave" data-id="${bid}">Save</button>`); UI.mcDraw = draw; };
 const mcKeep = () => { $$('.mcn').forEach(x => { UI.mcEdit[+x.dataset.i].name = x.value; }); $$('.mct').forEach(x => { UI.mcEdit[+x.dataset.i].type = x.value; }); };
