@@ -462,6 +462,12 @@ function jumpTo(path, rid) {
     sw.dispatchEvent(new Event('scroll')); try { if (vOn()) vRender(true); } catch (e) {} let k = 0; const hit = () => { const g2 = $('.gs') || gs, tr = g2.querySelector(`tr[data-rid="${rid}"]`); if (!tr) { if (++k < 25) setTimeout(hit, 80); return; } const td = [...tr.cells].find(x => x.dataset.k && !['act', 'color'].includes(x.dataset.k)); if (td) selCell(td, false); tr.classList.add('flashrow'); setTimeout(() => tr.classList.remove('flashrow'), 2600); }; setTimeout(hit, 60);
   }, 50);
 }
+// sort columns by a saved order; a column missing from it stays right after the column it naturally follows
+function ordKeep(cols, order) {
+  const known = cols.filter(x => order.includes(x.k)).sort((a, b) => order.indexOf(a.k) - order.indexOf(b.k));
+  cols.forEach((x, i) => { if (order.includes(x.k)) return; let j = -1; for (let p = i - 1; p >= 0 && j < 0; p--) j = known.indexOf(cols[p]); known.splice(j + 1, 0, x); });
+  return known;
+}
 function gcols(sc) {
   const shs = scopeSheets(sc), one = sc.sid !== 'master' ? shs[0] : null;
   let lw = {}; try { lw = JSON.parse(localStorage.getItem('rarevo-colw-' + sk(sc)) || '{}'); } catch (e) {}
@@ -473,11 +479,11 @@ function gcols(sc) {
   if (sc.sid === 'master') { if (!sc.bid) c.push({ k: 'business', l: 'Business', w: W('business', 125) }); c.push({ k: 'sheet', l: 'Sheet', w: W('sheet', 140) }, { k: 'category', l: 'Category', w: W('category', 115) }); Object.entries(V8K).forEach(([k, l]) => { if ((k === 'deal' && sc.bid && !CAN(sc.bid, 'fin.viewDeal') && !canManage(sc.bid)) || ((k === 'comm' || k === 'commSt') && sc.bid && !CAN(sc.bid, 'comm.viewOwn') && !CAN(sc.bid, 'comm.viewAll'))) return; c.push({ k, l, w: W(k, k === 'apptAt' ? 150 : 125), v8: true }); }); }
   if (!one && sc.bid) mcolsOf(sc.bid).forEach(x => c.push({ k: 'm:' + x.id, l: x.name, w: W('m:' + x.id, 150), mcol: x }));
   if (one) one.columns.forEach(x => c.push({ k: 'd:' + x.id, l: x.name, w: W('d:' + x.id, x.type === 'check' ? 90 : 150), def: x }));
-  if (one && inMasterSh(one) && one.businessId) { const fed = new Set(Object.values((one.master || {}).map || {})); mcolsOf(one.businessId).forEach(x => { if (!fed.has('m:' + x.id)) c.push({ k: 'm:' + x.id, l: x.name, w: W('m:' + x.id, 150), mcol: x, mlink: true }); }); }
+  if (one && inMasterSh(one) && one.businessId) { const fed = new Set(Object.values((one.master || {}).map || {})); const at = c.findIndex(x => x.k === 'phone') + 1 || c.length; c.splice(at, 0, ...mcolsOf(one.businessId).filter(x => !fed.has('m:' + x.id)).map(x => ({ k: 'm:' + x.id, l: x.name, w: W('m:' + x.id, 150), mcol: x, mlink: true }))); }
   else if (gs(sk(sc)).allCols) { const m = new Map(); shs.forEach(s => s.columns.forEach(x => { const n = x.name.trim().toLowerCase(); if (!m.has(n)) m.set(n, { k: 'x:' + n, l: x.name, w: W('x:' + n, 150), def: x }); })); c.push(...m.values()); }
   if (!hid.has('notes')) c.push({ k: 'notes', l: lb('notes'), w: W('notes', 260), built: true });
   if (sc.sid === 'master' || (one && one.source === 'whatsapp')) c.push({ k: 'wa', l: 'Last WhatsApp', w: W('wa', 220) }, { k: 'waAt', l: 'Last chat', w: W('waAt', 140) });
-  if (one && one.order && one.order.length) { const idx = k => { const i = one.order.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); }
+  if (one && one.order && one.order.length) { const fixed = c.filter(x => x.k === 'color'), rest = ordKeep(c.filter(x => x.k !== 'color'), one.order); c.length = 0; c.push(...fixed, ...rest); }
   { let po = null; try { po = JSON.parse(localStorage.getItem('rarevo-colord-' + sk(sc)) || 'null'); } catch (e) {} if (Array.isArray(po) && po.length) { const idx = k => { const i = po.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); } }
   c.push({ k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Sheet, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
