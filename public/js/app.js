@@ -458,7 +458,7 @@ function vSheets(b, mode) {
   const count = id => S.rows.filter(r => r.sheetId === id).length;
   const tabs = `<div class="xltabs">${m ? `<button class="tb ic" data-act="newsheet" data-id="${b.id}" title="Add sheet" aria-label="Add sheet">${ic('plus')}</button>` : ''}<button class="tb ic" data-act="allsheets" data-id="${b.id}" title="All sheets" aria-label="All sheets">${ic('menu')}</button>
    <div class="tbs">${canMaster(b.id) ? `<button class="tb master ${sub === 'master' ? 'on' : ''}" data-go="/b/${b.id}/master">${ic('sheet')}Master sheet${m ? `<span class="tm" data-act="tabmenu" data-id="master" data-b="${b.id}">▾</span>` : ''}</button>` : ''}
-   ${shs.map(s => { const p = sheetPerm(s); return `<button class="tb ${sub === s.id ? 'on' : ''}" data-go="/b/${b.id}/sheets/${s.id}" ${m ? `draggable="true" data-tabid="${s.id}" data-b="${b.id}" title="Hold and drag to move this tab"` : ''}>${s.live && s.live.url ? `<span class="livedot ${s.live.status === 'error' ? 'err' : ''}" title="Live sheet connected"></span>` : ''}${p === 'none' ? ic('lock') : ''}${!inMasterSh(s) ? '<span class="tbwait" title="Not connected to the master sheet"></span>' : ''}${esc(s.name)}${s.assignTo ? `<span class="tbasg" title="New and assigned rows go to ${esc(s.assignTo === 'round' ? 'round-robin' : uname(s.assignTo))}">👤 ${esc(s.assignTo === 'round' ? 'Round-robin' : uname(s.assignTo).split(' ')[0])}</span>` : ''}${m ? `<span class="tm" data-act="tabmenu" data-id="${s.id}">▾</span>` : `<span class="tn">${count(s.id)}</span>`}</button>`; }).join('')}</div>
+   ${shs.map(s => { const p = sheetPerm(s); return `<button class="tb ${sub === s.id ? 'on' : ''}" data-go="/b/${b.id}/sheets/${s.id}" ${m ? `draggable="true" data-tabid="${s.id}" data-b="${b.id}" title="Hold and drag to move this tab"` : ''}>${s.live && s.live.url ? `<span class="livedot ${s.live.status === 'error' ? 'err' : ''}" title="Live sheet connected"></span>` : ''}${p === 'none' ? ic('lock') : ''}${!inMasterSh(s) ? '<span class="tbwait" title="Not connected to the master sheet"></span>' : ''}${esc(s.name)}${s.assignTo ? `<span class="tbasg" title="New and assigned rows go to ${esc(s.assignTo === 'round' ? 'round-robin' : uname(s.assignTo))}${s.assignBy ? ' · assigned by ' + esc(uname(s.assignBy)) + (s.assignAt ? ' on ' + esc(fDT(s.assignAt)) : '') + ' (whole sheet)' : ''}">👤 ${esc(s.assignTo === 'round' ? 'Round-robin' : uname(s.assignTo).split(' ')[0])}${s.assignBy ? `<small class="tbby">by ${esc(uname(s.assignBy).split(' ')[0])}</small>` : ''}</span>` : ''}${m ? `<span class="tm" data-act="tabmenu" data-id="${s.id}">▾</span>` : `<span class="tn">${count(s.id)}</span>`}</button>`; }).join('')}</div>
    <span class="sp"></span><span class="small muted nowrap" id="cnt-${esc(sk(sc))}">${locked ? '' : rowsInfo(sc)}</span></div>`;
   const gm = sub === 'master' ? gs(sk(sc)) : null, mr = sub === 'master' ? scopeRows(sc) : [];
   const catChips = cats.length > 1 ? `<div class="chips">${['', ...cats].map(c => `<button class="chip ${cat === c ? 'on' : ''}" data-act="cat" data-id="${b.id}" data-v="${esc(c)}">${c ? esc(c) : 'All categories'} <span class="n">${c ? all.filter(s => s.category === c).length : all.length}</span>${c && m ? `<span class="tm" data-act="catmenu" data-id="${b.id}" data-v="${esc(c)}">▾</span>` : ''}</button>`).join('')}</div>` : (m && cats.length === 1 ? `<span class="small muted">Category: <b>${esc(cats[0])}</b> <button class="lnk" data-act="catmenu" data-id="${b.id}" data-v="${esc(cats[0])}">rename</button></span>` : '');
@@ -498,6 +498,7 @@ function editInfo(r) {
   const lg = r.log || [], first = lg[lg.length - 1], last = lg.find(x => x.by && x.by !== 'Automation' && x.by !== 'System') || lg[0];
   return { cBy: r.cBy || (first && first.by) || '', cAt: r.cAt || (first && first.t) || r.added || null, eBy: r.eBy || (last && last.by) || '', eAt: r.eAt || (last && last.t) || r.updated || null };
 }
+const asgText = r => { const a = r.asg; if (!a) return ''; return (a.by ? uname(a.by) + ' · ' : '') + a.how + (a.at ? ' · ' + fDT(a.at) : ''); };
 const shortT = t => { if (!t) return ''; const d = Date.now() - t; if (d < 60e3) return 'just now'; if (d < 36e5) return Math.round(d / 60e3) + 'm ago'; if (d < 864e5) return Math.round(d / 36e5) + 'h ago'; return fD(t); };
 const editText = r => { const e = editInfo(r); return (e.eBy ? 'Last edited by ' + e.eBy + ' · ' + fDT(e.eAt) : '') + (e.cBy ? ' | First: ' + e.cBy + ' · ' + fDT(e.cAt) : ''); };
 const canOpenSheet = sh => !!sh && (canWork(sh.businessId) || sheetPermOf(S.me, sh) !== 'none');
@@ -534,7 +535,7 @@ function gcols(sc) {
   if (sc.sid === 'master' || (one && one.source === 'whatsapp')) c.push({ k: 'wa', l: 'Last WhatsApp', w: W('wa', 220) }, { k: 'waAt', l: 'Last chat', w: W('waAt', 140) });
   if (one && one.order && one.order.length) { const fixed = c.filter(x => x.k === 'color'), rest = ordKeep(c.filter(x => x.k !== 'color'), one.order); c.length = 0; c.push(...fixed, ...rest); }
   { let po = null; try { po = JSON.parse(localStorage.getItem('rarevo-colord-' + sk(sc)) || 'null'); } catch (e) {} if (Array.isArray(po) && po.length) { const idx = k => { const i = po.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); } }
-  c.push({ k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
+  c.push({ k: 'asg', l: 'Assigned by', w: W('asg', 170) }, { k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Sheet, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
     const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), fx('product'), 'owner', 'status', fx('temp'), 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
@@ -557,7 +558,7 @@ const colLetter = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26
 function colDef(r, col) { if (col.k.startsWith('d:')) return col.def; const n = col.k.slice(2); return ((SH(r.sheetId) || {}).columns || []).find(x => x.name.trim().toLowerCase() === n); }
 function sval(r, k, col) {
   if (k.startsWith('m:')) return (r.m || {})[k.slice(2)] ?? '';
-  if (k === 'wa') return r.wa ? r.wa.msg : ''; if (k === 'waAt') return r.wa ? r.wa.at : null; if (k === 'edited') return editInfo(r).eAt;
+  if (k === 'wa') return r.wa ? r.wa.msg : ''; if (k === 'waAt') return r.wa ? r.wa.at : null; if (k === 'edited') return editInfo(r).eAt; if (k === 'asg') return r.asg ? r.asg.at : null;
   if (V8K[k]) return v8val(r, k, false);
   if (k === 'owner') return uname(r.owner); if (k === 'sheet') return (SH(r.sheetId) || {}).name; if (k === 'category') return (SH(r.sheetId) || {}).category; if (k === 'business') return (B(r.businessId) || {}).name;
   if (k.startsWith('d:') || k.startsWith('x:')) { const d = col && colDef(r, col); return d ? (r.data || {})[d.id] : ''; }
@@ -710,7 +711,7 @@ function rowHtml(r, i, cols, extra) {
 function cellType(c) {
   if (['status', 'priority', 'owner', 'source', 'sheet'].includes(c.k)) return 'select';
   if (c.k === 'followUp') return 'datetime'; if (c.k === 'closed') return 'date'; if (c.k === 'price' || c.k === 'budget') return 'number'; if (c.mcol && (c.mcol.type === 'number' || c.mcol.type === 'price')) return 'number'; if (c.mcol && c.mcol.type === 'select') return 'select';
-  if (['added', 'business', 'category', 'act', 'color', 'wa', 'waAt', 'edited'].includes(c.k) || V8K[c.k]) return 'ro';
+  if (['added', 'business', 'category', 'act', 'color', 'wa', 'waAt', 'edited', 'asg'].includes(c.k) || V8K[c.k]) return 'ro';
   if (c.k === 'notes') return 'long';
   if (c.def && c.def.type === 'multi') return 'multi';
   if (c.def) return ['select', 'yesno'].includes(c.def.type) ? 'select' : c.def.type === 'check' ? 'check' : c.def.type === 'number' ? 'number' : c.def.type === 'date' ? 'date' : 'long';
@@ -719,7 +720,7 @@ function cellType(c) {
 function rawVal(r, c) {
   if (c.k.startsWith('m:')) return (r.m || {})[c.k.slice(2)] ?? '';
   if (V8K[c.k]) return v8val(r, c.k, false);
-  if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa ? r.wa.at : ''; if (c.k === 'edited') return editText(r);
+  if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa ? r.wa.at : ''; if (c.k === 'edited') return editText(r); if (c.k === 'asg') return asgText(r);
   if (c.k.startsWith('d:') || c.k.startsWith('x:')) { const d = colDef(r, c); return d ? (r.data || {})[d.id] ?? '' : ''; }
   if (c.k === 'owner') return r.owner; if (c.k === 'sheet') return r.sheetId;
   return r[c.k] ?? '';
@@ -727,7 +728,7 @@ function rawVal(r, c) {
 function shownVal(r, c) {
   const v = rawVal(r, c);
   if (V8K[c.k]) return String(v8val(r, c.k, true) ?? '');
-  if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa && r.wa.at ? fDT(r.wa.at) : ''; if (c.k === 'edited') return editText(r);
+  if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa && r.wa.at ? fDT(r.wa.at) : ''; if (c.k === 'edited') return editText(r); if (c.k === 'asg') return asgText(r);
   if (c.k === 'owner') return uname(v); if (c.k === 'sheet') { const n = (SH(r.sheetId) || {}).name || ''; const d = (UI.dups || {})[r.id]; return d ? n + '  +' + d.map(x => (SH(x.sheetId) || {}).name).join(', ') : n; }
   if (c.k === 'category') return (SH(r.sheetId) || {}).category || ''; if (c.k === 'business') return (B(r.businessId) || {}).name || '';
   if (c.mcol && c.mcol.type === 'price') { const n = String(v ?? '').replace(/[^d.-]/g, ''); return n !== '' && !isNaN(+n) ? money(+n, 'INR') : String(v ?? ''); }
@@ -755,6 +756,7 @@ function cellHtml(r, c) {
   const base = `class="c t-${t}${c.k === 'name' || fm.b ? ' bold' : ''}${fm.i ? ' ital' : ''}${fm.u ? ' und' : ''}${fm.a ? ' al-' + fm.a : ''}${fm.c ? ' tc-' + fm.c : ''}${c.k === 'followUp' && r.followUp && r.followUp < Date.now() ? ' over' : ''}" data-k="${esc(c.k)}" data-c="${c.letter || ''}"${ed ? '' : ' data-ro="1"'}${xs ? ` style="${xs}"` : ''}`;
   if (c.k === 'color') return `<td class="c cc" data-k="color" data-ro="1"><button class="cbtn" data-act="color" data-id="${r.id}" ${canEdit(r) && !isViewer() ? '' : 'disabled'} title="${esc(labelsOf(r.businessId)[r.color] || 'No colour')} — click to change"><i class="cd" ${r.color ? `style="--c:var(--c-${r.color})"` : ''}></i></button></td>`;
   if (c.k === 'sheet') { const s0 = SH(r.sheetId); return `<td ${base}>${s0 ? (canOpenSheet(s0) ? `<button class="shlink" data-act="rowsheet" data-id="${r.id}" title="Open this row in “${esc(s0.name)}”">${esc(s0.name)} <span aria-hidden="true">↗</span></button>` : `<span class="muted" title="You do not have access to this sheet">${esc(s0.name)}</span>`) : ''}</td>`; }
+  if (c.k === 'asg') { const a = r.asg; return `<td class="c t-ro ced" data-k="asg" data-ro="1" title="${esc(asgText(r))}"><div class="ed1">${a && a.by ? `<b>${esc(uname(a.by))}</b> · ${esc(shortT(a.at))}` : a ? `<b>${esc(a.how)}</b> · ${esc(shortT(a.at))}` : '<span class="muted">—</span>'}</div><div class="ed2">${a && a.by ? esc(a.how) : ''}</div></td>`; }
   if (c.k === 'edited') { const e = editInfo(r); return `<td class="c t-ro ced" data-k="edited" data-ro="1" title="${esc(editText(r))}"><div class="ed1">${e.eBy ? `<b>${esc(e.eBy)}</b> · ${esc(shortT(e.eAt))}` : '<span class="muted">—</span>'}</div><div class="ed2">${e.cBy ? `first: ${esc(e.cBy)} · ${esc(shortT(e.cAt))}` : ''}</div></td>`; }
   if (c.k === 'act') { const ph = rowPhone(r); return `<td class="c ca" data-k="act" data-ro="1"><div class="acts"><button class="abtn wa ${ph ? '' : 'off'}" data-act="chat" data-id="${r.id}" title="${ph ? 'WhatsApp ' + esc(ph) : 'No phone number in this row'}" aria-label="WhatsApp">${icl('wa')}</button><button class="abtn" data-act="meet" data-id="${r.id}" title="Meeting / calendar" aria-label="Meeting">${icl('cal')}</button>${R.tab !== 'master' && inMasterSh(SH(r.sheetId)) && canMaster(r.businessId) ? `<button class="abtn" data-act="gomaster" data-id="${r.id}" title="Show this row in the master sheet" aria-label="Show in master sheet">M</button>` : ''}${R.tab === 'master' && canOpenSheet(SH(r.sheetId)) ? `<button class="abtn" data-act="rowsheet" data-id="${r.id}" title="Go to this row in “${esc(SH(r.sheetId).name)}”" aria-label="Go to this row in its sheet">S</button>` : ''}<button class="abtn op" data-act="open" data-id="${r.id}" title="Open record" aria-label="Open record">Open</button></div></td>`; }
   if ((c.k.startsWith('d:') || c.k.startsWith('x:')) && !colDef(r, c)) return `<td class="c" data-k="${esc(c.k)}" data-c="${c.letter || ''}" data-ro="1"><span class="muted">—</span></td>`;

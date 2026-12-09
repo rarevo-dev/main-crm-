@@ -279,7 +279,9 @@
       };
       if (d.wa && typeof d.wa === 'object') r.wa = { msg: String(d.wa.msg || ''), at: d.wa.at || null, auto: String(d.wa.auto || '') };
       if (d.fmt && typeof d.fmt === 'object') { r.fmt = {}; for (const ck in d.fmt) { const o = cleanFmt(d.fmt[ck]); if (o) r.fmt[ck] = o; } }
-      if (canWork(u, sh.businessId)) r.owner = ownerFrom(d.owner, sh.businessId) || (d.owner === undefined || d.owner === '' ? (sh.assignTo && sh.assignTo !== 'round' && canAssignTo(sh.businessId, sh.assignTo) ? sh.assignTo : autoOwner(b)) : '');
+      if (canWork(u, sh.businessId)) { const own = ownerFrom(d.owner, sh.businessId), viaSh = !own && (d.owner === undefined || d.owner === '') && sh.assignTo && sh.assignTo !== 'round' && canAssignTo(sh.businessId, sh.assignTo);
+        r.owner = own || (d.owner === undefined || d.owner === '' ? (viaSh ? sh.assignTo : autoOwner(b)) : '');
+        if (r.owner) r.asg = own ? { by: u.id, at: now(), how: 'By hand' } : viaSh ? { by: sh.assignBy || u.id, at: now(), how: 'Whole sheet' } : { by: '', at: now(), how: 'Round-robin' }; }
       else r.owner = u.id;
       if (d.data && typeof d.data === 'object') for (const k in d.data) if (sh.columns.some(c => c.id === k)) r.data[k] = d.data[k];
       if (sh.master && sh.master.raw && sh.master.on) { try { masterApply(sh, r, u); } catch (e) {} }
@@ -329,7 +331,7 @@
         if (q.contains && !String(fieldVal(r, q.field)).toLowerCase().includes(q.contains.toLowerCase())) continue;
         const a = q.act, done = [];
         if (a.sheet && a.sheet !== r.sheetId) { r.sheetId = a.sheet; done.push('moved to ' + (sheet(a.sheet) || {}).name); }
-        if (a.owner) { const o = a.owner === 'round' ? autoOwner(b) : a.owner; if (o && o !== r.owner) { r.owner = o; done.push('assigned to ' + uname(o)); } }
+        if (a.owner) { const o = a.owner === 'round' ? autoOwner(b) : a.owner; if (o && o !== r.owner) { r.owner = o; r.asg = { by: '', at: now(), how: 'Automation' }; done.push('assigned to ' + uname(o)); } }
         if (a.status && a.status !== r.status) { r.status = a.status; done.push('status ' + a.status); }
         if (a.priority) { r.priority = a.priority; done.push('priority ' + a.priority); }
         if (a.color) { r.color = a.color; done.push('colour'); }
@@ -380,7 +382,7 @@
       for (const k of Object.keys(p)) {
         const v = p[k];
         if (k === 'data') { for (const c in v) if (sh && sh.columns.some(x => x.id === c)) r.data[c] = v[c]; continue; }
-        if (k === 'owner') { if (!canWork(u, r.businessId) || !can(u, r.businessId, 'lead.assign')) continue; if (!canAssignTo(r.businessId, v)) throw E(400, 'That person is not part of this business'); if (r.owner !== v) { r.owner = v || ''; log(r, u, 'Assigned to ' + uname(r.owner)); } continue; }
+        if (k === 'owner') { if (!canWork(u, r.businessId) || !can(u, r.businessId, 'lead.assign')) continue; if (!canAssignTo(r.businessId, v)) throw E(400, 'That person is not part of this business'); if (r.owner !== v) { r.owner = v || ''; r.asg = { by: u && u.id || '', at: now(), how: o.how || (r.owner ? 'By hand' : 'Unassigned') }; log(r, u, 'Assigned to ' + uname(r.owner)); } continue; }
         if (k === 'status') { const s = normStatus(v); if (!s || s === r.status) continue; log(r, u, `Status: ${r.status} → ${s}`); r.status = s; if (['Won', 'Lost'].includes(s)) { if (!r.closed) r.closed = now(); r.followUp = null; } else r.closed = null; try { applyRules(r, 'status'); } catch (e) {} continue; }
         if (k === 'followUp') { if (u && u.id !== 'system' && r.businessId && biz(r.businessId) && !can(u, r.businessId, 'fu.edit')) { deniedCount++; continue; } r.followUp = parseTime(v); if (r.followUp) delete r.fuDone; try { fuSync(r, u); } catch (e) {} log(r, u, r.followUp ? 'Follow-up set: ' + new Date(r.followUp).toLocaleString('en-IN') : 'Follow-up cleared'); continue; }
         if (k === 'closed' || k === 'added') { r[k] = parseTime(v); continue; }
@@ -855,6 +857,13 @@
       if (db.autoMig >= 1) return; db.autoMig = 1;
       for (const r of db.rows) { const b = biz(r.businessId); if (!b || !b.masterCols || !r.m) continue; let text = null;
         for (const c of b.masterCols) { if (c.type !== 'select' || c.fx === 'temp' || !r.m[c.id]) continue; if (text == null) text = rowText(r, b); if (bestOpt(c, text) === r.m[c.id]) (r.mAuto = r.mAuto || {})[c.id] = 1; } }
+      try { save(); } catch (e) {}
+    }
+    // leads assigned before "Assigned by" existed: take it from the row's history (newest "Assigned to …" entry)
+    function asgUpgrade() {
+      if (db.asgMig >= 1) return; db.asgMig = 1;
+      for (const r of db.rows) { if (!r.owner || r.asg) continue; const e = (r.log || []).find(x => /^Assigned to /.test(x.text || ''));
+        if (e) { const by = e.by && e.by !== 'System' ? (db.users.find(x => x.name === e.by) || {}).id || '' : ''; r.asg = { by, at: e.t, how: by ? 'By hand' : 'Automation' }; } }
       try { save(); } catch (e) {}
     }
     function dateUpgrade() { if (db.dateMig >= 1) return; db.dateMig = 1; let n = 0; for (const r of db.rows) n += fixDates(r); if (n) try { save(); } catch (e) {} }
@@ -1390,8 +1399,8 @@
       const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); work(u, sh.businessId); need(can(u, sh.businessId, 'lead.assign'), 403, 'You do not have permission to assign leads');
       const owner = String(b.owner || ''), bz = biz(sh.businessId); need(owner === 'round' || owner === 'none' || canAssignTo(sh.businessId, owner), 400, 'That person is not part of this business');
       const only = b.only === 'unassigned', out = [];
-      for (const r of db.rows) { if (r.sheetId !== sh.id || (only && r.owner)) continue; const o = owner === 'round' ? (autoOwner(bz) || '') : owner === 'none' ? '' : owner; if (r.owner === o) continue; patchRow(r, { owner: o }, u); out.push(r); }
-      const prev = sh.assignTo; if (owner === 'none') sh.assignTo = ''; else if (b.newRows !== undefined) sh.assignTo = b.newRows ? owner : '';
+      for (const r of db.rows) { if (r.sheetId !== sh.id || (only && r.owner)) continue; const o = owner === 'round' ? (autoOwner(bz) || '') : owner === 'none' ? '' : owner; if (r.owner === o) continue; patchRow(r, { owner: o }, u, { how: owner === 'round' ? 'Round-robin' : owner === 'none' ? 'Unassigned' : 'Whole sheet' }); out.push(r); }
+      if (owner !== 'none') { sh.assignBy = u.id; sh.assignAt = now(); } const prev = sh.assignTo; if (owner === 'none') { sh.assignTo = ''; delete sh.assignBy; } else if (b.newRows !== undefined) sh.assignTo = b.newRows ? owner : '';
       // unassign: the person the sheet was given to loses the sheet access that came with it (when the box is ticked)
       let removed = false; if (owner === 'none' && b.access && prev && prev !== 'round' && canManage(u, sh.businessId) && sh.access) { const t = db.users.find(x => x.id === prev); if (t && ['staff', 'viewer'].includes(t.role)) { sh.access.view = (sh.access.view || []).filter(i => i !== t.id); sh.access.edit = (sh.access.edit || []).filter(i => i !== t.id); removed = true; } }
       // the person the sheet is given to can also open and edit it (team members and viewers only need sheet access)
@@ -2565,7 +2574,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); asgUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
