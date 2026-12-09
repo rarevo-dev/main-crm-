@@ -256,12 +256,23 @@
       const t = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T00:00' : s);
       return isNaN(t) ? null : t;
     }
-    const normStatus = v => STATUSES.find(s => s.toLowerCase() === String(v || '').trim().toLowerCase()) || null;
-    const normPrio = v => PRIOS.find(s => s.toLowerCase() === String(v || '').trim().toLowerCase()) || null;
+    const squash = x => String(x ?? '').toLowerCase().replace(/[^a-z0-9\u0900-\u0fff]+/g, '');
+    function matchOpt(v, opts, kw) {
+      const t = String(v ?? '').trim(); if (!t || !(opts || []).length) return null; const lo = t.toLowerCase(), sq = squash(t);
+      let o = opts.find(x => String(x).toLowerCase() === lo) || (sq && opts.find(x => squash(x) === sq)); if (o) return o;
+      if (sq.length >= 3) { o = opts.find(x => squash(x).startsWith(sq)) || opts.find(x => { const q = squash(x); return q.length >= 3 && sq.startsWith(q); }); if (o) return o; }
+      if (kw) { let best = null, at = Infinity; for (const op of opts) for (const w of [op, ...String(kw[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1)) { const i = hasWord(lo, w); if (i >= 0 && i < at) { at = i; best = op; } } if (best) return best; }
+      return null;
+    }
+    const normStatus = v => matchOpt(v, STATUSES) || null;
+    const normPrio = v => matchOpt(v, PRIOS) || null;
     function ownerFrom(v, bid) {
       if (!v) return '';
       const s = String(v).trim().toLowerCase();
-      const u = db.users.find(x => x.id === v || String(x.email).toLowerCase() === s || String(x.name).toLowerCase() === s);
+      let u = db.users.find(x => x.id === v || String(x.email).toLowerCase() === s || String(x.name).toLowerCase() === s);
+      if (!u || !canAssignTo(bid, u.id)) { const L = db.users.filter(x => !x.disabled && canAssignTo(bid, x.id)), sq = squash(s);
+        u = L.find(x => squash(x.name) === sq || String(x.username || '').toLowerCase() === s || squash(String(x.username || '').split('.').pop()) === sq) || null;
+        if (!u && sq.length >= 3) { const F = L.filter(x => squash(String(x.name).split(/\s+/)[0]) === sq || squash(x.name).startsWith(sq)); if (F.length === 1) u = F[0]; } }
       return u && canAssignTo(bid, u.id) ? u.id : '';
     }
     const num = v => { if (v === '' || v == null) return null; const n = Number(String(v).replace(/[^\d.-]/g, '')); return isNaN(n) ? null : n; };
@@ -842,6 +853,8 @@
     function fixDates(r) {
       let n = 0; const b = biz(r.businessId), sh = sheet(r.sheetId);
       if (b && r.m) for (const c of b.masterCols || []) if (c.type === 'date' && r.m[c.id]) { const x = normDate(r.m[c.id]); if (x !== r.m[c.id]) { r.m[c.id] = x; n++; } }
+        else if (c.type === 'select' && r.m[c.id] && !(c.options || []).includes(r.m[c.id])) { const x = matchOpt(r.m[c.id], c.options, c.kw); if (x && x !== r.m[c.id]) { r.m[c.id] = x; n++; } }
+      if (sh && r.data && !(sh.live && sh.live.url)) for (const c of sh.columns || []) if (c.type === 'select' && typeof r.data[c.id] === 'string' && r.data[c.id] && !(c.options || []).includes(r.data[c.id])) { const x = matchOpt(r.data[c.id], c.options); if (x) { r.data[c.id] = x; n++; } }
       if (sh && r.data && !(sh.live && sh.live.url)) for (const c of sh.columns || []) if (dateLike(c) && typeof r.data[c.id] === 'string' && r.data[c.id]) { const x = normDate(r.data[c.id]); if (x !== r.data[c.id]) { r.data[c.id] = x; n++; } }
       return n;
     }
@@ -866,6 +879,7 @@
         if (e) { const by = e.by && e.by !== 'System' ? (db.users.find(x => x.name === e.by) || {}).id || '' : ''; r.asg = { by, at: e.t, how: by ? 'By hand' : 'Automation' }; } }
       try { save(); } catch (e) {}
     }
+    function selUpgrade() { if (db.selMig >= 1) return; db.selMig = 1; let n = 0; for (const r of db.rows) { const k = fixDates(r); if (k) { n += k; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m']); } catch (e) {} } } if (n) try { save(); } catch (e) {} }
     function dateUpgrade() { if (db.dateMig >= 1) return; db.dateMig = 1; let n = 0; for (const r of db.rows) n += fixDates(r); if (n) try { save(); } catch (e) {} }
     // the day the contact first wrote on WhatsApp goes into the master Date column (India time, like every other date there); a date already typed in is kept
     function waDate(b, r, t) { const dc = (b.masterCols || []).find(c => c.fx === 'date'); if (!dc || !t || isNaN(+new Date(t))) return false; r.m = r.m || {}; if (r.m[dc.id]) return false; r.m[dc.id] = new Date(+new Date(t) + 330 * 60000).toISOString().slice(0, 10); return true; }
@@ -2134,7 +2148,7 @@
             if (d.owner === undefined) d.owner = ''; delete d.crmId;
             for (const k in d) if (k.startsWith('m:')) delete d[k];
             const r = makeRow(sh, d, u, { pos: ++maxPos }); if (p.vals.color) r.color = p.vals.color;
-            for (const k in p.vals) if (k.startsWith('m:')) { r.m = r.m || {}; r.m[k.slice(2)] = p.vals[k]; }
+            for (const k in p.vals) if (k.startsWith('m:')) { r.m = r.m || {}; r.m[k.slice(2)] = p.vals[k]; } try { fixDates(r); } catch (e) {}
             r.src = { c: s.id, rid: p.rid, at: now(), h: sr.h, v: lastV(p) }; db.rows.push(r); created.push(r.id);
           } else if (p.act === 'update') {
             const r = row(p.match), before = clone(r); const ch = { ...p.changes };
@@ -2414,7 +2428,7 @@
         const ck = checkVal(MF[f][2], x, r.businessId); if (!ck.ok) { bad++; if (['name', 'notes', 'source'].includes(f)) SET_FIELD(r, f, x, u, r.businessId); continue; }
         SET_FIELD(r, f, ck.v, u, r.businessId); }
       if (['Won', 'Lost'].includes(r.status) && !r.closed) r.closed = now();
-      { const b = biz(r.businessId); if (b && r.m) for (const c of b.masterCols || []) if (c.type === 'date' && r.m[c.id]) r.m[c.id] = normDate(r.m[c.id]); }
+      try { fixDates(r); } catch (e) {}
       return bad;
     }
     // a master field edited (in the master sheet or record panel) is written back into its sheet column
@@ -2590,7 +2604,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); asgUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); asgUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
