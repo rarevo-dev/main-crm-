@@ -2144,6 +2144,7 @@ const A = {
       if (!['name', 'status', 'priority', 'owner', 'source', 'added', 'followUp', 'closed', 'color', 'act'].includes(k)) h += '<hr><div class="mh small muted">Make this column</div>' + pi('settype', 'Dropdown…', { id: sc.sid, v: k, t: 'select' }) + pi('settype', 'Multi-select…', { id: sc.sid, v: k, t: 'multi' }) + pi('settype', 'Yes / No', { id: sc.sid, v: k, t: 'yesno' }) + pi('settype', 'Checkbox', { id: sc.sid, v: k, t: 'check' }) + pi('settype', 'Number', { id: sc.sid, v: k, t: 'number' }) + pi('settype', 'Text', { id: sc.sid, v: k, t: 'text' });
       h += '<hr>' + ((c.def || ['name', 'phone', 'email', 'notes', 'price', 'followUp', 'closed'].includes(k)) ? pi('colclear', 'Clear column (keep it empty)', { id: sc.sid, v: k }) : '') + (k !== 'name' && (c.def || c.built) ? pi('coldel', 'Delete column', { id: sc.sid, v: k }, 'danger') : '') + pi('bin', 'Deleted columns…', { id: sc.sid });
     }
+    if (ddOptsOf(sc, c) && sc.bid && canWork(sc.bid) && !isViewer()) h += '<hr>' + pi('ddoptdel', '🗑 Delete dropdown options…', { g, v: k }, 'danger');
     if (sc.bid && canManage(sc.bid)) h += cvMenu(sc, k);
     if (!single && k.startsWith('m:') && sc.bid && canManage(sc.bid)) h += '<hr>' + pi('mcmanage', 'Rename / delete master columns…', { id: sc.bid });
     if (!single) { const shs = scopeSheets(sc); h += '<hr>' + pi('mhide', 'Hide column (this view only)', { g, v: k }) + ((gs(g).hc || []).length ? pi('mshow', 'Show hidden columns (' + gs(g).hc.length + ')', { g }) : '') + '<hr><div class="mh small muted">To delete or empty a column, open its sheet:</div>' + shs.slice(0, 8).map(x => pi('golsheet', 'Open “' + esc(x.name) + '”', { id: x.id })).join(''); }
@@ -4506,6 +4507,38 @@ A.spins = el => { closePop(); const sc = UI.scopes[UI.curScope]; if (!sc || sc.s
 A.spclr = () => { closePop(); const rows = selRows().filter(r => canEdit(r)); const cols = (UI.dcols || []).filter(c => !['act', 'color', 'added', 'status', 'priority', 'owner', 'source', 'sheet', 'business', 'category', 'wa', 'waAt'].includes(c.k) && !V8K[c.k]);
   const ch = []; rows.forEach(r => cols.forEach(c => ch.push({ r, c, val: '' }))); applyChanges(ch, `clear ${rows.length} rows`).then(n => toast(`Cleared ${rows.length} row${rows.length > 1 ? 's' : ''} (rows kept)`)); };
 
+// dropdown options of a column: a master dropdown column, or a sheet column of type dropdown / multi-select
+function ddOptsOf(sc, c) {
+  if (!c) return null;
+  if (c.mcol && c.mcol.type === 'select' && c.mcol.fx !== 'temp') return { kind: 'm', opts: c.mcol.options || [] };
+  if (c.k && c.k.startsWith('d:') && sc.sid !== 'master') { const sh = SH(sc.sid), col = sh && sh.columns.find(x => x.id === c.k.slice(2)); if (col && ['select', 'multi'].includes(col.type)) return { kind: 'd', opts: col.options || [], multi: col.type === 'multi' }; }
+  return null;
+}
+// Delete dropdown options: tick options (select all / unused / search), remove them from the dropdown and empty them in the rows
+A.ddoptdel = el => { closePop(); const g = el.dataset.g, k = el.dataset.v, sc = UI.scopes[g], c = UI.cols[k], D = ddOptsOf(sc, c); if (!D) return;
+  const G = gs(g), keep = { ...G }; Object.keys(keep).forEach(x => { if (x.startsWith('xf:')) delete keep[x]; }); UI.grid[g] = keep; let base; try { base = gfilter(sc); } finally { UI.grid[g] = G; }
+  const cnt = new Map(); base.forEach(r => { const v = String(rawVal(r, c) ?? '').trim(); if (!v) return; (D.multi ? v.split(',').map(x => x.trim()) : [v]).forEach(x => cnt.set(x, (cnt.get(x) || 0) + 1)); });
+  const all = [...new Set([...D.opts, ...cnt.keys()])];
+  UI.dod = { g, k, ids: base.map(r => r.id), all, multi: D.multi, kind: D.kind, sid: sc.sid, bid: sc.bid };
+  modal(`Delete options of “${c.l}”`, `<input class="inp" id="dodQ" placeholder="Search options…" autocomplete="off" style="margin-bottom:8px">
+    <div class="row" style="gap:6px;margin-bottom:6px"><button class="btn xs" data-act="dodsel" data-v="all">Select all</button><button class="btn xs" data-act="dodsel" data-v="none">Select none</button><button class="btn xs" data-act="dodsel" data-v="unused">Select unused</button><span class="sp"></span><span class="small muted" id="dodN">0 selected</span></div>
+    <div class="xfl" style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px">${all.map(o => `<label class="xfi" data-t="${esc(o.toLowerCase())}"><input type="checkbox" class="dodc" value="${esc(o)}"><span class="xn">${esc(o)}</span><span>${cnt.get(o) || 0}</span></label>`).join('') || '<div class="muted small" style="padding:8px">No options</div>'}</div>
+    <label class="sw small" style="margin-top:10px"><input type="checkbox" id="dodE" checked>Also empty these values in the rows (the rows stay)</label>`,
+    `<button class="btn" data-act="close">Cancel</button><button class="btn danger" data-act="dodgo">Delete selected</button>`); };
+const dodCount = () => { const n = $$('.dodc').filter(x => x.checked).length, el = $('#dodN'); if (el) el.textContent = n + ' selected'; };
+A.dodsel = el => { const m = el.dataset.v; $$('.dodc').forEach(x => { if (x.closest('.xfi').hidden) return; x.checked = m === 'all' ? true : m === 'none' ? false : x.closest('.xfi').lastElementChild.textContent === '0'; }); dodCount(); };
+document.addEventListener('input', e => { if (e.target.id !== 'dodQ') return; const q = e.target.value.trim().toLowerCase(); $$('.dodc').forEach(x => { const l = x.closest('.xfi'); l.hidden = q && !l.dataset.t.includes(q); }); });
+document.addEventListener('change', e => { if (e.target.classList && e.target.classList.contains('dodc')) dodCount(); });
+A.dodgo = () => run(async () => { const P = UI.dod, c = UI.cols[P.k], del = $$('.dodc').filter(x => x.checked).map(x => x.value), emp = v('dodE'); if (!del.length) throw new Error('Tick the options to delete');
+  const DS = new Set(del); closeModal();
+  // 1. remove from the dropdown first (so auto-detect cannot fill them back in)
+  if (P.kind === 'm') { if (!canManage(P.bid)) throw new Error('Only the business admin can change master dropdowns'); const cols = mcolsOf(P.bid).map(x => x.id !== c.mcol.id ? x : { ...x, options: (x.options || []).filter(o => !DS.has(o)), kw: Object.fromEntries(Object.entries(x.kw || {}).filter(([o]) => !DS.has(o))) }); const r = await api('PUT', `/businesses/${P.bid}/master-cols`, { cols }); B(P.bid).masterCols = r.masterCols; }
+  else { const sh = SH(P.sid), cid = P.k.slice(2); putSheet(await api('PUT', '/sheets/' + sh.id, { columns: sh.columns.map(x => x.id === cid ? { ...x, options: (x.options || []).filter(o => !DS.has(o)) } : x) })); }
+  // 2. empty them in the rows
+  let n = 0; if (emp) { const ch = []; P.ids.map(RW).filter(r => r && canEdit(r)).forEach(r => { const v0 = String(rawVal(r, c) ?? '').trim(); if (!v0) return;
+      if (P.multi) { const parts = v0.split(',').map(x => x.trim()).filter(Boolean), left = parts.filter(x => !DS.has(x)); if (left.length !== parts.length) ch.push({ r, c, val: left.join(', ') }); } else if (DS.has(v0)) ch.push({ r, c, val: '' }); });
+    if (ch.length) n = await applyChanges(ch, 'delete options of ' + (c.l || c.k)); }
+  softRender(); toast(`${del.length} option${del.length > 1 ? 's' : ''} deleted`, emp ? `${n} row${n === 1 ? '' : 's'} emptied` : 'Rows kept their values'); });
 A.colfilt = el => { if (el.closest && el.closest('.pop') && UI.cmAnchor) el = { dataset: el.dataset, getBoundingClientRect: () => UI.cmAnchor.getBoundingClientRect() }; const k = el.dataset.v, g = el.dataset.g, sc = UI.scopes[g], c = UI.cols[k]; if (!sc || !c) return A.colmenu(el);
   UI.xfEl = el; const G = gs(g), cur = G['xf:' + k];
   const others = { ...G }; delete others['xf:' + k]; UI.grid[g] = others; let base; try { base = gfilter(sc); } finally { UI.grid[g] = G; }
@@ -4521,7 +4554,7 @@ A.colfilt = el => { if (el.closest && el.closest('.pop') && UI.cmAnchor) el = { 
     <div class="xfl">${vals.map(v => `<label class="xfi" data-t="${esc(String(v).toLowerCase())}"><input type="checkbox" class="xfc" value="${esc(v)}" ${on(v) ? 'checked' : ''}><span class="xn">${esc(v)}</span><span>${cnt.get(v)}</span></label>`).join('') || '<div class="small muted" style="padding:6px">No values</div>'}</div>
     <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm pri" data-act="xfapply" data-keep="1" data-g="${esc(g)}" data-v="${esc(k)}">Apply</button>${cur ? `<button class="btn sm" data-act="xfclear" data-g="${esc(g)}" data-v="${esc(k)}">Clear filter</button>` : ''}${editable ? `<span class="sp"></span><button class="btn sm danger" data-act="xfdel" data-keep="1" data-g="${esc(g)}" data-v="${esc(k)}" title="Empty these values in every row${c.mcol && c.mcol.type === 'select' ? ' and remove them from the dropdown' : ''}">Delete ticked</button>` : ''}</div>
     ${editable ? `<div class="small muted" style="margin-top:4px">To delete values: untick <b>Select all</b>, tick the ones to remove, then <b>Delete ticked</b>.</div>` : ''}</div>
-    ${setter}<div class="xfh"><button class="mi" data-act="xfmore" data-keep="1">More column options…</button></div></div>`);
+    ${setter}<div class="xfh">${ddOptsOf(sc, c) && sc.bid && canWork(sc.bid) && !isViewer() ? `<button class="mi danger" data-act="ddoptdel" data-g="${esc(g)}" data-v="${esc(k)}">🗑 Delete dropdown options…</button>` : ''}<button class="mi" data-act="xfmore" data-keep="1">More column options…</button></div></div>`);
   setTimeout(() => { const q = $('#xfQ'); if (q) q.focus(); }, 0); };
 A.xfapply = el => { const g = gs(el.dataset.g), k = el.dataset.v, all = $$('.pop .xfc'), on = all.filter(x => x.checked).map(x => x.value); closePop();
   if (on.length === all.length && !$('#xfQ')?.value) delete g['xf:' + k]; else g['xf:' + k] = on; UI.rng = null; UI.sel.clear(); softRender(); toast(g['xf:' + k] ? `Filter on — ${gfilter(UI.scopes[el.dataset.g]).length} rows shown` : 'Filter cleared'); };
