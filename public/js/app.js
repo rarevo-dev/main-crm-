@@ -1302,7 +1302,7 @@ function vWA(b) {
 }
 function waSheetView(b) {
   if (b.waAuto === false) return '';
-  const sh = S.sheets.find(x => x.businessId === b.id && x.source === 'whatsapp');
+  const sh = S.sheets.filter(x => x.businessId === b.id && x.source === 'whatsapp').sort((x, y) => String(y.waMonth || '').localeCompare(String(x.waMonth || '')) || (y.createdAt || 0) - (x.createdAt || 0))[0];   // this month's WhatsApp sheet
   if (!sh) return `<div class="card"><div class="empty">The WhatsApp sheet is created on the first sync. <button class="btn sm pri" data-act="wasync" data-id="${b.id}">${ic('sync')}Sync now</button></div></div>`;
   const sc = { bid: b.id, sid: sh.id, cat: '' }, k = sk(sc), g = gs(k); if (!g.waInit) { g.waInit = 1; g.sort = 'waAt'; g.dir = -1; }
   const n = gfilter(sc).length;

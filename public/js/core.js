@@ -822,9 +822,26 @@
     on('DELETE', '/forms/:id', (u, p) => { const f = db.forms.find(x => x.id === p.id); need(f, 404, 'Form not found'); manage(u, f.businessId); db.forms = db.forms.filter(x => x.id !== p.id); return { ok: true }; });
 
     // WhatsApp contacts -> master sheet (a "WhatsApp" sheet), matched by phone
+    // one WhatsApp sheet per month (India time): "WhatsApp Leads – January 2027". A new month copies the first WhatsApp sheet:
+    // same columns, widths, access, auto-assign and the same master-sheet connection, so it needs no setting up.
+    const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const waMonthKey = t => { const d = new Date((t || now()) + 330 * 60000); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+    const waMonthName = k => { const [y, m] = k.split('-'); return `WhatsApp Leads – ${MONTHS[+m - 1]} ${y}`; };
+    function waSheet(b) {
+      const all = db.sheets.filter(s => s.businessId === b.id && s.source === 'whatsapp' && !s.deleted), key = waMonthKey();
+      if (!all.length) { const sh = { master: { on: false, raw: false, map: {} }, id: uid(), businessId: b.id, name: b.waMonthly === false ? 'WhatsApp' : waMonthName(key), category: 'WhatsApp', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, source: 'whatsapp', waMonth: key, createdAt: now(), updated: now() }; db.sheets.push(sh); return sh; }
+      const first = all.slice().sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))[0];
+      if (b.waMonthly === false) return first;
+      for (const s of all) if (!s.waMonth) s.waMonth = waMonthKey(s.createdAt);   // sheets from before: the month they were made in
+      const cur = all.find(s => s.waMonth === key); if (cur) return cur;
+      // new month: copy the newest WhatsApp sheet's set-up (it carries any changes made since the first one)
+      const tpl = all.slice().sort((x, y) => String(y.waMonth).localeCompare(String(x.waMonth)) || (y.createdAt || 0) - (x.createdAt || 0))[0] || first, cp = x => JSON.parse(JSON.stringify(x ?? null));
+      const sh = { ...cp(tpl), id: uid(), name: waMonthName(key), waMonth: key, createdAt: now(), updated: now(), bin: [], live: undefined, gsrc: undefined, waFrom: tpl.id };
+      delete sh.live; delete sh.gsrc; if (sh.master) sh.master.conf = { ...(sh.master.conf || {}), at: now(), by: 'WhatsApp sync (copied from ' + tpl.name + ')' };
+      db.sheets.push(sh); return sh;
+    }
     function waAuto(b, list) {
-      let sh = db.sheets.find(s => s.businessId === b.id && s.source === 'whatsapp');
-      if (!sh) { sh = { master: { on: false, raw: false, map: {} }, id: uid(), businessId: b.id, name: 'WhatsApp', category: 'WhatsApp', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, source: 'whatsapp', createdAt: now(), updated: now() }; db.sheets.push(sh); }
+      const sh = waSheet(b);
       const byPhone = new Map(); db.rows.forEach(r => { if (r.sheetId === sh.id || (r.businessId === b.id && String(r.ref || '').startsWith('wa:'))) { const d = digits(r.phone); if (d && !byPhone.has(d)) byPhone.set(d, r); } });
       let added = 0, updated = 0; const failed = [];
       const dm = dupeConf(b);
