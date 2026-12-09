@@ -473,6 +473,7 @@ function gcols(sc) {
   if (sc.sid === 'master') { if (!sc.bid) c.push({ k: 'business', l: 'Business', w: W('business', 125) }); c.push({ k: 'sheet', l: 'Sheet', w: W('sheet', 140) }, { k: 'category', l: 'Category', w: W('category', 115) }); Object.entries(V8K).forEach(([k, l]) => { if ((k === 'deal' && sc.bid && !CAN(sc.bid, 'fin.viewDeal') && !canManage(sc.bid)) || ((k === 'comm' || k === 'commSt') && sc.bid && !CAN(sc.bid, 'comm.viewOwn') && !CAN(sc.bid, 'comm.viewAll'))) return; c.push({ k, l, w: W(k, k === 'apptAt' ? 150 : 125), v8: true }); }); }
   if (!one && sc.bid) mcolsOf(sc.bid).forEach(x => c.push({ k: 'm:' + x.id, l: x.name, w: W('m:' + x.id, 150), mcol: x }));
   if (one) one.columns.forEach(x => c.push({ k: 'd:' + x.id, l: x.name, w: W('d:' + x.id, x.type === 'check' ? 90 : 150), def: x }));
+  if (one && inMasterSh(one) && one.businessId) { const fed = new Set(Object.values((one.master || {}).map || {})); mcolsOf(one.businessId).forEach(x => { if (!fed.has('m:' + x.id)) c.push({ k: 'm:' + x.id, l: x.name, w: W('m:' + x.id, 150), mcol: x, mlink: true }); }); }
   else if (gs(sk(sc)).allCols) { const m = new Map(); shs.forEach(s => s.columns.forEach(x => { const n = x.name.trim().toLowerCase(); if (!m.has(n)) m.set(n, { k: 'x:' + n, l: x.name, w: W('x:' + n, 150), def: x }); })); c.push(...m.values()); }
   if (!hid.has('notes')) c.push({ k: 'notes', l: lb('notes'), w: W('notes', 260), built: true });
   if (sc.sid === 'master' || (one && one.source === 'whatsapp')) c.push({ k: 'wa', l: 'Last WhatsApp', w: W('wa', 220) }, { k: 'waAt', l: 'Last chat', w: W('waAt', 140) });
@@ -2137,7 +2138,8 @@ const A = {
   gosheet: el => { closePop(); const bid = R.bid; if (el.dataset.c !== undefined) UI.cat[bid] = ''; go(el.dataset.v); },
   colmenu: el => { UI.cmAnchor = el; if (el.dataset && el.dataset.g && UI.scopes[el.dataset.g]) UI.cvScope = UI.scopes[el.dataset.g]; const k = el.dataset.v, sc = UI.scopes[el.dataset.g], c = UI.cols[k] || {}, single = sc.sid !== 'master', m = (sc.bid ? canWork(sc.bid) : isSuper()) && !(single && ((SH(sc.sid) || {}).colPerm || {})[k] && SH(sc.sid).colPerm[k].lock && !canManage(sc.bid)), g = el.dataset.g;
     let h = pi('colfilt', '⏷ Filter this column…', { g, v: k }) + pi('colsel', 'Select whole column', { v: k }) + pi('sortc', 'Sort A → Z', { g, v: k, d: 1 }) + pi('sortc', 'Sort Z → A', { g, v: k, d: -1 }) + (single ? pi('sortpos', 'Sheet order (as uploaded)', { g }) : '');
-    if (single && m) {
+    if (single && k.startsWith('m:')) h += '<hr><div class="mh small muted">Master column — what you type here updates the master sheet and every report</div>' + (canManage(sc.bid) ? pi('mcmanage', 'Rename / delete master columns…', { id: sc.bid }) : '');
+    if (single && m && !k.startsWith('m:')) {
       const ci = UI.dcols.findIndex(x => x.k === k);
       h += '<hr>' + pi('rencol', 'Rename column', { id: sc.sid, v: k }) + pi('quickcol', 'Insert column left', { id: sc.sid, at: k, side: 0 }) + pi('quickcol', 'Insert column right', { id: sc.sid, at: k, side: 1 }) + (ci > 0 ? pi('colmove', 'Move left  <span class="kb">Alt+←</span>', { v: k, d: -1 }) : '') + (ci < UI.dcols.length - 1 ? pi('colmove', 'Move right  <span class="kb">Alt+→</span>', { v: k, d: 1 }) : '') + pi('colswap', 'Swap with…', { v: k });
       if (k.startsWith('d:')) h += '<hr>' + pi('applydd', '▤ Use a dropdown from the library…', { id: sc.sid, v: k }) + pi('colhist', 'Column history…', { id: sc.sid, v: k });

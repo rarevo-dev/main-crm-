@@ -328,6 +328,7 @@
       const req = k => !!((sh && sh.colPerm || {})[k] || {}).req;
       for (const k of Object.keys(p)) {
         if (k === 'data' && p.data && typeof p.data === 'object') { for (const c in p.data) { const key = 'd:' + c; if (colAccess(u, sh, key) !== 'edit' || (req(key) && emptyV(p.data[c]))) out.push(key); } continue; }
+        if (k === 'm' && p.m && typeof p.m === 'object') { for (const id in p.m) { const key = 'm:' + id; if (colAccess(u, sh, key) !== 'edit' || (req(key) && emptyV(p.m[id]))) out.push(key); } continue; }
         const key = k === 'followUp' || FIELD_KEYS.includes(k) ? k : null;
         if (key && (colAccess(u, sh, key) !== 'edit' || (req(key) && emptyV(p[k])))) out.push(key);
       }
