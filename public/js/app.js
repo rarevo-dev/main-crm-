@@ -53,7 +53,7 @@ async function api(m, p, b) {
   if (MODE === 'demo') { const r = await window.RDemo.handle(m, p, b || {}); if (r.status >= 400) throw new Error(r.body.error || 'Error'); return r.body; }
   const res = await fetch('/api' + p, { method: m, headers: b ? { 'Content-Type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined, credentials: 'same-origin' });
   let j = {}; try { j = await res.json(); } catch (e) {}
-  if (res.status === 401 && p !== '/login') { S = null; renderLogin(); throw new Error('Please sign in'); }
+  if (res.status === 401 && p !== '/login') { cacheClear(); S = null; renderLogin(); throw new Error('Please sign in'); }
   if (!res.ok) throw new Error(j.error || 'Request failed (' + res.status + ')');
   return j;
 }
@@ -62,10 +62,50 @@ async function boot() {
   try { const r = await fetch('/api/health', { cache: 'no-store' }); const j = await r.json(); MODE = j && j.mode === 'server' ? 'server' : 'demo'; } catch (e) { MODE = 'demo'; }
   if (MODE === 'demo') await loadScript('js/demo.js');
   const fm = (location.hash || '').match(/^#\/f\/([\w-]+)/); if (fm) return renderPublicForm(fm[1]);
-  await refresh();
+  // open instantly from this browser's saved copy, then fetch only what changed; no saved copy → normal full load
+  if (MODE === 'server' && await cacheLoad()) { try { applyTheme(); render(); } catch (e) {} await dataSync(true); } else await refresh();
   setInterval(tick, 30000); setTimeout(tick, 1500);
+  setInterval(() => { if (!document.hidden) dataSync(); }, 5000); document.addEventListener('visibilitychange', () => { if (!document.hidden) dataSync(); });
 }
-async function refresh() { try { S = await api('GET', '/bootstrap'); applyTheme(); render(); mustChangeCheck(); } catch (e) { if (MODE === 'server' && !S) renderLogin(); else toast(e.message, '', 1); } }
+/* ---- live data: one full load, then only changes ----
+   The data is kept in this browser (IndexedDB, per person) so the CRM opens at once; every 5 s while the tab is open
+   it asks the server for rows changed since the last answer (a few KB, or "nothing changed"). Signing out, or another
+   person signing in on this browser, removes the saved copy. A server restart / update loads everything fresh. */
+const CACHE_DB = 'rarevo-cache';
+function idb() { return new Promise((ok, bad) => { const q = indexedDB.open(CACHE_DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onsuccess = () => ok(q.result); q.onerror = () => bad(q.error); }); }
+async function idbDo(mode, fn) { const d = await idb(); return new Promise((ok, bad) => { const t = d.transaction('s', mode), st = t.objectStore('s'); const q = fn(st); t.oncomplete = () => { ok(q && q.result); d.close(); }; t.onerror = () => { bad(t.error); d.close(); }; }); }
+async function cacheLoad() { try { const uid = localStorage.getItem('rarevo-last-user'); if (!uid) return false; const c = await idbDo('readonly', st => st.get('u:' + uid)); if (!c || !c.S || !c.S.me || c.S.me.id !== uid || Date.now() - c.saved > 7 * 864e5) return false; S = c.S; UI.liveAt = c.at; UI.epoch = c.epoch; return true; } catch (e) { return false; } }
+let cacheT = null;
+function cacheSave() { if (MODE !== 'server' || !S || !S.me || !UI.liveAt) return; clearTimeout(cacheT); cacheT = setTimeout(() => { try { localStorage.setItem('rarevo-last-user', S.me.id); idbDo('readwrite', st => { st.clear(); st.put({ S, at: UI.liveAt, epoch: UI.epoch, saved: Date.now() }, 'u:' + S.me.id); }).catch(() => {}); } catch (e) {} }, 1500); }
+function cacheClear() { try { localStorage.removeItem('rarevo-last-user'); idbDo('readwrite', st => st.clear()).catch(() => {}); } catch (e) {} UI.liveAt = 0; UI.epoch = ''; }
+const LIST_KEYS = ['me', 'users', 'businesses', 'forms', 'sheets', 'requests', 'spend', 'emails', 'srcAlerts', 'appts', 'convs', 'comms', 'fus', 'can', 'cfg', 'brand'];
+let liveBusy = false;
+async function dataSync(first) {
+  if (MODE !== 'server' || !S || !UI.liveAt || liveBusy) return;
+  if (UI.stale && !UI.editing && $('#modal').hidden && !typing() && !UI.popEl) { UI.stale = false; try { render(); } catch (e) {} }   // a change that waited for you to finish typing
+  liveBusy = true;
+  try {
+    let d; try { d = await api('GET', '/changes?since=' + UI.liveAt); } catch (e) { if (!S) cacheClear(); return; }
+    if (d.epoch !== UI.epoch || (d.me && S.me && d.me.id !== S.me.id)) { await refresh(); return; }
+    UI.liveAt = d.now; if (d.same) { if (first) mustChangeCheck(); return; }
+    const sig = k => JSON.stringify(S[k] ?? null, (x, v) => ['updated', 'syncedAt', 'lastAt', 'at'].includes(x) ? undefined : v), before = Object.fromEntries(LIST_KEYS.map(k => [k, sig(k)]));
+    for (const k of Object.keys(d)) if (!['rows', 'ids', 'delta', 'now', 'epoch', 'rev'].includes(k)) S[k] = d[k];
+    const listChanged = LIST_KEYS.some(k => before[k] !== sig(k));
+    const keep = new Set(d.ids || []), gone = S.rows.filter(r => !keep.has(r.id)).map(r => r.id), have = new Set(S.rows.map(r => r.id));
+    const busyRow = UI.editing && UI.editing.rid;   // the cell someone is typing in is never replaced under them
+    const changed = (d.rows || []).filter(r => r.id !== busyRow && JSON.stringify(RW(r.id) || null) !== JSON.stringify(r));
+    if ((d.ids || []).some(id => !have.has(id) && !(d.rows || []).some(r => r.id === id))) { await refresh(); return; }   // rows came back (restore) — reload once
+    if (gone.length) { const g = new Set(gone); S.rows = S.rows.filter(r => !g.has(r.id)); try { RIX = null; } catch (e) {} }
+    changed.forEach(putRow);
+    if (!listChanged && !gone.length && !changed.length) return;
+    UI.rev = d.rev;
+    const quiet = !UI.editing && $('#modal').hidden && !typing() && !UI.popEl;
+    if (listChanged || gone.length || changed.some(r => !have.has(r.id))) { if (quiet) render(); else UI.stale = true; }
+    else changed.forEach(r => { try { redrawRow(r.id); } catch (e) {} });
+    cacheSave();
+  } finally { liveBusy = false; if (first) try { mustChangeCheck(); } catch (e) {} }
+}
+async function refresh() { try { S = await api('GET', '/bootstrap'); UI.liveAt = S.now || Date.now(); UI.epoch = S.epoch || ''; cacheSave(); applyTheme(); render(); mustChangeCheck(); } catch (e) { if (MODE === 'server' && !S) renderLogin(); else toast(e.message, '', 1); } }
 async function run(fn, okMsg) { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, '', 1); render(); return null; } }
 
 const B = id => S.businesses.find(b => b.id === id), SH = id => S.sheets.find(s => s.id === id), U = id => S.users.find(u => u.id === id);
@@ -1820,7 +1860,7 @@ const A = {
   asuser: el => { window.RDemo.setUser(el.dataset.id); UI.menu = null; UI.sel.clear(); refresh(); },
   resetdemo: () => confirmBox('Reset demo data?', 'All demo businesses, sheets and records go back to the sample data.', 'doreset'),
   doreset: () => { window.RDemo.reset(); closeModal(); UI.menu = null; refresh(); },
-  logout: async () => { await api('POST', '/logout').catch(() => {}); S = null; renderLogin(); },
+  logout: async () => { await api('POST', '/logout').catch(() => {}); cacheClear(); S = null; renderLogin(); },
   pw: () => { UI.menu = null; render(); modal('Change password', `<div class="form"><label class="f full">Current password<input class="inp" type="password" id="pwC"></label><label class="f full">New password<input class="inp" type="password" id="pwN"></label></div>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savepw">Save</button>`); },
   savepw2: () => { if (v('pwN').length < 8) return toast('Use at least 8 characters', '', 1); if (v('pwN') !== v('pwN2')) return toast('The two new passwords do not match', '', 1);
     run(async () => { await api('PUT', '/me/password', { current: v('pwC'), password: v('pwN') }); S.me.mustChange = false; delete $('#modal').dataset.lock; closeModal(); }, 'Password saved — you are all set'); },
@@ -2923,7 +2963,7 @@ async function presTick() {
   if (!S || !S.me || document.hidden) return; const sc = UI.scopes && UI.scopes[UI.curScope]; let where = sc ? sc.bid + ':' + sc.sid : (R.bid ? R.bid + ':' + (R.tab || '') : '');
   if (!where) where = 'x:' + (R.page || ''); try { const r = await api('GET', '/presence?where=' + encodeURIComponent(where)); UI.pres = r.here || []; const el = $('#presBar'); if (el) el.innerHTML = presHtml(sc);
     // someone changed data since our last load → pull once (only on live pages, and never while you are editing)
-    const others = UI.rev != null && r.rev - UI.rev > (UI.myW || 0); UI.myW = 0; if (UI.rev == null) UI.rev = r.rev; else if (others || UI.stale) { UI.rev = r.rev; UI.stale = false; if (R && (R.page === 'home' || (R.page === 'biz' && LIVE_TABS.includes(R.tab))) && !UI.editing && $('#modal').hidden && !typing() && !UI.popEl && !UI.fuSel.size) { if (UI.fin) Object.keys(UI.fin).forEach(k => { UI.fin[k].at = 0; }); refresh(); } else UI.stale = true; } else UI.rev = r.rev; } catch (e) {}
+    const others = UI.rev != null && r.rev - UI.rev > (UI.myW || 0); UI.myW = 0; if (UI.rev == null) UI.rev = r.rev; else if (others || UI.stale) { UI.rev = r.rev; UI.stale = false; if (UI.fin) Object.keys(UI.fin).forEach(k => { UI.fin[k].at = 0; }); dataSync(); } else UI.rev = r.rev; } catch (e) {}
 }
 setInterval(presTick, 40000); setTimeout(presTick, 1500); window.addEventListener('hashchange', () => setTimeout(presTick, 900)); document.addEventListener('visibilitychange', () => { if (!document.hidden) presTick(); });
 /* progress box with % ring, bar and Cancel — used by imports and bulk deletes */

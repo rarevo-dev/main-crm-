@@ -480,7 +480,12 @@
     function revokeSessions(uidv, keep) { const s = db.sessions || {}; let n = 0; for (const k in s) if (s[k].uid === uidv && k !== keep) { delete s[k]; n++; } return n; }
     const see = (u, bid) => { need(biz(bid), 404, 'Business not found'); need(canSeeBiz(u, bid), 403, 'You do not have access to this business'); return biz(bid); };
 
-    on('GET', '/bootstrap', u => {
+    // epoch: changes whenever the server restarts or updates; a browser copy from another epoch is thrown away and loaded fresh
+    const EPOCH = Date.now().toString(36);
+    on('GET', '/bootstrap', u => bootData(u, 0));
+    // only what changed since the browser's copy: rows edited after `since`, the ids of every row still visible (to drop deleted ones), and the small lists
+    on('GET', '/changes', (u, p, b, q) => { const since = +(q && q.get('since')) || 0; need(since > 0, 400, 'since is required'); if ((db.wAt || 0) < since - 3000 && !db.rows.some(r => (r.updated || 0) >= since - 3000)) return { same: true, epoch: EPOCH, now: now() }; return bootData(u, since); });
+    function bootData(u, since) {
       const bizs = db.businesses.filter(b => canSeeBiz(u, b.id)), ids = new Set(bizs.map(b => b.id));
       const users = isFull(u) ? db.users : isSuper(u) ? db.users.filter(x => x.role === 'super' || ids.has(x.businessId) || x.id === u.id) : db.users.filter(x => x.id === u.id || (u.businessId && x.businessId === u.businessId) || (!x.businessId && x.role === 'staff' && db.rows.some(r => ids.has(r.businessId) && r.owner === x.id)));
       // rows go out without their activity log (fetched per record) and without columns this person may not see
@@ -490,14 +495,15 @@
         me: pubUser(u), users: users.map(pubUser), bizCats: BIZ_CATS, baseSources: BASE_SRC,
         businesses: bizs.map(b => { const o = pubBiz(b); if (!canManage(u, b.id)) { delete o.web; delete o.rarevo; delete o.meta; delete o.waFailed; } return o; }), forms: db.forms.filter(f => canManage(u, f.businessId)),
         sheets: db.sheets.filter(s => ids.has(s.businessId)).map(s => ({ ...s, myCols: masks.get(s.id) || { hide: [], view: [] } })),
-        rows: db.rows.filter(r => ids.has(r.businessId) && canSeeRow(u, r)).map(lite),
+        ...(() => { const vis = db.rows.filter(r => ids.has(r.businessId) && canSeeRow(u, r)); return since ? { delta: true, ids: vis.map(r => r.id), rows: vis.filter(r => (r.updated || 0) >= since - 3000).map(lite) } : { rows: vis.map(lite) }; })(),
+        epoch: EPOCH, now: now(), rev: db.rev || 0,
         requests: db.requests.filter(q => ids.has(q.businessId) && (canManage(u, q.businessId) || q.userId === u.id)),
         spend: db.spend.filter(s => canManage(u, s.businessId)), emails: db.emails.filter(s => canManage(u, s.businessId)),
         statuses: STATUSES, priorities: PRIOS, colors: COLORS, brand: pubBrand(),
         srcAlerts: srcAlerts(u), msReady: msReady(),
         ...v8Boot(u, ids, new Set(db.rows.filter(r => ids.has(r.businessId) && canSeeRow(u, r)).map(r => r.id)))
       };
-    });
+    }
 
     // team
     on('POST', '/users', async (u, p, b) => {
@@ -881,7 +887,7 @@
         if (e.type === 'hide') sh.hidden = (sh.hidden || []).filter(k => k !== e.key);
         if (e.type === 'clear' || e.type === 'column') {
           const cid = e.type === 'column' ? e.col.id : (e.key.startsWith('d:') ? e.key.slice(2) : null);
-          for (const id in e.values || {}) { const r = db.rows.find(x => x.id === id); if (!r) continue; if (cid) r.data[cid] = e.values[id]; else r[e.key] = e.values[id]; }
+          for (const id in e.values || {}) { const r = db.rows.find(x => x.id === id); if (!r) continue; if (cid) r.data[cid] = e.values[id]; else r[e.key] = e.values[id]; r.updated = now(); }
         }
         sh.bin = sh.bin.filter(x => x.id !== e.id);
       } else throw E(400, 'Unknown action');
@@ -1247,9 +1253,9 @@
           for (const r of db.rows) {
             if (r.sheetId !== sh.id || r.data[c.id] == null || r.data[c.id] === '') continue;
             const v = r.data[c.id];
-            if (Array.isArray(v)) { const nv = v.map(x => renames.get(x) ?? x); if (nv.some((x, i) => x !== v[i])) { r.data[c.id] = nv; cells++; } }
-            else if (typeof v === 'string' && v.includes(', ') && dd.multi) { const parts = v.split(', '), nv = parts.map(x => renames.get(x) ?? x); if (nv.some((x, i) => x !== parts[i])) { r.data[c.id] = nv.join(', '); cells++; } }
-            else if (renames.has(v)) { r.data[c.id] = renames.get(v); cells++; }
+            if (Array.isArray(v)) { const nv = v.map(x => renames.get(x) ?? x); if (nv.some((x, i) => x !== v[i])) { r.data[c.id] = nv; cells++; r.updated = now(); } }
+            else if (typeof v === 'string' && v.includes(', ') && dd.multi) { const parts = v.split(', '), nv = parts.map(x => renames.get(x) ?? x); if (nv.some((x, i) => x !== parts[i])) { r.data[c.id] = nv.join(', '); cells++; r.updated = now(); } }
+            else if (renames.has(v)) { r.data[c.id] = renames.get(v); cells++; r.updated = now(); }
           }
         }
       }
@@ -2442,7 +2448,7 @@
       if (!sh) { sh = { id: uid(), businessId: bid, name: 'Leads', category: 'General', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, created: now(), updated: now() }; db.sheets.push(sh); } return sh; }
     const PUSH_USER = { id: 'system', name: 'Google Sheets extension', role: 'super', businessId: '' };
     // body: { ssId, ssName, url, tabs: [{ gid, name, heads:[…], rows:[[…]], full:bool, deleted:[crmId…] }] }
-    function pushHook(key, body) { db.rev = (db.rev || 0) + 1;
+    function pushHook(key, body) { db.rev = (db.rev || 0) + 1; db.wAt = now();
       const bb = db.businesses.find(x => x.pushKey && x.pushKey === key); need(bb, 401, 'Unknown or old CRM key — copy the script again from Data sources');
       need(bb.status !== 'revoked' && bb.status !== 'paused', 403, 'This business is paused');
       const tabs = Array.isArray(body && body.tabs) ? body.tabs.slice(0, 30) : []; need(tabs.length, 400, 'No tabs sent');
@@ -2535,7 +2541,7 @@
           if (m !== method) continue; const mt = clean.match(re); if (!mt) continue;
           const bid = method !== 'GET' ? auditBiz(clean, body || {}) : '';
           const out = await f(u, mt.groups || {}, body || {}, new URLSearchParams(path.split('?')[1] || ''));
-          if (method !== 'GET') { audit(u, method, clean, body || {}, bid || auditBiz(clean, body || {})); db.rev = (db.rev || 0) + 1; }
+          if (method !== 'GET') { audit(u, method, clean, body || {}, bid || auditBiz(clean, body || {})); db.rev = (db.rev || 0) + 1; db.wAt = now(); }
           if (method !== 'GET' || /meta|contacts/.test(clean)) save();
           return { status: 200, body: scrub(clone(out)) };
         }
