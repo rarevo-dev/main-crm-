@@ -594,6 +594,8 @@
     on('POST', '/businesses/:id/autodetect', (u, p, b) => { const x = manage(u, p.id); let n = 0; const t0 = now();
       for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { if (autoDetect(r)) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); } }
       return { updated: n, rows: db.rows.filter(r => r.businessId === x.id && r.updated >= t0) }; });
+    on('POST', '/businesses/:id/source', (u, p, b) => { const x = biz(p.id); need(x, 404, 'Business not found'); see(u, x.id); need(canWork(u, x.id), 403, 'You cannot add sources here');
+      const n = String(b.name || '').trim().slice(0, 60); need(n, 400, 'Enter a name'); x.sources = x.sources || []; if (!x.sources.some(s => s.toLowerCase() === n.toLowerCase())) x.sources.push(n); return { business: pubBiz(x) }; });
     // anyone who works in the business can add a new option (category / product) to a dropdown master column, with keywords
     on('POST', '/businesses/:id/mopt', (u, p, b) => { const x = biz(p.id); need(x, 404, 'Business not found'); see(u, x.id); need(canWork(u, x.id) || masterEdit(u, x.id), 403, 'You cannot add options here');
       const c = (x.masterCols || []).find(m => m.id === b.col && m.type === 'select'); need(c, 404, 'Column not found'); const name = String(b.name || '').trim().slice(0, 60); need(name, 400, 'Enter a name');

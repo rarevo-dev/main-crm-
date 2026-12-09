@@ -832,13 +832,13 @@ function moveSel(dr, dc, extend) {
 }
 function editorOpts(r, c) {
   if (c.k === 'status') return STATUSES.map(x => [x, x]); if (c.k === 'priority') return PRIOS.map(x => [x, x]);
-  if (c.k === 'source') return [...new Set([...srcOf(r.businessId), r.source])].map(x => [x, x]);
+  if (c.k === 'source') return [...[...new Set([...srcOf(r.businessId), r.source])].filter(Boolean).map(x => [x, x]), ...(canWork(r.businessId) ? [['__newsrc', '+ Add new source…']] : [])];
   if (c.k === 'owner') return [['', 'Unassigned'], ...assignable(r.businessId).map(u => [u.id, u.name + (S.me && u.id === S.me.id ? ' (you)' : '') + ' · ' + roleL(u.role)]), ...(canManage(r.businessId) ? [['__newpoc', '+ Add new POC…'], ['__editpoc', '✎ Edit POCs (Team & access)…']] : [])];
   if (c.k === 'sheet') return sheetsOf(r.businessId).map(x => [x.id, x.name]);
   if (c.mcol) { const v0 = String(rawVal(r, c) || ''); return [['', ''], ...[...new Set([...(c.mcol.options || []), ...(v0 ? [v0] : [])])].map(x => [x, x]), ...(c.mcol.fx !== 'temp' && (canWork(r.businessId) || masterEd(r.businessId)) ? [['__newm', '+ Add new…']] : [])]; }
   const d = colDef(r, c); const v = String(rawVal(r, c) || ''); let base = d.type === 'yesno' ? ['Yes', 'No'] : (d.options || []);
   if (d.dep && d.dep.col) { const pv = String((r.data || {})[d.dep.col] ?? ''), allow = d.dep.map[pv]; if (allow && allow.length) base = base.filter(x => allow.includes(x)); }
-  return [['', ''], ...[...new Set([...base, ...(v ? [v] : [])])].map(x => [x, x]), ...(d.type === 'select' && canManage(r.businessId) ? [['__new', '+ Add new option…']] : [])];
+  return [['', ''], ...[...new Set([...base, ...(v ? [v] : [])])].map(x => [x, x]), ...(d.type === 'select' && (canManage(r.businessId) || canWork(r.businessId)) ? [['__new', '+ Add new option…']] : [])];
 }
 // dropdown picker: a small card in the middle of the screen with a search box (instead of a long browser list)
 function ddCard(td, r, c) {
@@ -934,6 +934,7 @@ async function commitEdit(move) {
   const r = RW(E.rid), c = UI.cols[E.k]; let val = el.value;
   UI.editing = null; E.td.classList.remove('editing');
   if (val === '__new') { E.td.innerHTML = E.html; return newOptModal(r, c); }
+  if (val === '__newsrc') { E.td.innerHTML = E.html; UI.newSrc = r.id; return modal('Add a new source', `<label class="f">Source name<input class="inp" id="nsN" placeholder="e.g. Instagram"></label><p class="hint">It is added to the Source dropdown of every row in this business.</p>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savenewsrc">Add</button>`); }
   if (val === '__newm') { E.td.innerHTML = E.html; return mOptModal(r.businessId, c.mcol.id, r.id); }
   if (val === '__newpoc') { E.td.innerHTML = E.html; return userModal(null, r.businessId, 'staff'); }
   if (val === '__editpoc') { E.td.innerHTML = E.html; return go('/b/' + r.businessId + '/team'); }
@@ -2076,6 +2077,8 @@ const A = {
   docatto: el => { closePop(); catMove(el.dataset.id, el.dataset.v, el.dataset.to); },
   docat: el => { const to = v('catN').trim(); if (!to) return toast('Type a name', '', 1); closeModal(); catMove(el.dataset.id, UI.catFrom, to); },
   fuw: el => { gs(el.dataset.g).fw = el.dataset.v; UI.rng = null; softRender(); },
+  savenewsrc: () => { const n = v('nsN').trim(); if (!n) return toast('Type the source', '', 1); const r = RW(UI.newSrc); if (!r) return;
+    run(async () => { const x = await api('POST', '/businesses/' + r.businessId + '/source', { name: n }); putBiz(x.business); putRow(await api('PUT', '/rows/' + r.id, { source: n })); closeModal(); softRender(); }, 'Source added'); },
   savenewopt: () => { const n = v('noN').trim(); if (!n) return toast('Type the option', '', 1); const N = UI.newOpt, r = RW(N.rid), sh = SH(r.sheetId), cid = N.cid;
     run(async () => { putSheet(await api('PUT', '/sheets/' + sh.id, { columns: sh.columns.map(c => c.id === cid ? { ...c, options: [...new Set([...(c.options || []), n])] } : c) })); putRow(await api('PUT', '/rows/' + r.id, { data: { [cid]: n } })); closeModal(); softRender(); }, 'Option added'); },
   settype: el => { closePop(); const sh = SH(el.dataset.id), k = el.dataset.v, t = el.dataset.t;
