@@ -1585,3 +1585,7 @@ tr.flashrow>td{animation:flashrow 2.6s ease-out}
 
 /* sheet speed: changes inside the grid never make the browser re-lay out the rest of the page; scrolling the grid never drags the page */
 .sheetwrap{contain:layout paint;overscroll-behavior:contain}
+
+/* fast scrolling: space not drawn yet looks like empty grid rows, not a white flash */
+.gs tr.vpad td{background:repeating-linear-gradient(to bottom,transparent 0,transparent 31px,var(--line,#e5e7eb) 31px,var(--line,#e5e7eb) 32px);padding:0;border:0}
+.sheetwrap{will-change:scroll-position;-webkit-overflow-scrolling:touch}

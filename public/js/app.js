@@ -668,9 +668,10 @@ function vHtml(a, b) {
 const vRows = (a, b) => { let h = ''; for (let i = a; i < b; i++) h += rowHtml(UI.vlist[i], i, UI.vcols, UI.extra); return h; };
 function vRender(force) {
   if (!vOn() || !UI.vlist || UI.editing) return false;
+  const w0 = $('.sheetwrap'), st = w0 ? w0.scrollTop : 0, dir = st >= (UI.vlastTop || 0) ? 1 : -1; UI.vlastTop = st;
   const [a, b] = vWindow(); if (!force && UI.vwin && a >= UI.vwin[0] && b <= UI.vwin[1]) return false;
   const tb = document.getElementById('tb-' + UI.curScope); if (!tb) return false;
-  const a2 = Math.max(0, a - VBUF), b2 = Math.min(UI.vlist.length, b + VBUF);
+  const ahead = Math.max(VBUF, b - a); const a2 = Math.max(0, a - (dir < 0 ? ahead : VBUF)), b2 = Math.min(UI.vlist.length, b + (dir > 0 ? ahead : VBUF));
   const old = UI.vwin, vt = tb.querySelector('tr.vt'), vb = tb.querySelector('tr.vb');
   // small scroll: only add / remove the rows that came into or went out of view (much cheaper on slow laptops)
   if (!force && old && vt && vb && a2 < old[1] && b2 > old[0]) {
