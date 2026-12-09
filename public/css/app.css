@@ -1582,3 +1582,6 @@ tr.flashrow>td{animation:flashrow 2.6s ease-out}
 .ddo:hover,.ddo.on{background:var(--soft2,#f1f5f9)}.ddo.add{color:var(--pri,#2563eb);font-weight:600}
 
 .tbasg{margin-left:6px;font-size:11px;padding:1px 6px;border-radius:10px;background:var(--acc-soft,#e8f5ee);color:var(--acc,#127a4a);white-space:nowrap}
+
+/* sheet speed: changes inside the grid never make the browser re-lay out the rest of the page; scrolling the grid never drags the page */
+.sheetwrap{contain:layout paint;overscroll-behavior:contain}
