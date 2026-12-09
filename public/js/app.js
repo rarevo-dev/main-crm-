@@ -1676,8 +1676,9 @@ function credModal(u, pw) {
   const line = (l, x) => `<label class="f">${l}<span class="row"><input class="inp" style="flex:1" readonly value="${esc(x)}"><button class="btn" data-act="copyv" data-v="${esc(x)}">Copy</button></span></label>`;
   modal('Login ready — share with ' + u.name, `<div class="alert ok" style="margin-bottom:12px">${esc(ROLE_N[u.role])}${b ? ' for ' + esc(b.name) : ''}. Copy the details now — the password is not shown again (you can always create a new one).</div>
    <div class="stack">${line(b ? b.name + ' login page' : 'Admin login page', link)}${line('Login ID', u.username)}${line('Password', pw)}</div>
-   <label class="f" style="margin-top:12px">Message to send<textarea class="inp" readonly style="min-height:170px">${esc(msg)}</textarea></label>${MODE === 'demo' ? '<p class="hint">Demo preview: passwords are not checked here. They work in the real project.</p>' : ''}`,
-    `<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${ic('wa')}Send on WhatsApp</a><a class="btn" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&su=${encodeURIComponent('Your CRM login')}&body=${encodeURIComponent(msg)}">Send with Gmail</a><span class="sp"></span><button class="btn" data-act="copycred">Copy message</button><button class="btn pri" data-act="close">Done</button>`, { nofocus: true });
+   <label class="f" style="margin-top:12px">Message to send<textarea class="inp" readonly style="min-height:170px">${esc(msg)}</textarea></label>
+   <label class="f" style="margin-top:12px">${ic('wa')} Their WhatsApp number <span class="muted small">— Send on WhatsApp opens the chat with this number, message ready</span><input class="inp" id="credPh" inputmode="tel" placeholder="e.g. 98765 43210" value="${esc(u.phone || '')}"></label>${MODE === 'demo' ? '<p class="hint">Demo preview: passwords are not checked here. They work in the real project.</p>' : ''}`,
+    `<button class="btn" data-act="credwa">${ic('wa')}Send on WhatsApp</button><a class="btn" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm${u.email ? '&to=' + encodeURIComponent(u.email) : ''}&su=${encodeURIComponent('Your CRM login')}&body=${encodeURIComponent(msg)}">Send with Gmail</a><span class="sp"></span><button class="btn" data-act="copycred">Copy message</button><button class="btn pri" data-act="close">Done</button>`, { nofocus: true });
 }
 function colsModal(id) {
   const s = SH(id), lab = s.labels || {}, hid = new Set(s.hidden || []);
@@ -1948,6 +1949,8 @@ const A = {
   regen: () => { const i = $('#usPw'); if (i) i.value = genPw(); },
   copyv: el => copyText(el.dataset.v, 'Copied'),
   copycred: () => copyText(UI.cred || '', 'Message copied — paste it in WhatsApp or email'),
+  // a number given: open that person's chat with the login message typed in; no number: WhatsApp asks whom to send it to
+  credwa: () => { const d = String(v('credPh') || '').replace(/\D/g, ''); if (d && d.length < 10) return toast('Enter the full WhatsApp number', 'With country code for numbers outside India', 1); const n = d.length === 10 ? '91' + d : d.replace(/^0+/, ''); window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(UI.cred || ''), '_blank', 'noopener'); },
   resetpw: el => { const u = U(el.dataset.id); confirmBox('Create a new password?', `${u.name}'s old password stops working. You'll see the new one to share.`, 'doresetpw', { id: u.id }); },
   doresetpw: el => run(async () => { const pw = genPw(); const u = await api('PUT', '/users/' + el.dataset.id, { password: pw }); credModal(u, pw); }),
   saveuser: el => run(async () => {
