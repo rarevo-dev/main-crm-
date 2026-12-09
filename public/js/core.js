@@ -374,7 +374,8 @@
         const fed = new Set(Object.keys(p.data || {}).map(c => sh.master.map[c]).filter(Boolean));   // fields just filled FROM the sheet keep the typed text
         const ks = mChanged(r, mBefore).filter(k => !fed.has(k)); if (p.m) ks.push('m'); if (ks.length) masterBack(sh, r, ks);
       } catch (e) {} }
-      try { if (autoDetect(r) && sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
+      // a person emptying / choosing a dropdown master column by hand is never overridden by auto-detect
+      try { if (!p.m && autoDetect(r) && sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
       r.updated = now();
       // "Edited" column: who last changed this row (layout-only changes such as row height / order / formatting do not count)
       if (u && u.id !== 'system' && u.name && Object.keys(p).some(k => !['pos', 'h', 'fmt'].includes(k))) { if (!r.cBy) { const f = (r.log || [])[(r.log || []).length - 1]; r.cBy = (f && f.by) || u.name; r.cAt = (f && f.t) || r.added || now(); } r.eBy = u.name; r.eAt = now(); }

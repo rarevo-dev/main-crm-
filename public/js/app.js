@@ -4519,11 +4519,26 @@ A.colfilt = el => { if (el.closest && el.closest('.pop') && UI.cmAnchor) el = { 
     <div class="xfb"><div class="mh small muted">Filter ${esc(c.l || '')}</div><input class="inp sm" id="xfQ" placeholder="Search values…" autocomplete="off">
     <label class="xfi xfall"><input type="checkbox" id="xfAll" ${!cur ? 'checked' : ''}><b>Select all</b><span>${base.length}</span></label>
     <div class="xfl">${vals.map(v => `<label class="xfi" data-t="${esc(String(v).toLowerCase())}"><input type="checkbox" class="xfc" value="${esc(v)}" ${on(v) ? 'checked' : ''}><span class="xn">${esc(v)}</span><span>${cnt.get(v)}</span></label>`).join('') || '<div class="small muted" style="padding:6px">No values</div>'}</div>
-    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm pri" data-act="xfapply" data-keep="1" data-g="${esc(g)}" data-v="${esc(k)}">Apply</button>${cur ? `<button class="btn sm" data-act="xfclear" data-g="${esc(g)}" data-v="${esc(k)}">Clear filter</button>` : ''}</div></div>
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm pri" data-act="xfapply" data-keep="1" data-g="${esc(g)}" data-v="${esc(k)}">Apply</button>${cur ? `<button class="btn sm" data-act="xfclear" data-g="${esc(g)}" data-v="${esc(k)}">Clear filter</button>` : ''}${editable ? `<span class="sp"></span><button class="btn sm danger" data-act="xfdel" data-keep="1" data-g="${esc(g)}" data-v="${esc(k)}" title="Empty these values in every row${c.mcol && c.mcol.type === 'select' ? ' and remove them from the dropdown' : ''}">Delete ticked</button>` : ''}</div>
+    ${editable ? `<div class="small muted" style="margin-top:4px">To delete values: untick <b>Select all</b>, tick the ones to remove, then <b>Delete ticked</b>.</div>` : ''}</div>
     ${setter}<div class="xfh"><button class="mi" data-act="xfmore" data-keep="1">More column options…</button></div></div>`);
   setTimeout(() => { const q = $('#xfQ'); if (q) q.focus(); }, 0); };
 A.xfapply = el => { const g = gs(el.dataset.g), k = el.dataset.v, all = $$('.pop .xfc'), on = all.filter(x => x.checked).map(x => x.value); closePop();
   if (on.length === all.length && !$('#xfQ')?.value) delete g['xf:' + k]; else g['xf:' + k] = on; UI.rng = null; UI.sel.clear(); softRender(); toast(g['xf:' + k] ? `Filter on — ${gfilter(UI.scopes[el.dataset.g]).length} rows shown` : 'Filter cleared'); };
+// delete ticked values: empty them in every row of this sheet view, and drop them from a master dropdown's options
+A.xfdel = el => { const g = el.dataset.g, k = el.dataset.v, sc = UI.scopes[g], c = UI.cols[k]; if (!sc || !c) return;
+  const all = $$('.pop .xfc'), tick = all.filter(x => x.checked).map(x => x.value).filter(v => v !== '(Blanks)');
+  if (!tick.length) return toast('Tick the values to delete first', '', 1);
+  if (tick.length === all.filter(x => x.value !== '(Blanks)').length && all.length > 3) return toast('Every value is ticked', 'Untick “Select all” first, then tick only the ones to delete', 1);
+  const G = gs(g), others = { ...G }; delete others['xf:' + k]; UI.grid[g] = others; let base; try { base = gfilter(sc); } finally { UI.grid[g] = G; }
+  const T = new Set(tick), rows = base.filter(r => canEdit(r) && xfVals(r, c).some(v => T.has(v)));
+  closePop(); UI.xfDel = { ids: rows.map(r => r.id), vals: tick, bid: sc.bid, k };
+  confirmBox(`Delete ${tick.length} value${tick.length > 1 ? 's' : ''}?`, `${tick.slice(0, 6).map(x => '“' + x + '”').join(', ')}${tick.length > 6 ? ` and ${tick.length - 6} more` : ''} will be emptied in ${rows.length} row${rows.length === 1 ? '' : 's'} of “${c.l}”${c.mcol && c.mcol.type === 'select' ? ' and removed from the dropdown' : ''}. The rows themselves stay. Ctrl+Z undoes the cells.`, 'xfdelgo', { g, v: k }); };
+A.xfdelgo = el => run(async () => { closeModal(); const P = UI.xfDel, c = UI.cols[el.dataset.v]; if (!P || !c) return;
+  const mc = c.mcol && c.mcol.type === 'select' && mcolsOf(P.bid).find(x => x.id === c.mcol.id);
+  if (mc && canManage(P.bid)) { const D = new Set(P.vals), cols = mcolsOf(P.bid).map(x => x.id !== mc.id ? x : { ...x, options: (x.options || []).filter(o => !D.has(o)), kw: Object.fromEntries(Object.entries(x.kw || {}).filter(([o]) => !D.has(o))) }); const r = await api('PUT', `/businesses/${P.bid}/master-cols`, { cols }); B(P.bid).masterCols = r.masterCols; }
+  const n = P.ids.length ? await applyChanges(P.ids.map(id => ({ r: RW(id), c, val: '' })), 'delete values of ' + (c.l || c.k)) : 0;
+  softRender(); toast(`${P.vals.length} value${P.vals.length > 1 ? 's' : ''} deleted`, `${n} row${n === 1 ? '' : 's'} emptied`); });
 A.xfclear = el => { delete gs(el.dataset.g)['xf:' + el.dataset.v]; UI.rng = null; softRender(); toast('Filter cleared'); };
 A.xfmore = () => { closePop(); if (UI.xfEl && (!UI.xfEl.nodeType || document.body.contains(UI.xfEl))) A.colmenu(UI.xfEl); };
 A.xfset = el => { const g = el.dataset.g, k = el.dataset.v, sc = UI.scopes[g], c = UI.cols[k], inp = $('#xfV'), val0 = inp ? inp.value : ''; closePop(); if (!sc || !c) return;
