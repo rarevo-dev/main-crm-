@@ -92,7 +92,7 @@ const RW = id => { if (!id || !S) return undefined; const i = rix().get(id), r =
 const masterEd = bid => S.me.role === 'staff' && (((B(bid) || {}).masterAccess || {}).edit || []).includes(S.me.id);
 const canMaster = bid => canWork(bid) || masterEd(bid) || (((B(bid) || {}).masterAccess || {}).view || []).includes(S.me.id);
 const mLevel = (b, id) => ((b.masterAccess || {}).edit || []).includes(id) ? 'edit' : ((b.masterAccess || {}).view || []).includes(id) ? 'view' : 'none';
-const mSel = (b, id) => `<select class="sel sm" id="ua-master">${[['none', 'No access'], ['view', 'Can view'], ['edit', 'Can edit (all rows)']].map(([x, l]) => `<option value="${x}" ${mLevel(b, id) === x ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+const mSel = (b, id) => `<select class="sel sm" id="ua-master">${[['none', 'No access'], ['view', 'Can view'], ...((U(id) || {}).role === 'viewer' ? [] : [['edit', 'Can edit (all rows)']])].map(([x, l]) => `<option value="${x}" ${mLevel(b, id) === x ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 async function saveMaster(b, uid, lvl) { const ma = b.masterAccess || {}, view = (ma.view || []).filter(i => i !== uid), edit = (ma.edit || []).filter(i => i !== uid); if (lvl === 'view') view.push(uid); if (lvl === 'edit') edit.push(uid); putBiz(await api('PUT', `/businesses/${b.id}/master-access`, { view, edit })); }
 const gateLink = b => b ? location.origin + '/login/' + b.slug : appLink() + '#/admin';
 const myReq = sid => (S.requests || []).find(q => q.userId === S.me.id && q.sheetId === sid && q.status === 'pending');

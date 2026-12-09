@@ -720,7 +720,7 @@
       sh.access = { view, edit }; return sh;
     });
     on('PUT', '/businesses/:id/master-access', (u, p, b) => {
-      const x = manage(u, p.id); const ed = [...new Set((b.edit || []).filter(id => bizMember(x.id, id)))]; x.masterAccess = { view: [...new Set((b.view || []).filter(id => bizMember(x.id, id) && !ed.includes(id)))], edit: ed }; return pubBiz(x);
+      const x = manage(u, p.id); const isStaff = id => (db.users.find(t => t.id === id) || {}).role === 'staff', ed = [...new Set((b.edit || []).filter(id => bizMember(x.id, id) && isStaff(id)))]; b.view = [...(b.view || []), ...(b.edit || []).filter(id => !ed.includes(id))]; x.masterAccess = { view: [...new Set((b.view || []).filter(id => bizMember(x.id, id) && !ed.includes(id)))], edit: ed }; return pubBiz(x);
     });
     on('POST', '/requests', (u, p, b) => {
       const x = see(u, b.businessId); const target = b.sheetId === 'master' ? 'master' : (sheet(b.sheetId) && sheet(b.sheetId).businessId === x.id ? b.sheetId : null);
@@ -736,7 +736,7 @@
       q.status = b.status === 'approved' ? 'approved' : 'denied'; q.decidedBy = u.name; q.decidedAt = now();
       const level = b.level === 'edit' ? 'edit' : b.level === 'view' ? 'view' : q.level;
       if (q.status === 'approved') {
-        if (q.sheetId === 'master') { const x = biz(q.businessId), k = level === 'edit' ? 'edit' : 'view'; x.masterAccess.edit = (x.masterAccess.edit || []).filter(i => i !== q.userId); x.masterAccess.view = (x.masterAccess.view || []).filter(i => i !== q.userId); x.masterAccess[k].push(q.userId); }
+        if (q.sheetId === 'master') { const x = biz(q.businessId), k = level === 'edit' && (db.users.find(t => t.id === q.userId) || {}).role === 'staff' ? 'edit' : 'view'; x.masterAccess.edit = (x.masterAccess.edit || []).filter(i => i !== q.userId); x.masterAccess.view = (x.masterAccess.view || []).filter(i => i !== q.userId); x.masterAccess[k].push(q.userId); }
         else { const sh = sheet(q.sheetId); if (sh) { sh.access.view = sh.access.view.filter(i => i !== q.userId); sh.access.edit = sh.access.edit.filter(i => i !== q.userId); sh.access[level === 'edit' ? 'edit' : 'view'].push(q.userId); } }
       }
       return { request: q, sheet: q.sheetId !== 'master' ? sheet(q.sheetId) : null, business: pubBiz(biz(q.businessId)) };

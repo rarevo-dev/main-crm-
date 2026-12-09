@@ -55,6 +55,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   // master EDIT access: edits every row in the master sheet, adds dropdown options, still cannot delete
   ok((await O('PUT', `/businesses/${b.id}/master-access`, { view: [], edit: [staff.id, viewer.id] })).status === 200, 'admin gives master edit access');
   ok((db.businesses.find(x => x.id === b.id).masterAccess.edit || []).includes(staff.id), 'staff stored with master edit');
+  { const ma = db.businesses.find(x => x.id === b.id).masterAccess; ok(!ma.edit.includes(viewer.id) && ma.view.includes(viewer.id), 'a viewer given master edit keeps view only'); }
   for (const h of HOW) { ok(await edit(S, rN, h), `master edit: staff edits a no-access sheet row (${h})`); ok(await edit(S, rV, h), `master edit: staff edits a view-only sheet row (${h})`); ok(!(await edit(V, rN, h)), `viewer never edits, even with master edit (${h})`); }
   ok((await S('DELETE', '/rows/' + rN.id, { confirm: true })).status >= 400 && db.rows.some(r => r.id === rN.id), 'master edit cannot delete rows');
   { const mc = db.businesses.find(x => x.id === b.id).masterCols.find(c => c.type === 'select' && c.fx === 'category'); if (mc) ok((await S('POST', `/businesses/${b.id}/mopt`, { col: mc.id, name: 'From staff' })).status === 200, 'master edit adds a dropdown option'); }
