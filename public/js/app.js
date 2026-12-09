@@ -842,11 +842,14 @@ function editorOpts(r, c) {
 }
 // dropdown picker: a small card in the middle of the screen with a search box (instead of a long browser list)
 function ddCard(td, r, c) {
-  selCell(td, true); ddClose();
+  // several cells selected and this one is among them: the pick goes to all of them (every row, every dropdown column)
+  const p0 = cellPos(td), R0 = UI.rng, inR = R0 && p0.ri >= R0.r1 && p0.ri <= R0.r2 && p0.ci >= R0.c1 && p0.ci <= R0.c2 && (R0.r1 !== R0.r2 || R0.c1 !== R0.c2);
+  const multi = inR ? rangeCells().filter(x => cellType(x.c) === cellType(c) && canEdit(x.r)) : null;
+  if (!multi || multi.length < 2) selCell(td, true); ddClose();
   const raw = String(rawVal(r, c) ?? ''), opts = editorOpts(r, c), lab = c.l || (c.mcol && c.mcol.name) || '';
-  const ov = document.createElement('div'); ov.className = 'ddov'; ov.innerHTML = `<div class="ddcard" role="dialog"><div class="ddh"><b>${esc(lab)}</b><span class="muted small">${esc(r.name || '')}</span><button class="btn icon ghost sm" data-dd="x" aria-label="Close">×</button></div>
+  const ov = document.createElement('div'); ov.className = 'ddov'; ov.innerHTML = `<div class="ddcard" role="dialog"><div class="ddh"><b>${esc(lab)}</b><span class="muted small">${multi && multi.length > 1 ? `Set for ${multi.length} selected cells` : esc(r.name || '')}</span><button class="btn icon ghost sm" data-dd="x" aria-label="Close">×</button></div>
    <input class="inp ddq" placeholder="Search…"><div class="ddl"></div></div>`;
-  document.body.appendChild(ov); UI.dd = { td, rid: r.id, k: c.k };
+  document.body.appendChild(ov); UI.dd = { td, rid: r.id, k: c.k, multi: multi && multi.length > 1 ? multi : null };
   const L = ov.querySelector('.ddl'), q = ov.querySelector('.ddq');
   const draw = () => { const f = q.value.trim().toLowerCase(); const vis = opts.filter(([x, l]) => !f || String(l).toLowerCase().includes(f) || String(x).startsWith('__'));
     L.innerHTML = vis.map(([x, l], i) => `<button class="ddo ${String(x) === raw ? 'on' : ''} ${String(x).startsWith('__') ? 'add' : ''}" data-dv="${esc(x)}">${x === '' ? '<span class="muted">— Clear —</span>' : String(x).startsWith('__') ? esc(l) : `<span class="chip2 op${i % 8}">${esc(l)}</span>`}${String(x) === raw && x !== '' ? '<span class="sp"></span>✓' : ''}</button>`).join('') || '<div class="muted small" style="padding:8px">No match</div>'; };
@@ -856,7 +859,10 @@ function ddCard(td, r, c) {
 }
 function ddClose() { const o = $('.ddov'); if (o) o.remove(); UI.dd = null; }
 function ddPick(val) {
-  const D = UI.dd; ddClose(); if (!D) return; const td = D.td; if (!td || !td.isConnected) return;
+  const D = UI.dd; ddClose(); if (!D) return;
+  if (D.multi && !String(val).startsWith('__')) { const ch = D.multi.filter(({ r, c }) => val === '' || editorOpts(r, c).some(([x]) => String(x) === String(val))).map(({ r, c }) => ({ r, c, val }));
+    applyChanges(ch, 'set ' + ch.length + ' cells').then(n => { n && toast(`Set ${n} cell${n > 1 ? 's' : ''} to ${val === '' ? 'empty' : val}`, 'Ctrl+Z to undo'); }); return; }
+  const td = D.td; if (!td || !td.isConnected) return;
   td.classList.add('editing'); UI.editing = { td, rid: D.rid, k: D.k, html: td.innerHTML };
   td.innerHTML = `<select class="ed"><option value="${esc(val)}" selected></option></select>`; commitEdit(false);
 }
@@ -2450,6 +2456,8 @@ document.addEventListener('mousedown', e => {
   if (td && !td.classList.contains('editing') && !t.closest('button,input,a,select,textarea')) {
     if (UI.editing) commitEdit();
     if (!td.dataset.k || td.dataset.k === 'act' || td.dataset.k === 'color') return;
+    // clicking a dropdown chip inside a multi-cell selection keeps the selection, so the pick fills every selected cell
+    if (!e.shiftKey && t.closest('.chip2') && UI.rng && (UI.rng.r1 !== UI.rng.r2 || UI.rng.c1 !== UI.rng.c2)) { const p = cellPos(td); if (p.ri >= UI.rng.r1 && p.ri <= UI.rng.r2 && p.ci >= UI.rng.c1 && p.ci <= UI.rng.c2) { e.preventDefault(); return; } }
     const closeSel = UI.sel.size > 0 && !e.shiftKey && !(e.ctrlKey || e.metaKey); if (closeSel) { UI.sel.clear(); UI.selAnchor = null; paintRowSel(); } // clicking a cell closes the selected-rows panel
     e.preventDefault(); selCell(td, true, e.shiftKey); DR = { type: 'sel', closeSel };
   }
