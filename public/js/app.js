@@ -81,7 +81,7 @@ const canManage = bid => (bid ? superIn(bid) : isSuper()) || (S.me.role === 'own
 const canWork = bid => canManage(bid) || (S.me.role === 'manager' && !!bid && S.me.businessId === bid);
 const isViewer = () => S.me.role === 'viewer';
 const sheetPerm = sh => { if (!sh) return 'none'; let p = 'none'; if (canWork(sh.businessId)) p = 'edit'; else { const a = sh.access || {}; if ((a.edit || []).includes(S.me.id)) p = 'edit'; else if ((a.view || []).includes(S.me.id)) p = 'view'; } return isViewer() && p === 'edit' ? 'view' : p; };
-const canEdit = r => !isViewer() && !(S.can && S.can[r.businessId] && S.can[r.businessId]['lead.edit'] === false) && (canWork(r.businessId) || r.owner === S.me.id || sheetPerm(SH(r.sheetId)) === 'edit');
+const canEdit = r => !isViewer() && !(S.can && S.can[r.businessId] && S.can[r.businessId]['lead.edit'] === false) && (canWork(r.businessId) || r.owner === S.me.id || sheetPerm(SH(r.sheetId)) === 'edit' || (masterEd(r.businessId) && inMasterSh(SH(r.sheetId))));
 // column permissions sent by the server per sheet: myCols = { hide: [keys], view: [keys or '*'] }
 const colHidden = (sh, k) => !!sh && !!sh.myCols && sh.myCols.hide.includes(k);
 const colEditable = (r, k) => { const sh = SH(r.sheetId), m = sh && sh.myCols; if (!m) return true; return !m.view.includes('*') && !m.view.includes(k) && !m.hide.includes(k); };
@@ -89,7 +89,11 @@ const colEditable = (r, k) => { const sh = SH(r.sheetId), m = sh && sh.myCols; i
 let RIX = null, RREF = null, RLEN = -1;
 const rix = () => { if (RREF !== S.rows || RLEN !== S.rows.length) { RIX = new Map(); S.rows.forEach((r, i) => RIX.set(r.id, i)); RREF = S.rows; RLEN = S.rows.length; } return RIX; };
 const RW = id => { if (!id || !S) return undefined; const i = rix().get(id), r = i != null ? S.rows[i] : null; return r && r.id === id ? r : S.rows.find(x => x.id === id); };
-const canMaster = bid => canWork(bid) || (((B(bid) || {}).masterAccess || {}).view || []).includes(S.me.id);
+const masterEd = bid => S.me.role === 'staff' && (((B(bid) || {}).masterAccess || {}).edit || []).includes(S.me.id);
+const canMaster = bid => canWork(bid) || masterEd(bid) || (((B(bid) || {}).masterAccess || {}).view || []).includes(S.me.id);
+const mLevel = (b, id) => ((b.masterAccess || {}).edit || []).includes(id) ? 'edit' : ((b.masterAccess || {}).view || []).includes(id) ? 'view' : 'none';
+const mSel = (b, id) => `<select class="sel sm" id="ua-master">${[['none', 'No access'], ['view', 'Can view'], ['edit', 'Can edit (all rows)']].map(([x, l]) => `<option value="${x}" ${mLevel(b, id) === x ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+async function saveMaster(b, uid, lvl) { const ma = b.masterAccess || {}, view = (ma.view || []).filter(i => i !== uid), edit = (ma.edit || []).filter(i => i !== uid); if (lvl === 'view') view.push(uid); if (lvl === 'edit') edit.push(uid); putBiz(await api('PUT', `/businesses/${b.id}/master-access`, { view, edit })); }
 const gateLink = b => b ? location.origin + '/login/' + b.slug : appLink() + '#/admin';
 const myReq = sid => (S.requests || []).find(q => q.userId === S.me.id && q.sheetId === sid && q.status === 'pending');
 const pendingReqs = bid => (S.requests || []).filter(q => q.status === 'pending' && (!bid || q.businessId === bid) && canManage(q.businessId));
@@ -785,7 +789,7 @@ function editorOpts(r, c) {
   if (c.k === 'source') return [...new Set([...srcOf(r.businessId), r.source])].map(x => [x, x]);
   if (c.k === 'owner') return [['', 'Unassigned'], ...assignable(r.businessId).map(u => [u.id, u.name + (S.me && u.id === S.me.id ? ' (you)' : '') + ' · ' + roleL(u.role)]), ...(canManage(r.businessId) ? [['__newpoc', '+ Add new POC…'], ['__editpoc', '✎ Edit POCs (Team & access)…']] : [])];
   if (c.k === 'sheet') return sheetsOf(r.businessId).map(x => [x.id, x.name]);
-  if (c.mcol) { const v0 = String(rawVal(r, c) || ''); return [['', ''], ...[...new Set([...(c.mcol.options || []), ...(v0 ? [v0] : [])])].map(x => [x, x]), ...(c.mcol.fx !== 'temp' && canWork(r.businessId) ? [['__newm', '+ Add new…']] : [])]; }
+  if (c.mcol) { const v0 = String(rawVal(r, c) || ''); return [['', ''], ...[...new Set([...(c.mcol.options || []), ...(v0 ? [v0] : [])])].map(x => [x, x]), ...(c.mcol.fx !== 'temp' && (canWork(r.businessId) || masterEd(r.businessId)) ? [['__newm', '+ Add new…']] : [])]; }
   const d = colDef(r, c); const v = String(rawVal(r, c) || ''); let base = d.type === 'yesno' ? ['Yes', 'No'] : (d.options || []);
   if (d.dep && d.dep.col) { const pv = String((r.data || {})[d.dep.col] ?? ''), allow = d.dep.map[pv]; if (allow && allow.length) base = base.filter(x => allow.includes(x)); }
   return [['', ''], ...[...new Set([...base, ...(v ? [v] : [])])].map(x => [x, x]), ...(d.type === 'select' && canManage(r.businessId) ? [['__new', '+ Add new option…']] : [])];
@@ -1609,13 +1613,13 @@ function accessModal(sid) {
 }
 function maccessModal(bid) {
   const b = B(bid), people = bizUsers(bid).filter(u => ['staff', 'viewer'].includes(u.role)), v = (b.masterAccess || {}).view || [];
-  modal('Access — Master sheet', `<p class="hint">The master sheet shows every sheet of ${esc(b.name)} together. Choose which employees can open it (they see the rows of the sheets they have access to).</p><div class="stack" style="margin-top:10px">${people.map(u => `<label class="sw"><input type="checkbox" class="macc" value="${esc(u.id)}" ${v.includes(u.id) ? 'checked' : ''}>${esc(u.name)} <span class="muted small">${esc(u.username)}</span></label>`).join('') || '<div class="empty">No employees yet</div>'}</div>`,
+  modal('Access — Master sheet', `<p class="hint">The master sheet shows every sheet of ${esc(b.name)} together. Can view: sees every row here, edits only their own sheets. Can edit: edits every row here and can add dropdown options, like the admin — but cannot delete records or change access and settings.</p><div class="stack" style="margin-top:10px">${people.map(u => `<div class="row" style="justify-content:space-between;gap:10px"><span>${esc(u.name)} <span class="muted small">${esc(u.username)} · ${u.role === 'viewer' ? 'Viewer' : 'Team member'}</span></span><select class="sel sm macc" data-u="${esc(u.id)}">${[['none', 'No access'], ['view', 'Can view'], ...(u.role === 'staff' ? [['edit', 'Can edit (all rows)']] : [])].map(([x, l]) => `<option value="${x}" ${mLevel(b, u.id) === x ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('') || '<div class="empty">No employees yet</div>'}</div>`,
     `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savemaccess" data-id="${bid}">Save</button>`, { nofocus: true });
 }
 function uaccessModal(uid) {
   const u = U(uid), b = B(u.businessId), shs = sheetsOf(u.businessId);
   modal('Sheet access — ' + u.name, `<table class="t"><thead><tr><th>Sheet</th><th>Category</th><th>Access</th></tr></thead><tbody>
-   <tr><td><b>Master sheet</b></td><td>All</td><td><select class="sel sm" id="ua-master"><option value="none">No access</option><option value="view" ${((b.masterAccess || {}).view || []).includes(uid) ? 'selected' : ''}>Can view</option></select></td></tr>
+   <tr><td><b>Master sheet</b></td><td>All</td><td>${mSel(b, uid)}</td></tr>
    ${shs.map(sh => `<tr><td><b>${esc(sh.name)}</b></td><td>${esc(sh.category)}</td><td><select class="sel sm ua" data-s="${esc(sh.id)}">${[['none', 'No access'], ['view', 'Can view'], ['edit', 'Can edit']].map(([x, l]) => `<option value="${x}" ${sheetPermOf(u, sh) === x ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table><p class="hint" style="margin-top:8px">With “No access”, ${esc(u.name)} still sees the records assigned to them.</p>`,
     `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="saveuaccess" data-id="${uid}">Save access</button>`, { nofocus: true });
 }
@@ -1623,13 +1627,13 @@ function accessRows(u, bid) {
   const b = B(bid), shs = sheetsOf(bid).filter(s => s.source !== 'whatsapp' || true);
   const mv = u.id && ((b.masterAccess || {}).view || []).includes(u.id);
   return `<table class="t"><thead><tr><th>Sheet</th><th>Category</th><th>Access</th></tr></thead><tbody>
-   <tr><td><b>Master sheet</b></td><td>All</td><td><select class="sel sm" id="ua-master"><option value="none">No access</option><option value="view" ${mv ? 'selected' : ''}>Can view</option></select></td></tr>
+   <tr><td><b>Master sheet</b></td><td>All</td><td>${mSel(b, u.id)}</td></tr>
    ${shs.map(sh => `<tr><td><b>${esc(sh.name)}</b></td><td>${esc(sh.category)}</td><td><select class="sel sm ua" data-s="${esc(sh.id)}">${[['none', 'No access'], ['view', 'Can view'], ['edit', 'Can edit']].map(([x, l]) => `<option value="${x}" ${u.id && sheetPermOf(u, sh) === x ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`;
 }
 async function saveAccessFor(uid) {
   const u = U(uid); if (!u || u.role !== 'staff' || !u.businessId) return;
   for (const x of $$('.ua')) { const sh = SH(x.dataset.s); if (!sh) continue; const cur = sheetPermOf(u, sh); if (cur === x.value) continue; const a = { view: ((sh.access || {}).view || []).filter(i => i !== uid), edit: ((sh.access || {}).edit || []).filter(i => i !== uid) }; if (x.value !== 'none') a[x.value].push(uid); putSheet(await api('PUT', `/sheets/${sh.id}/access`, a)); }
-  if ($('#ua-master')) { const b = B(u.businessId), mv = ((b.masterAccess || {}).view || []).filter(i => i !== uid); if (v('ua-master') === 'view') mv.push(uid); putBiz(await api('PUT', `/businesses/${b.id}/master-access`, { view: mv })); }
+  if ($('#ua-master') && $('#ua-master').value !== mLevel(B(u.businessId), uid)) await saveMaster(B(u.businessId), uid, $('#ua-master').value);
 }
 function userModal(id, bid, role) {
   const u = id ? U(id) : { name: '', email: '', phone: '', username: '', role: role || (bid ? 'staff' : 'owner'), businessId: bid || '' };
@@ -2170,7 +2174,7 @@ const A = {
   access: el => { closePop(); accessModal(el.dataset.id); },
   maccess: el => { closePop(); maccessModal(el.dataset.id); },
   saveaccess: el => run(async () => { const view = [], edit = []; $$('.acc').forEach(x => { if (x.value === 'view') view.push(x.dataset.u); if (x.value === 'edit') edit.push(x.dataset.u); }); putSheet(await api('PUT', `/sheets/${el.dataset.id}/access`, { view, edit })); closeModal(); render(); }, 'Access saved'),
-  savemaccess: el => run(async () => { putBiz(await api('PUT', `/businesses/${el.dataset.id}/master-access`, { view: $$('.macc').filter(x => x.checked).map(x => x.value) })); closeModal(); render(); }, 'Master sheet access saved'),
+  savemaccess: el => run(async () => { putBiz(await api('PUT', `/businesses/${el.dataset.id}/master-access`, { view: $$('.macc').filter(x => x.value === 'view').map(x => x.dataset.u), edit: $$('.macc').filter(x => x.value === 'edit').map(x => x.dataset.u) })); closeModal(); render(); }, 'Master sheet access saved'),
   uaccess: el => uaccessModal(el.dataset.id),
   saveuaccess: el => run(async () => { await saveAccessFor(el.dataset.id); closeModal(); render(); }, 'Access saved'),
   reqaccess: el => modal('Request access', `<p style="margin:0 0 10px">Ask for <b>${el.dataset.l === 'edit' ? 'edit' : 'view'}</b> access to ${el.dataset.v === 'master' ? 'the master sheet' : '“' + esc((SH(el.dataset.v) || {}).name) + '”'}.</p><label class="f">Message to your admin (optional)<textarea class="inp" id="rqN" placeholder="Why you need it"></textarea></label>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="sendreq" data-id="${el.dataset.id}" data-v="${esc(el.dataset.v)}" data-l="${el.dataset.l}">Send request</button>`),

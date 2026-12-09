@@ -52,7 +52,15 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   // manager and owner edit everything
   for (const h of HOW) for (const r of [rE, rV, rN]) { ok(await edit(M, r, h), `manager edits ${r.name} (${h})`); ok(await edit(O, r, h), `owner edits ${r.name} (${h})`); }
   // removing access takes effect at once
-  await O('PUT', `/businesses/${b.id}/master-access`, { view: [] }); await A('PUT', `/sheets/${shE.id}/access`, { view: [], edit: [] });
+  // master EDIT access: edits every row in the master sheet, adds dropdown options, still cannot delete
+  ok((await O('PUT', `/businesses/${b.id}/master-access`, { view: [], edit: [staff.id, viewer.id] })).status === 200, 'admin gives master edit access');
+  ok((db.businesses.find(x => x.id === b.id).masterAccess.edit || []).includes(staff.id), 'staff stored with master edit');
+  for (const h of HOW) { ok(await edit(S, rN, h), `master edit: staff edits a no-access sheet row (${h})`); ok(await edit(S, rV, h), `master edit: staff edits a view-only sheet row (${h})`); ok(!(await edit(V, rN, h)), `viewer never edits, even with master edit (${h})`); }
+  ok((await S('DELETE', '/rows/' + rN.id, { confirm: true })).status >= 400 && db.rows.some(r => r.id === rN.id), 'master edit cannot delete rows');
+  { const mc = db.businesses.find(x => x.id === b.id).masterCols.find(c => c.type === 'select' && c.fx === 'category'); if (mc) ok((await S('POST', `/businesses/${b.id}/mopt`, { col: mc.id, name: 'From staff' })).status === 200, 'master edit adds a dropdown option'); }
+  ok((await S('PUT', `/businesses/${b.id}/master-access`, { view: [], edit: [staff.id] })).status >= 400, 'master edit cannot change access');
+  ok((await S2('POST', '/rows/cells', { changes: [{ id: rN.id, patch: { status: 'Lost' } }] })) && db.rows.find(r => r.id === rN.id).status !== 'Lost', 'other staff without master edit still blocked');
+  await O('PUT', `/businesses/${b.id}/master-access`, { view: [], edit: [] }); await A('PUT', `/sheets/${shE.id}/access`, { view: [], edit: [] });
   s = await seen(S); ok(!s.has(rN.id) && !s.has(rE.id), 'after access is removed, staff no longer sees those rows');
   for (const h of HOW) ok(!(await edit(S, rE, h)), `after access is removed, staff cannot edit (${h})`);
   console.log(out.join('\n')); console.log(`sheet access: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

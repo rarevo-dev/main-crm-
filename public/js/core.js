@@ -111,7 +111,7 @@
     if (!Array.isArray(db.forms)) db.forms = [];
     const uniqueSlug = (name, selfId) => { const base = slugify(name); let x = base, i = 2; while (db.businesses.some(b => b.slug === x && b.id !== selfId)) x = base + '-' + i++; return x; };
     const newKey = () => 'wk_' + uid() + uid();
-    db.businesses.forEach(b => { if (!b.slug) b.slug = uniqueSlug(b.name, b.id); b.masterAccess = b.masterAccess || { view: [] }; b.web = b.web || { key: newKey(), sheetId: '', enabled: true, count: 0, lastAt: null }; });
+    db.businesses.forEach(b => { if (!b.slug) b.slug = uniqueSlug(b.name, b.id); b.masterAccess = b.masterAccess || { view: [] }; b.masterAccess.edit = b.masterAccess.edit || []; b.web = b.web || { key: newKey(), sheetId: '', enabled: true, count: 0, lastAt: null }; });
     const uniqueUser = base => { base = base.replace(/[^a-z0-9._-]/g, '').replace(/^\.+|\.+$/g, '') || 'user'; let x = base, i = 2; while (db.users.some(u => u.username === x)) x = base + i++; return x; };
     db.users.forEach(u => { if (!u.username) { const b = db.businesses.find(x => x.id === u.businessId); u.username = uniqueUser(u.role === 'super' ? String(u.email || 'admin').split('@')[0] : (b ? b.slug + '.' : '') + (u.role === 'owner' ? 'admin' : slugify(String(u.name).split(' ')[0]))); } });
 
@@ -144,9 +144,12 @@
     const sheetPerm0 = (u, sh) => { if (!sh) return 'none'; if (canWork(u, sh.businessId)) return 'edit'; const a = sh.access || {}; if ((a.edit || []).includes(u.id)) return 'edit'; if ((a.view || []).includes(u.id)) return 'view'; return 'none'; };
     const sheetPerm = (u, sh) => { const p = sheetPerm0(u, sh); return isViewer(u) && p === 'edit' ? 'view' : p; };
     // master sheet "Can view" (team members / viewers): every row that is in the master sheet, view only
-    const masterView = (u, bid) => { const x = biz(bid); return !!(x && x.masterAccess && (x.masterAccess.view || []).includes(u.id)); };
+    // master sheet access: view = sees every row there; edit = also edits every row there and adds dropdown options (never deletes, never changes access or settings)
+    const masterEdit = (u, bid) => { const x = biz(bid); return !!(x && u && u.role === 'staff' && u.businessId === bid && x.masterAccess && (x.masterAccess.edit || []).includes(u.id)); };
+    const masterView = (u, bid) => { const x = biz(bid); return !!(x && x.masterAccess && (x.masterAccess.view || []).includes(u.id)) || masterEdit(u, bid); };
+    const inMasterR = r => { const sh = sheet(r.sheetId); return !sh || !sh.master || sh.master.on !== false; };
     const canSeeRow = (u, r) => canWork(u, r.businessId) || r.owner === u.id || sheetPerm(u, sheet(r.sheetId)) !== 'none' || (u.businessId === r.businessId && masterView(u, r.businessId) && (() => { const sh = sheet(r.sheetId); return !sh || !sh.master || sh.master.on !== false; })());
-    const canRow = (u, r) => !isViewer(u) && (canWork(u, r.businessId) || r.owner === u.id || sheetPerm(u, sheet(r.sheetId)) === 'edit');
+    const canRow = (u, r) => !isViewer(u) && (canWork(u, r.businessId) || r.owner === u.id || sheetPerm(u, sheet(r.sheetId)) === 'edit' || (masterEdit(u, r.businessId) && inMasterR(r)));
 
     /* ---- column permissions: sh.colPerm[key] = { lock, req, role: {manager|staff|viewer: 'edit'|'view'|'hide'}, user: {uid: same} }
        key = built-in field name ('phone', 'status' …) or 'd:<customColumnId>'. Admins always edit; a locked column is admin-only. */
@@ -517,7 +520,7 @@
       need(!(t.role === 'super' && db.users.filter(x => x.role === 'super').length < 2), 400, 'Keep at least one system admin');
       db.users = db.users.filter(x => x.id !== t.id);
       db.rows.forEach(r => { if (r.owner === t.id) { r.owner = ''; syncBack(r, ['owner']); } });
-      db.businesses.forEach(b => { if (b.assign) b.assign.pool = (b.assign.pool || []).filter(x => x !== t.id); if (b.masterAccess) b.masterAccess.view = (b.masterAccess.view || []).filter(x => x !== t.id); });
+      db.businesses.forEach(b => { if (b.assign) b.assign.pool = (b.assign.pool || []).filter(x => x !== t.id); if (b.masterAccess) b.masterAccess.view = (b.masterAccess.view || []).filter(x => x !== t.id); b.masterAccess.edit = (b.masterAccess.edit || []).filter(x => x !== t.id); });
       db.sheets.forEach(s => { s.access.view = s.access.view.filter(x => x !== t.id); s.access.edit = s.access.edit.filter(x => x !== t.id); });
       db.requests = db.requests.filter(q => q.userId !== t.id);
       return { ok: true };
@@ -555,7 +558,7 @@
       for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { if (autoDetect(r)) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); } }
       return { updated: n, rows: db.rows.filter(r => r.businessId === x.id && r.updated >= t0) }; });
     // anyone who works in the business can add a new option (category / product) to a dropdown master column, with keywords
-    on('POST', '/businesses/:id/mopt', (u, p, b) => { const x = biz(p.id); need(x, 404, 'Business not found'); see(u, x.id); need(canWork(u, x.id), 403, 'You cannot add options here');
+    on('POST', '/businesses/:id/mopt', (u, p, b) => { const x = biz(p.id); need(x, 404, 'Business not found'); see(u, x.id); need(canWork(u, x.id) || masterEdit(u, x.id), 403, 'You cannot add options here');
       const c = (x.masterCols || []).find(m => m.id === b.col && m.type === 'select'); need(c, 404, 'Column not found'); const name = String(b.name || '').trim().slice(0, 60); need(name, 400, 'Enter a name');
       c.options = c.options || []; if (!c.options.some(o => o.toLowerCase() === name.toLowerCase())) c.options.push(name); c.kw = c.kw || {}; if (b.kw || !(name in c.kw)) c.kw[name] = String(b.kw || name.toLowerCase()).slice(0, 1000);
       return { masterCols: x.masterCols }; });
@@ -563,7 +566,7 @@
     on('PUT', '/businesses/:id/category', (u, p, b) => { const x = manage(u, p.id); ensureFixed(); const added = applyCategory(x, b.main, b.sub); const n = detectAll(x); return { business: pubBiz(x), added, detected: n, rows: n ? db.rows.filter(r => r.businessId === x.id) : [] }; });
     on('POST', '/businesses', (u, p, b) => {
       superPerm(u, 'businesses'); need(b && String(b.name || '').trim(), 400, 'Business name is required');
-      const x = { id: uid(), slug: '', masterAccess: { view: [] }, name: String(b.name).trim(), industry: b.industry || '', phone: b.phone || '', status: b.status || 'active', color: b.color || '', currency: b.currency || 'INR',
+      const x = { id: uid(), slug: '', masterAccess: { view: [], edit: [] }, name: String(b.name).trim(), industry: b.industry || '', phone: b.phone || '', status: b.status || 'active', color: b.color || '', currency: b.currency || 'INR',
         meetEmails: b.meetEmails || '', colorLabels: { red: 'Hot', orange: 'Urgent', yellow: 'Waiting', green: 'Ready to close', blue: 'Info sent', purple: 'VIP' },
         assign: { mode: 'round', pool: [], idx: 0 }, rarevo: null, meta: null, web: { key: newKey(), sheetId: '', enabled: true, count: 0, lastAt: null }, createdAt: now() };
       x.slug = uniqueSlug(b.slug || x.name, x.id);
@@ -717,7 +720,7 @@
       sh.access = { view, edit }; return sh;
     });
     on('PUT', '/businesses/:id/master-access', (u, p, b) => {
-      const x = manage(u, p.id); x.masterAccess = { view: [...new Set((b.view || []).filter(id => bizMember(x.id, id)))] }; return pubBiz(x);
+      const x = manage(u, p.id); const ed = [...new Set((b.edit || []).filter(id => bizMember(x.id, id)))]; x.masterAccess = { view: [...new Set((b.view || []).filter(id => bizMember(x.id, id) && !ed.includes(id)))], edit: ed }; return pubBiz(x);
     });
     on('POST', '/requests', (u, p, b) => {
       const x = see(u, b.businessId); const target = b.sheetId === 'master' ? 'master' : (sheet(b.sheetId) && sheet(b.sheetId).businessId === x.id ? b.sheetId : null);
@@ -733,7 +736,7 @@
       q.status = b.status === 'approved' ? 'approved' : 'denied'; q.decidedBy = u.name; q.decidedAt = now();
       const level = b.level === 'edit' ? 'edit' : b.level === 'view' ? 'view' : q.level;
       if (q.status === 'approved') {
-        if (q.sheetId === 'master') { const x = biz(q.businessId); x.masterAccess.view = [...new Set([...(x.masterAccess.view || []), q.userId])]; }
+        if (q.sheetId === 'master') { const x = biz(q.businessId), k = level === 'edit' ? 'edit' : 'view'; x.masterAccess.edit = (x.masterAccess.edit || []).filter(i => i !== q.userId); x.masterAccess.view = (x.masterAccess.view || []).filter(i => i !== q.userId); x.masterAccess[k].push(q.userId); }
         else { const sh = sheet(q.sheetId); if (sh) { sh.access.view = sh.access.view.filter(i => i !== q.userId); sh.access.edit = sh.access.edit.filter(i => i !== q.userId); sh.access[level === 'edit' ? 'edit' : 'view'].push(q.userId); } }
       }
       return { request: q, sheet: q.sheetId !== 'master' ? sheet(q.sheetId) : null, business: pubBiz(biz(q.businessId)) };
