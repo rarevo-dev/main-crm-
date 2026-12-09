@@ -826,20 +826,28 @@
     // same columns, widths, access, auto-assign and the same master-sheet connection, so it needs no setting up.
     const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     const waMonthKey = t => { const d = new Date((t || now()) + 330 * 60000); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
-    const waMonthName = k => { const [y, m] = k.split('-'); return `WhatsApp Leads – ${MONTHS[+m - 1]} ${y}`; };
+    // name of a month's WhatsApp sheet from the business's pattern: {Month} January · {Mon} Jan · {MM} 01 · {Year} 2027 · {YY} 27
+    const WA_NAME = 'WhatsApp Leads – {Month} {Year}';
+    const waNameFrom = (pat, k) => { const [y, m] = k.split('-'); return String(pat || WA_NAME).replace(/\{Month\}/gi, MONTHS[+m - 1]).replace(/\{Mon\}/gi, MONTHS[+m - 1].slice(0, 3)).replace(/\{MM\}/g, m).replace(/\{Year\}/gi, y).replace(/\{YY\}/g, y.slice(2)).trim().slice(0, 120) || 'WhatsApp'; };
+    const waMonthName = (k, b) => waNameFrom(b && b.waName, k);
     function waSheet(b) {
       const all = db.sheets.filter(s => s.businessId === b.id && s.source === 'whatsapp' && !s.deleted), key = waMonthKey();
-      if (!all.length) { const sh = { master: { on: false, raw: false, map: {} }, id: uid(), businessId: b.id, name: b.waMonthly === false ? 'WhatsApp' : waMonthName(key), category: 'WhatsApp', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, source: 'whatsapp', waMonth: key, createdAt: now(), updated: now() }; db.sheets.push(sh); return sh; }
+      if (!all.length) { const sh = { master: { on: false, raw: false, map: {} }, id: uid(), businessId: b.id, name: b.waMonthly === false ? 'WhatsApp' : waMonthName(key, b), category: 'WhatsApp', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, source: 'whatsapp', waMonth: key, createdAt: now(), updated: now() }; db.sheets.push(sh); return sh; }
       const first = all.slice().sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))[0];
       if (b.waMonthly === false) return first;
       for (const s of all) if (!s.waMonth) s.waMonth = waMonthKey(s.createdAt);   // sheets from before: the month they were made in
       const cur = all.find(s => s.waMonth === key); if (cur) return cur;
       // new month: copy the newest WhatsApp sheet's set-up (it carries any changes made since the first one)
       const tpl = all.slice().sort((x, y) => String(y.waMonth).localeCompare(String(x.waMonth)) || (y.createdAt || 0) - (x.createdAt || 0))[0] || first, cp = x => JSON.parse(JSON.stringify(x ?? null));
-      const sh = { ...cp(tpl), id: uid(), name: waMonthName(key), waMonth: key, createdAt: now(), updated: now(), bin: [], live: undefined, gsrc: undefined, waFrom: tpl.id };
+      const sh = { ...cp(tpl), id: uid(), name: waMonthName(key, b), waMonth: key, createdAt: now(), updated: now(), bin: [], live: undefined, gsrc: undefined, waFrom: tpl.id };
       delete sh.live; delete sh.gsrc; if (sh.master) sh.master.conf = { ...(sh.master.conf || {}), at: now(), by: 'WhatsApp sync (copied from ' + tpl.name + ')' };
       db.sheets.push(sh); return sh;
     }
+    // the admin sets the name pattern of future monthly WhatsApp sheets (renaming one sheet is separate: Rename on its tab)
+    on('PUT', '/businesses/:id/wa-name', (u, p, b) => { const x = manage(u, p.id); const pat = String(b.pattern || '').trim().slice(0, 100); need(pat, 400, 'Type a name format');
+      x.waName = pat; let renamed = null;
+      if (b.renameCurrent) { const cur = db.sheets.find(s => s.businessId === x.id && s.source === 'whatsapp' && s.waMonth === waMonthKey()); if (cur) { cur.name = waNameFrom(pat, cur.waMonth); cur.updated = now(); renamed = cur; } }
+      return { business: pubBiz(x), sheet: renamed, next: waNameFrom(pat, waMonthKey(now() + 32 * 864e5)) }; });
     function waAuto(b, list) {
       const sh = waSheet(b);
       const byPhone = new Map(); db.rows.forEach(r => { if (r.sheetId === sh.id || (r.businessId === b.id && String(r.ref || '').startsWith('wa:'))) { const d = digits(r.phone); if (d && !byPhone.has(d)) byPhone.set(d, r); } });
