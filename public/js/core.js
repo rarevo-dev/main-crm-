@@ -2170,7 +2170,7 @@
         const file = un(((h.match(/<title>([^<]*)<\/title>/) || [])[1] || '').replace(/\s+-\s+Google (Drive|Sheets)\s*$/i, ''));
         const tabs = [...h.matchAll(/items\.push\(\{name: "((?:[^"\\]|\\.)*)",[^}]*?gid: "(-?\d+)"/g)].map(m => ({ name: un(m[1]), gid: m[2] }));
         const t = (gid != null && tabs.find(x => x.gid === gid)) || tabs[0];
-        return { file: file.slice(0, 120), tab: t ? t.name.slice(0, 120) : '' };
+        return { file: file.slice(0, 120), tab: t ? t.name.slice(0, 120) : '', gid: t ? t.gid : null, tabs };
       } catch (e) { return null; }
     }
     async function pullGsheet(s) {
@@ -2269,7 +2269,23 @@
 
     on('GET', '/businesses/:id/sources', (u, p) => { see(u, p.id); need(canImportBiz(u, p.id), 403, 'You do not have permission to import data for this business');
       return { sources: db.sources.filter(s => s.bid === p.id).map(s => pubSrc(s)), imports: db.imports.filter(x => x.bid === p.id).map(x => ({ id: x.id, srcId: x.srcId, srcName: x.srcName, sheetId: x.sheetId, at: x.at, by: x.by, mode: x.mode, counts: x.counts, rolledBack: x.rolledBack || null })), fields: MASTER_FIELDS.map(f => ({ k: f[0], l: f[1], t: f[2] })) }; });
+    // one Google Sheets link → every tab of the file is connected, each as its own source and its own CRM sheet tab
     on('POST', '/businesses/:id/sources', async (u, p, b) => {
+      if (b.type !== 'gsheet' || !b.allTabs || b.into) return addSource(u, p, b);
+      see(u, p.id); need(canManage(u, p.id), 403, 'Only the business admin can connect Google Sheets');
+      const url = String(b.url || '').trim(), id = (url.match(/docs\.google\.com\/spreadsheets\/d\/([\w-]+)/) || [])[1], nm = await gsNames(url);
+      if (!id || id === 'e' || !nm || !(nm.tabs || []).length) return { ...(await addSource(u, p, b)), tabs: 1 };
+      let first = null;
+      const base = `https://docs.google.com/spreadsheets/d/${id}/edit`, gidOf = x => (String(x.url || '').match(/[#&?]gid=(-?\d+)/) || [])[1] || null;
+      const have = new Set(db.sources.filter(x => x.bid === p.id && x.type === 'gsheet' && String(x.url || '').includes(id) && x.status !== 'disconnected').map(x => gidOf(x) || (nm.tabs[0] || {}).gid));
+      const added = [], failed = [];
+      for (const t of nm.tabs) { if (have.has(t.gid)) continue; have.add(t.gid);
+        try { const r = await addSource(u, p, { type: 'gsheet', url: base + '#gid=' + t.gid, name: '', ws: t.name, every: b.every }); if (!first) first = r; added.push(r.source); } catch (e) { failed.push({ tab: t.name, error: e.message }); } }
+      need(first || !failed.length, 400, failed.length ? 'Could not read the Google Sheet: ' + failed[0].error : 'Every tab of this Google Sheet is already connected');
+      need(first, 400, 'Every tab of this Google Sheet is already connected');
+      return { ...first, tabs: added.length, added, failed };
+    });
+    async function addSource(u, p, b) {
       see(u, p.id); need(canImportBiz(u, p.id), 403, 'You do not have permission to import data for this business');
       const type = ['excel', 'csv', 'gsheet'].includes(b.type) ? b.type : 'csv';
       if (type === 'gsheet') need(canManage(u, p.id), 403, 'Only the business admin can connect Google Sheets');
@@ -2284,7 +2300,7 @@
       if (s.type === 'gsheet') mirrorToSheet(s, u, null, true);
       db.sources.unshift(s); srcHist(s, u, 'upload', `${s.rows.length} rows · ${s.heads.length} columns` + (s.truncated ? ` (only the first ${SRC_MAX_ROWS} rows were kept)` : ''));
       return { source: pubSrc(s) };
-    });
+    }
     on('GET', '/sources/:id', (u, p, b, q) => { const s = srcSee(u, src(p.id)); const o = pubSrc(s); const off = Math.max(0, +q.get('off') || 0), lim = Math.min(1000, +q.get('lim') || 200), term = String(q.get('q') || '').toLowerCase().trim();
       let idx = s.rows.map((_, i) => i); if (term) idx = idx.filter(i => s.rows[i].v.some(x => String(x).toLowerCase().includes(term)));
       o.match = idx.length; o.page = idx.slice(off, off + lim).map(i => ({ i, v: s.rows[i].v })); o.state = mapState(s); return o; });
