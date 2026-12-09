@@ -94,6 +94,26 @@
   const DAY = 864e5;
   const okColor = v => COLORS.includes(v) || /^k\d{1,2}$/.test(String(v || ''));
   const ymd = t => new Date(t).toISOString().slice(0, 10);
+  // any way a person writes a date -> 2026-09-26. 26/9/2026, 26-Sept-2026, 2026/09/26, 20260926, 26092026, "26 nov", "Nov 26, 2026".
+  // Numbers are read day first (India); a missing year is this year. Anything that is not a real date is left exactly as typed.
+  const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  function normDate(v) {
+    if (v == null) return v; const raw = String(v), t = raw.trim(); if (!t || t.length > 40) return v;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    const ok = (y, m, d) => { if (y < 100) y += 2000; if (m > 12 && d <= 12) [m, d] = [d, m]; if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return null; const x = new Date(Date.UTC(y, m - 1, d)); if (x.getUTCMonth() !== m - 1) return null; return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); };
+    let m;
+    if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ T]\d{1,2}:\d{2}/))) return ok(+m[1], +m[2], +m[3]) || v;   // 2026-09-26 10:30 (time dropped)
+    if (/^\d{8}$/.test(t)) return (/^(19|20)/.test(t) && ok(+t.slice(0, 4), +t.slice(4, 6), +t.slice(6))) || ok(+t.slice(4), +t.slice(2, 4), +t.slice(0, 2)) || v;
+    const tok = t.toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, '$1').split(/[\s\/\-.,]+/).filter(Boolean);
+    if (tok.length < 2 || tok.length > 3) return v;
+    let mon = null; const nums = [];
+    for (const x of tok) { if (/^\d+$/.test(x)) { nums.push(x); continue; } const k = x.slice(0, 3); if (MON[k] && !mon && /^[a-z]+$/.test(x)) { mon = MON[k]; continue; } return v; }
+    const Y = new Date().getFullYear();
+    if (mon) { if (nums.length === 2) { const y = nums.find(n => n.length === 4) || nums[1], d = nums.find(n => n !== y) || nums[0]; return ok(+y, mon, +d) || v; } if (nums.length === 1 && nums[0].length <= 2) return ok(Y, mon, +nums[0]) || v; return v; }
+    if (nums.length === 3) return (nums[0].length === 4 ? ok(+nums[0], +nums[1], +nums[2]) : nums[2].length === 4 || nums[2].length === 2 ? ok(+nums[2], +nums[1], +nums[0]) : null) || v;
+    return v;
+  }
+  const dateLike = c => c && (c.type === 'date' || /(^|[^a-z])(date|dob)([^a-z]|$)/i.test(String(c.name || '')));
 
   function createCore(db, opt) {
     opt = opt || {};
@@ -268,6 +288,7 @@
       if (u && u.name) { r.cBy = r.eBy = u.name; r.cAt = r.eAt = now(); }
       log(r, u, `Added to ${sh.name} (${r.source})` + (r.owner ? ' → ' + uname(r.owner) : ''));
       try { applyRules(r, 'new'); } catch (e) {}
+      try { fixDates(r); } catch (e) {}
       return r;
     }
 
@@ -384,6 +405,7 @@
       } catch (e) {} }
       // a person emptying / choosing a dropdown master column by hand is never overridden by auto-detect
       try { if (!p.m && autoDetect(r) && sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
+      try { fixDates(r); } catch (e) {}
       r.updated = now();
       // "Edited" column: who last changed this row (layout-only changes such as row height / order / formatting do not count)
       if (u && u.id !== 'system' && u.name && Object.keys(p).some(k => !['pos', 'h', 'fmt'].includes(k))) { if (!r.cBy) { const f = (r.log || [])[(r.log || []).length - 1]; r.cBy = (f && f.by) || u.name; r.cAt = (f && f.t) || r.added || now(); } r.eBy = u.name; r.eAt = now(); }
@@ -798,6 +820,13 @@
       return { added, updated, failed: failed.length };
     }
     const WEB_SYS = { id: 'system', name: 'WhatsApp sync', role: 'super', businessId: '' };
+    function fixDates(r) {
+      let n = 0; const b = biz(r.businessId), sh = sheet(r.sheetId);
+      if (b && r.m) for (const c of b.masterCols || []) if (c.type === 'date' && r.m[c.id]) { const x = normDate(r.m[c.id]); if (x !== r.m[c.id]) { r.m[c.id] = x; n++; } }
+      if (sh && r.data && !(sh.live && sh.live.url)) for (const c of sh.columns || []) if (dateLike(c) && typeof r.data[c.id] === 'string' && r.data[c.id]) { const x = normDate(r.data[c.id]); if (x !== r.data[c.id]) { r.data[c.id] = x; n++; } }
+      return n;
+    }
+    function dateUpgrade() { if (db.dateMig >= 1) return; db.dateMig = 1; let n = 0; for (const r of db.rows) n += fixDates(r); if (n) try { save(); } catch (e) {} }
     // the day the contact first wrote on WhatsApp goes into the master Date column (India time, like every other date there); a date already typed in is kept
     function waDate(b, r, t) { const dc = (b.masterCols || []).find(c => c.fx === 'date'); if (!dc || !t || isNaN(+new Date(t))) return false; r.m = r.m || {}; if (r.m[dc.id]) return false; r.m[dc.id] = new Date(+new Date(t) + 330 * 60000).toISOString().slice(0, 10); return true; }
     on('POST', '/businesses/:id/rarevo/retry', (u, p) => {
@@ -2323,6 +2352,7 @@
         const ck = checkVal(MF[f][2], x, r.businessId); if (!ck.ok) { bad++; if (['name', 'notes', 'source'].includes(f)) SET_FIELD(r, f, x, u, r.businessId); continue; }
         SET_FIELD(r, f, ck.v, u, r.businessId); }
       if (['Won', 'Lost'].includes(r.status) && !r.closed) r.closed = now();
+      { const b = biz(r.businessId); if (b && r.m) for (const c of b.masterCols || []) if (c.type === 'date' && r.m[c.id]) r.m[c.id] = normDate(r.m[c.id]); }
       return bad;
     }
     // a master field edited (in the master sheet or record panel) is written back into its sheet column
@@ -2498,7 +2528,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
@@ -2634,6 +2664,6 @@
     return { handle, db, collect, publicForm, publicSubmit, liveHook, pushHook, msCallback, auth, countReq };
   }
 
-  const api = { slugify, createCore, STATUSES, PRIOS, COLORS, ROLES, BUILTIN, uid, digits };
+  const api = { slugify, normDate, createCore, STATUSES, PRIOS, COLORS, ROLES, BUILTIN, uid, digits };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
