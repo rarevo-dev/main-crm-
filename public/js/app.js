@@ -834,7 +834,7 @@ function mOptModal(bid, colId, rid) {
 }
 // Categories & products: options + keywords of every dropdown master column, auto-detect on/off, new dropdown columns
 function mOptsModal(bid) {
-  UI.mo = { bid, cols: mcolsOf(bid).filter(c => c.type === 'select' && c.fx !== 'temp').map(c => ({ id: c.id, name: c.name, fx: c.fx, auto: c.auto !== false, ops: (c.options || []).map(o => ({ n: o, k: (c.kw || {})[o] || '' })) })) };
+  UI.mo = { bid, cols: mcolsOf(bid).filter(c => c.type === 'select' && c.fx !== 'temp').map(c => ({ id: c.id, name: c.name, fx: c.fx, auto: c.auto !== false, ops: (c.options || []).map(o => ({ n: o, k: (c.kw || {})[o] || '', a: (c.kw || {})[o] != null })) })) };
   modal('Categories & products', `<p class="hint" style="margin-top:0">Each option can have keywords. When a row mentions one of them (in its name, notes or any cell), the empty column is filled in automatically, so leads sort themselves into categories and products. Everyone can still pick by hand.</p><div id="moBox"></div>`,
     `<button class="btn" data-act="moaddcol">+ New dropdown column</button><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="mosave">Save</button>`);
   moDraw();
@@ -3069,20 +3069,20 @@ Object.assign(A, {
     if (M.rid) { const r = RW(M.rid); if (r) { const y = await api('PUT', '/rows/' + r.id, { m: { [M.colId]: name } }); putRow(y.row || y); } }
     closeModal(); render(); toast('Added', name); }),
   mopts: el => mOptsModal(el.dataset.id || R.bid),
-  moadd: el => { moKeep(); UI.mo.cols[+el.dataset.v].ops.push({ n: '', k: '' }); moDraw(); const L = $$(`.mon[data-ij^="${el.dataset.v},"]`); if (L.length) L[L.length - 1].focus(); },
+  moadd: el => { moKeep(); UI.mo.cols[+el.dataset.v].ops.push({ n: '', k: '', a: true }); moDraw(); const L = $$(`.mon[data-ij^="${el.dataset.v},"]`); if (L.length) L[L.length - 1].focus(); },
   model: el => { moKeep(); const [i, j] = el.dataset.v.split(',').map(Number); UI.mo.cols[i].ops.splice(j, 1); moDraw(); },
   mosel: el => { moKeep(); const c = UI.mo.cols[+el.dataset.v], all = c.ops.every(o => o.x); c.ops.forEach(o => { o.x = !all; }); moDraw(); },
   mounused: el => { moKeep(); const c = UI.mo.cols[+el.dataset.v]; if (!c.id) return; const used = new Set(rowsOf(UI.mo.bid).map(r => String((r.m || {})[c.id] || '').trim()).filter(Boolean)); c.ops.forEach(o => { o.x = !used.has(o.n.trim()); }); moDraw(); },
   modelsel: el => { moKeep(); const c = UI.mo.cols[+el.dataset.v], n = c.ops.filter(o => o.x).length; if (!n) return toast('Tick the ones to delete first'); c.ops = c.ops.filter(o => !o.x); moDraw(); toast(`${n} removed — click Save to keep this`); },
-  moaddcol: () => { moKeep(); const n = (prompt('Name of the new dropdown column (for example Service, Brand, Size)') || '').trim(); if (!n) return; UI.mo.cols.push({ name: n, auto: true, ops: [{ n: '', k: '' }], isNew: true }); moDraw(); },
+  moaddcol: () => { moKeep(); const n = (prompt('Name of the new dropdown column (for example Service, Brand, Size)') || '').trim(); if (!n) return; UI.mo.cols.push({ name: n, auto: true, ops: [{ n: '', k: '', a: true }], isNew: true }); moDraw(); },
   mosave: () => run(async () => { moKeep(); const M = UI.mo, prev = mcolsOf(M.bid);
-    const fix = c => { const ops = c.ops.map(o => ({ n: o.n.trim(), k: o.k.trim() })).filter(o => o.n), kw = {}; ops.forEach(o => { if (o.k) kw[o.n] = o.k; }); return { options: ops.map(o => o.n), kw, auto: c.auto }; };
+    const fix = c => { const ops = c.ops.map(o => ({ n: o.n.trim(), k: o.k.trim() })).filter(o => o.n), kw = {}; ops.forEach(o => { if (o.k || o.a) kw[o.n] = o.k; }); return { options: ops.map(o => o.n), kw, auto: c.auto }; };
     const cols = prev.map(c => { const e = M.cols.find(x => x.id === c.id); return e ? { ...c, type: 'select', ...fix(e) } : c; });
     M.cols.filter(c => c.isNew).forEach(c => { const f = fix(c); if (!f.options.length) throw new Error(`Add at least one option to “${c.name}”`); cols.push({ name: c.name, type: 'select', ...f }); });
     const r = await api('PUT', `/businesses/${M.bid}/master-cols`, { cols }); B(M.bid).masterCols = r.masterCols; closeModal(); render(); toast('Categories & products saved');
     await A.modetect({ dataset: { id: M.bid } }); }),
   modetect: el => run(async () => { const r = await api('POST', `/businesses/${el.dataset.id || R.bid}/autodetect`, {}); (r.rows || []).forEach(putRow); render(); toast(`Auto-detect finished · ${r.updated} row${r.updated === 1 ? '' : 's'} filled in`); }),
-  applycat: el => run(async () => { const cv = catVal('bsc'); if (!cv.main) throw new Error('Choose the main category'); const r = await api('PUT', `/businesses/${el.dataset.id}/category`, cv); putBiz(r.business); render(); toast(r.added.length ? `Category applied · ${r.added.length} master column${r.added.length === 1 ? '' : 's'} added` : 'Category saved · its columns were already there', r.added.join(', ')); }),
+  applycat: el => run(async () => { const cv = catVal('bsc'); if (!cv.main) throw new Error('Choose the main category'); const r = await api('PUT', `/businesses/${el.dataset.id}/category`, cv); putBiz(r.business); (r.rows || []).forEach(putRow); render(); if (r.detected) toast(`${r.detected} record${r.detected === 1 ? '' : 's'} given a category / business automatically`); toast(r.added.length ? `Category applied · ${r.added.length} master column${r.added.length === 1 ? '' : 's'} added` : 'Category saved · its columns were already there', r.added.join(', ')); }),
   shassign: el => { closePop(); const sh = SH(el.dataset.id); if (!sh) return; UI.sha = sh.id; const rs = S.rows.filter(r => r.sheetId === sh.id), un = rs.filter(r => !r.owner).length;
     modal('Assign whole sheet — ' + sh.name, `<div class="form">
       <label class="f full">Assign to<select class="sel" id="shaO"><option value="">— choose a person —</option>${assignable(sh.businessId).map(x => `<option value="${x.id}" ${sh.assignTo === x.id ? 'selected' : ''}>${esc(x.name)} · ${esc(ROLE_N[x.role] || x.role)}</option>`).join('')}<option value="round" ${sh.assignTo === 'round' ? 'selected' : ''}>↻ Share out round-robin (business rotation)</option></select></label>

@@ -530,7 +530,7 @@
       const L = x.masterCols = x.masterCols || [], have = new Set(L.map(m => String(m.name).trim().toLowerCase())), added = [];
       for (const [name, type, ops] of c.cols) { if (have.has(name.toLowerCase()) || MASTER_FIELDS.some(f => f[1].toLowerCase() === name.toLowerCase())) continue; const o = { id: 'mc' + uid(), name, type, cat: c.k }; if (ops) o.options = ops.slice(); L.push(o); added.push(name); }
       x.sources = [...new Set([...(x.sources || []), ...BASE_SRC, ...c.src])];
-      const fill = (fx, list, kw) => { const col = L.find(m => m.fx === fx); if (!col) return; col.type = 'select'; col.options = [...new Set([...(col.options || []), ...list])].slice(0, 200); col.kw = col.kw || {}; for (const k in (kw || {})) if (!col.kw[k]) col.kw[k] = kw[k]; if (col.auto === undefined) col.auto = true; };
+      const fill = (fx, list, kw) => { const col = L.find(m => m.fx === fx); if (!col) return; col.type = 'select'; col.options = [...new Set([...(col.options || []), ...list])].slice(0, 200); col.kw = col.kw || {}; for (const k in (kw || {})) if (!col.kw[k]) col.kw[k] = kw[k]; for (const o of list) if (!(o in col.kw)) col.kw[o] = o.toLowerCase(); if (col.auto === undefined) col.auto = true; };
       fill('category', Object.keys(c.cats || {}), c.cats); fill('product', c.prods || [], c.pkw);
       return added;
     }
@@ -541,24 +541,25 @@
     function autoDetect(r) {
       const b = biz(r.businessId); if (!b || !b.masterCols) return false; let ch = false, text = null;
       for (const c of b.masterCols) { if (c.type !== 'select' || c.auto === false || c.fx === 'temp' || !(c.options || []).length) continue; r.m = r.m || {}; if (String(r.m[c.id] || '').trim()) continue;
-        if (text == null) { const sh = sheet(r.sheetId), mp = (sh && sh.master && sh.master.map) || {}; text = [r.name, r.notes, r.email, ...Object.entries(r.data || {}).filter(([k]) => !String(mp[k] || '').startsWith('m:')).map(e => e[1]), ...Object.entries(r.m || {}).filter(([id]) => !b.masterCols.some(x => x.id === id && x.type === 'select')).map(e => e[1])].map(x => String(x ?? '')).join(' \n ').toLowerCase(); }
+        if (text == null) { const sh = sheet(r.sheetId), mp = (sh && sh.master && sh.master.map) || {}; text = [r.name, r.notes, r.email, ...Object.entries(r.data || {}).filter(([k]) => !String(mp[k] || '').startsWith('m:')).map(e => e[1]), ...Object.entries(r.m || {}).filter(([id]) => !b.masterCols.some(x => x.id === id && x.type === 'select')).map(e => e[1]), sh ? sh.name : ''].map(x => String(x ?? '')).join(' \n ').toLowerCase(); }
         if (!text.trim()) return false;
         // several options match: the one mentioned first in the text wins ("furniture shop" → furniture, not shop)
-        let best = null, at = Infinity; for (const op of c.options) { const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
+        let best = null, at = Infinity; for (const op of c.options) { if (!Object.prototype.hasOwnProperty.call(c.kw || {}, op)) continue; const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
           for (const w of ws) { const i = hasWord(text, w); if (i >= 0 && i < at) { at = i; best = op; } } }
         if (best) { r.m[c.id] = best; ch = true; } }
       return ch;
     }
+    function detectAll(x) { let n = 0; for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { if (autoDetect(r)) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); } } return n; }
     on('POST', '/businesses/:id/autodetect', (u, p, b) => { const x = manage(u, p.id); let n = 0; const t0 = now();
       for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { if (autoDetect(r)) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); } }
       return { updated: n, rows: db.rows.filter(r => r.businessId === x.id && r.updated >= t0) }; });
     // anyone who works in the business can add a new option (category / product) to a dropdown master column, with keywords
     on('POST', '/businesses/:id/mopt', (u, p, b) => { const x = biz(p.id); need(x, 404, 'Business not found'); see(u, x.id); need(canWork(u, x.id), 403, 'You cannot add options here');
       const c = (x.masterCols || []).find(m => m.id === b.col && m.type === 'select'); need(c, 404, 'Column not found'); const name = String(b.name || '').trim().slice(0, 60); need(name, 400, 'Enter a name');
-      c.options = c.options || []; if (!c.options.some(o => o.toLowerCase() === name.toLowerCase())) c.options.push(name); if (b.kw) { c.kw = c.kw || {}; c.kw[name] = String(b.kw).slice(0, 1000); }
+      c.options = c.options || []; if (!c.options.some(o => o.toLowerCase() === name.toLowerCase())) c.options.push(name); c.kw = c.kw || {}; if (b.kw || !(name in c.kw)) c.kw[name] = String(b.kw || name.toLowerCase()).slice(0, 1000);
       return { masterCols: x.masterCols }; });
     on('GET', '/biz-cats', () => ({ cats: BIZ_CATS, base: BASE_SRC }));
-    on('PUT', '/businesses/:id/category', (u, p, b) => { const x = manage(u, p.id); ensureFixed(); const added = applyCategory(x, b.main, b.sub); return { business: pubBiz(x), added }; });
+    on('PUT', '/businesses/:id/category', (u, p, b) => { const x = manage(u, p.id); ensureFixed(); const added = applyCategory(x, b.main, b.sub); const n = detectAll(x); return { business: pubBiz(x), added, detected: n, rows: n ? db.rows.filter(r => r.businessId === x.id) : [] }; });
     on('POST', '/businesses', (u, p, b) => {
       superPerm(u, 'businesses'); need(b && String(b.name || '').trim(), 400, 'Business name is required');
       const x = { id: uid(), slug: '', masterAccess: { view: [] }, name: String(b.name).trim(), industry: b.industry || '', phone: b.phone || '', status: b.status || 'active', color: b.color || '', currency: b.currency || 'INR',
@@ -2329,7 +2330,7 @@
         need(!MASTER_FIELDS.some(f => f[1].toLowerCase() === name.toLowerCase()) && !seen.has(name.toLowerCase()), 400, `“${name}” is already a master column`); seen.add(name.toLowerCase());
         const old = c.id && prev.find(x => x.id === c.id); const o = { id: old ? old.id : 'mc' + uid(), name, type: ['text', 'number', 'price', 'date', 'select'].includes(c.type) ? c.type : 'text' }; if (old && old.fx) o.fx = old.fx;
         if (o.type === 'select') { const ops = (Array.isArray(c.options) ? c.options : String(c.options || '').split(',')).map(x => String(x).trim().slice(0, 60)).filter(Boolean); o.options = [...new Set(ops)].slice(0, 100); need(o.options.length || (old && old.fx), 400, `Add at least one option for the dropdown “${name}”`);
-          const kw = c.kw && typeof c.kw === 'object' ? c.kw : old && old.kw; if (kw) { o.kw = {}; for (const op of o.options) if (kw[op]) o.kw[op] = String(Array.isArray(kw[op]) ? kw[op].join(',') : kw[op]).slice(0, 1000); }
+          const kw = c.kw && typeof c.kw === 'object' ? c.kw : old && old.kw; if (kw) { o.kw = {}; for (const op of o.options) if (kw[op] != null) o.kw[op] = String(Array.isArray(kw[op]) ? kw[op].join(',') : kw[op]).slice(0, 1000) || op.toLowerCase(); }
           o.auto = c.auto !== undefined ? !!c.auto : old ? old.auto !== false : true; } out.push(o); }
       for (const x of prev) if (x.fx && !out.some(y => y.id === x.id)) out.push(x); // fixed columns cannot be deleted
       const gone = prev.filter(x => !out.some(y => y.id === x.id)).map(x => 'm:' + x.id);
@@ -2458,9 +2459,15 @@
         }
       }
     }
+    function kwUpgrade() {
+      if (db.kwMig >= 1) return; db.kwMig = 1;
+      const known = new Set([...IND_OPTS, ...BIZ_CATS.flatMap(c => [...Object.keys(c.cats || {}), ...(c.prods || [])])]);
+      for (const bb of db.businesses) { for (const c of bb.masterCols || []) { if (c.type !== 'select' || c.fx === 'temp') continue; c.kw = c.kw || {}; for (const o of c.options || []) if (known.has(o) && !(o in c.kw)) c.kw[o] = o.toLowerCase(); } try { detectAll(bb); } catch (e) {} }
+      try { save(); } catch (e) {}
+    }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed();
+        ensureFixed(); kwUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
