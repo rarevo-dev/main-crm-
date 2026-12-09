@@ -1386,13 +1386,15 @@
     // assign a whole sheet to one person (or share it out round-robin); optionally new rows in the sheet go to them too
     on('POST', '/sheets/:id/assign', (u, p, b) => {
       const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); work(u, sh.businessId); need(can(u, sh.businessId, 'lead.assign'), 403, 'You do not have permission to assign leads');
-      const owner = String(b.owner || ''), bz = biz(sh.businessId); need(owner === 'round' || canAssignTo(sh.businessId, owner), 400, 'That person is not part of this business');
+      const owner = String(b.owner || ''), bz = biz(sh.businessId); need(owner === 'round' || owner === 'none' || canAssignTo(sh.businessId, owner), 400, 'That person is not part of this business');
       const only = b.only === 'unassigned', out = [];
-      for (const r of db.rows) { if (r.sheetId !== sh.id || (only && r.owner)) continue; const o = owner === 'round' ? (autoOwner(bz) || '') : owner; if (r.owner === o) continue; patchRow(r, { owner: o }, u); out.push(r); }
-      if (b.newRows !== undefined) sh.assignTo = b.newRows ? owner : '';
+      for (const r of db.rows) { if (r.sheetId !== sh.id || (only && r.owner)) continue; const o = owner === 'round' ? (autoOwner(bz) || '') : owner === 'none' ? '' : owner; if (r.owner === o) continue; patchRow(r, { owner: o }, u); out.push(r); }
+      const prev = sh.assignTo; if (owner === 'none') sh.assignTo = ''; else if (b.newRows !== undefined) sh.assignTo = b.newRows ? owner : '';
+      // unassign: the person the sheet was given to loses the sheet access that came with it (when the box is ticked)
+      let removed = false; if (owner === 'none' && b.access && prev && prev !== 'round' && canManage(u, sh.businessId) && sh.access) { const t = db.users.find(x => x.id === prev); if (t && ['staff', 'viewer'].includes(t.role)) { sh.access.view = (sh.access.view || []).filter(i => i !== t.id); sh.access.edit = (sh.access.edit || []).filter(i => i !== t.id); removed = true; } }
       // the person the sheet is given to can also open and edit it (team members and viewers only need sheet access)
       let granted = false; if (b.access && owner !== 'round') { const t = db.users.find(x => x.id === owner); if (t && ['staff', 'viewer'].includes(t.role) && canManage(u, sh.businessId)) { sh.access = sh.access || { view: [], edit: [] }; const lvl = t.role === 'viewer' ? 'view' : 'edit'; if (!(sh.access[lvl] || []).includes(t.id)) { sh.access.view = (sh.access.view || []).filter(i => i !== t.id); sh.access.edit = (sh.access.edit || []).filter(i => i !== t.id); sh.access[lvl].push(t.id); granted = true; } } }
-      sh.updated = now(); return { sheet: sh, rows: out, changed: out.length, granted };
+      sh.updated = now(); return { sheet: sh, rows: out, changed: out.length, granted, removed };
     });
     on('GET', '/users/:id/sessions', (u, p) => {
       const t = userById(p.id); need(t, 404, 'User not found'); need(canEditUser(u, t) || t.id === u.id, 403, 'Not allowed');
@@ -1592,6 +1594,10 @@
       for (const k of ['type', 'location', 'notes']) if (b[k] !== undefined) a[k] = String(b[k]).slice(0, k === 'notes' ? 2000 : 300);
       a.updated = now(); if (ch.length) { log(r, u, 'Appointment ' + ch.join(', ')); audit8(u, a.bid, `Appointment ${ch.join(', ')} — ${r.name || ''}`, a.rid); }
       return a;
+    });
+    on('DELETE', '/appts/:id', (u, p) => {
+      const a = db.appts.find(x => x.id === p.id); need(a, 404, 'Appointment not found'); const r = apptRow(u, a.rid); needCan(u, a.bid, 'appt.edit'); need(canWork(u, a.bid) || a.by === u.id, 403, 'You cannot delete this appointment');
+      db.appts = db.appts.filter(x => x.id !== a.id); log(r, u, `Appointment on ${new Date(a.at).toLocaleString('en-IN')} deleted`); audit8(u, a.bid, `Appointment deleted — ${r.name || ''}`, a.rid); return { ok: true };
     });
     // ---------- conversions + commission ----------
     function apptFor(rid) { const L = db.appts.filter(a => a.rid === rid && !['Cancelled', 'No show', 'Not started'].includes(a.status)); return L.filter(a => a.status === 'Completed').sort((x, y) => y.at - x.at)[0] || L.sort((x, y) => y.at - x.at)[0] || null; }
