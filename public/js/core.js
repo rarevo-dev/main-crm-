@@ -907,7 +907,7 @@
     on('POST', '/rows/cells', (u, p, b) => {
       const out = [];
       deniedCount = 0; let blocked = 0; const m = new Map();
-      for (const ch of (b.changes || []).slice(0, 20000)) { const r = row(ch.id); if (!r) continue; if (!canRow(u, r) || !can(u, r.businessId, 'lead.edit')) { blocked++; continue; } patchRow(r, ch.patch || {}, u); if (!m.has(r.sheetId)) m.set(r.sheetId, colMask(u, sheet(r.sheetId)).hide); out.push(maskRow(r, m.get(r.sheetId))); }
+      for (const ch of (b.changes || []).slice(0, 20000)) { const r = row(ch.id); if (!r) continue; if (!canRow(u, r) || !can(u, r.businessId, 'lead.edit') || (b.via === 'master' && !canWork(u, r.businessId) && !masterEdit(u, r.businessId))) { blocked++; continue; } patchRow(r, ch.patch || {}, u); if (!m.has(r.sheetId)) m.set(r.sheetId, colMask(u, sheet(r.sheetId)).hide); out.push(maskRow(r, m.get(r.sheetId))); }
       return { rows: out, denied: deniedCount + blocked };
     });
 
