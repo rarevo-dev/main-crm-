@@ -12,6 +12,44 @@
   const ROLES = ['super', 'owner', 'manager', 'staff', 'viewer'];
   const BSTATUS = ['active', 'onboarding', 'paused', 'revoked'];
   const BUILTIN = ['name', 'phone', 'email', 'source', 'status', 'priority', 'owner', 'added', 'followUp', 'closed', 'price', 'notes', 'budget'];
+  // ---------- business categories: main category → business types, each with its own master-sheet template ----------
+  // cols: [name, type, options?]  (type: text | number | price | date | select).  src: lead sources added for this category.
+  const T = (n, t, o) => o ? [n, t, o] : [n, t];
+  const BASE_SRC = ['WhatsApp', 'Meta Ads', 'Instagram', 'Facebook', 'Google Ads', 'Website', 'Referral', 'Walk-in', 'Phone call', 'Email', 'Manual', 'Import'];
+  const BIZ_CATS = [
+    { k: 'fashion', n: 'Fashion & Lifestyle', subs: ['Dresses', 'Bags', 'Shoes', 'Jewellery', 'Boutique'], src: ['Amazon', 'Flipkart', 'Meesho', 'Myntra', 'Shopify store'],
+      cols: [T('Product', 'text'), T('Size', 'select', ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free size']), T('Colour', 'text'), T('Order value', 'price'), T('Order status', 'select', ['Enquiry', 'Order placed', 'Shipped', 'Delivered', 'Returned', 'Cancelled']), T('Payment', 'select', ['COD', 'Prepaid', 'Partial']), T('City', 'text')] },
+    { k: 'beauty', n: 'Beauty & Cosmetics', subs: ['Skincare', 'Makeup', 'Salon', 'Perfumes'], src: ['Nykaa', 'Amazon', 'Justdial', 'Google Maps'],
+      cols: [T('Service / product', 'text'), T('Skin / hair type', 'select', ['Normal', 'Dry', 'Oily', 'Combination', 'Sensitive']), T('Appointment date', 'date'), T('Order value', 'price'), T('City', 'text')] },
+    { k: 'electronics', n: 'Electronics', subs: ['Mobiles', 'Laptops', 'Gadgets'], src: ['Amazon', 'Flipkart', 'Justdial', 'Google Maps'],
+      cols: [T('Product / model', 'text'), T('Brand', 'text'), T('Budget', 'price'), T('Purchase type', 'select', ['New', 'Exchange', 'EMI', 'Repair']), T('Warranty', 'select', ['In warranty', 'Out of warranty', 'Extended']), T('City', 'text')] },
+    { k: 'food', n: 'Food & Beverage', subs: ['Restaurants', 'Cafes', 'Bakeries'], src: ['Zomato', 'Swiggy', 'Google Maps', 'Justdial'],
+      cols: [T('Order type', 'select', ['Dine-in', 'Takeaway', 'Delivery', 'Catering', 'Party booking']), T('Guests', 'number'), T('Event date', 'date'), T('Order value', 'price'), T('Area', 'text')] },
+    { k: 'marketing', n: 'Marketing & Advertising', subs: ['Digital Marketing', 'SEO', 'Social Media', 'Ads'], src: ['LinkedIn', 'Justdial', 'Clutch', 'Upwork'],
+      cols: [T('Service needed', 'select', ['SEO', 'Social media', 'Meta Ads', 'Google Ads', 'Website', 'Branding', 'Content']), T('Monthly budget', 'price'), T('Company', 'text'), T('Website URL', 'text'), T('Proposal status', 'select', ['Not sent', 'Sent', 'Revised', 'Accepted', 'Rejected'])] },
+    { k: 'realestate', n: 'Real Estate', subs: ['Property Sales', 'Rentals', 'Builders'], src: ['99acres', 'MagicBricks', 'Housing.com', 'NoBroker', 'Site visit'],
+      cols: [T('Property type', 'select', ['Apartment', 'Villa', 'Plot', 'Commercial', 'Office', 'Shop']), T('Buy / rent', 'select', ['Buy', 'Rent', 'Lease']), T('BHK', 'select', ['1 RK', '1 BHK', '2 BHK', '3 BHK', '4+ BHK']), T('Budget', 'price'), T('Preferred location', 'text'), T('Site visit date', 'date')] },
+    { k: 'education', n: 'Education', subs: ['Schools', 'Coaching', 'Training'], src: ['Justdial', 'Shiksha', 'Sulekha', 'Google Maps'],
+      cols: [T('Course / class', 'text'), T('Student name', 'text'), T('Mode', 'select', ['Online', 'Offline', 'Hybrid']), T('Batch start', 'date'), T('Fee', 'price'), T('Counselling', 'select', ['Not done', 'Scheduled', 'Done', 'Admission confirmed'])] },
+    { k: 'healthcare', n: 'Healthcare', subs: ['Clinics', 'Hospitals', 'Diagnostics'], src: ['Practo', 'Justdial', 'Google Maps'],
+      cols: [T('Treatment / test', 'text'), T('Patient age', 'number'), T('Doctor', 'text'), T('Appointment date', 'date'), T('Bill amount', 'price'), T('Insurance', 'select', ['Yes', 'No'])] },
+    { k: 'automotive', n: 'Automotive', subs: ['Car Dealers', 'Bike Dealers', 'Repair'], src: ['CarDekho', 'CarWale', 'BikeDekho', 'OLX', 'Google Maps'],
+      cols: [T('Vehicle model', 'text'), T('New / used', 'select', ['New', 'Used', 'Service']), T('Fuel', 'select', ['Petrol', 'Diesel', 'CNG', 'EV', 'Hybrid']), T('Budget', 'price'), T('Payment mode', 'select', ['Cash', 'Loan', 'Exchange']), T('Test drive date', 'date')] },
+    { k: 'travel', n: 'Travel & Tourism', subs: ['Travel Agency', 'Hotels', 'Tour Operators'], src: ['MakeMyTrip', 'Booking.com', 'TripAdvisor', 'Justdial'],
+      cols: [T('Destination', 'text'), T('Travel date', 'date'), T('Travellers', 'number'), T('Package type', 'select', ['Domestic', 'International', 'Honeymoon', 'Group', 'Pilgrimage', 'Corporate']), T('Budget', 'price'), T('Hotel category', 'select', ['Budget', '3 star', '4 star', '5 star'])] },
+    { k: 'logistics', n: 'Logistics', subs: ['Courier', 'Delivery', 'Transportation'], src: ['IndiaMART', 'Justdial', 'TradeIndia'],
+      cols: [T('Pickup city', 'text'), T('Drop city', 'text'), T('Shipment type', 'select', ['Document', 'Parcel', 'Part load', 'Full truck', 'International']), T('Weight (kg)', 'number'), T('Quote amount', 'price'), T('Frequency', 'select', ['One-time', 'Weekly', 'Monthly', 'Contract'])] },
+    { k: 'manufacturing', n: 'Manufacturing', subs: ['Garments', 'Furniture', 'Industrial Products'], src: ['IndiaMART', 'TradeIndia', 'Alibaba', 'Exhibition'],
+      cols: [T('Product required', 'text'), T('Quantity', 'number'), T('Order value', 'price'), T('Delivery date', 'date'), T('Company', 'text'), T('Quote status', 'select', ['Requested', 'Sent', 'Negotiation', 'Approved', 'Rejected'])] },
+    { k: 'retail', n: 'Retail & Wholesale', subs: ['General Trading', 'Distributors', 'Dealers'], src: ['IndiaMART', 'Justdial', 'Udaan', 'Amazon', 'Flipkart'],
+      cols: [T('Product / category', 'text'), T('Quantity', 'number'), T('Order value', 'price'), T('Buyer type', 'select', ['Retailer', 'Wholesaler', 'Distributor', 'End customer']), T('Payment terms', 'select', ['Advance', 'COD', 'Credit 15 days', 'Credit 30 days']), T('City', 'text')] },
+    { k: 'services', n: 'Professional Services', subs: ['Consulting', 'Legal', 'Accounting', 'Recruitment'], src: ['LinkedIn', 'Justdial', 'Sulekha'],
+      cols: [T('Service needed', 'select', ['Consulting', 'Legal', 'Accounting', 'Tax filing', 'Recruitment', 'Compliance']), T('Company', 'text'), T('Fee quote', 'price'), T('Meeting date', 'date'), T('Urgency', 'select', ['Normal', 'Urgent'])] },
+    { k: 'home', n: 'Home & Interior', subs: ['Furniture', 'Decor', 'Interior Design'], src: ['Houzz', 'Pinterest', 'Justdial', 'Urban Company'],
+      cols: [T('Requirement', 'select', ['Full home', 'Kitchen', 'Bedroom', 'Living room', 'Office', 'Furniture only', 'Decor']), T('Property type', 'select', ['Apartment', 'Villa', 'Independent house', 'Office']), T('Budget', 'price'), T('Area (sq ft)', 'number'), T('Location', 'text'), T('Site visit date', 'date')] }
+  ];
+  const TEMP_OPTS = ['Hot', 'Warm', 'Cold'];   // lead temperature, every business
+
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
   const digits = p => String(p || '').replace(/\D/g, '').slice(-10);
   const slugify = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'biz';
@@ -383,7 +421,7 @@
       const masks = new Map(); db.sheets.forEach(s => { if (ids.has(s.businessId)) masks.set(s.id, colMask(u, s)); });
       const lite = r => { const o = {}; for (const k in r) if (k !== 'log' && k !== 'auto') o[k] = r[k]; const m = masks.get(r.sheetId); return m && m.hide.length ? maskRow(o, m.hide) : o; };
       return {
-        me: pubUser(u), users: users.map(pubUser),
+        me: pubUser(u), users: users.map(pubUser), bizCats: BIZ_CATS, baseSources: BASE_SRC,
         businesses: bizs.map(b => { const o = pubBiz(b); if (!canManage(u, b.id)) { delete o.web; delete o.rarevo; delete o.meta; delete o.waFailed; } return o; }), forms: db.forms.filter(f => canManage(u, f.businessId)),
         sheets: db.sheets.filter(s => ids.has(s.businessId)).map(s => ({ ...s, myCols: masks.get(s.id) || { hide: [], view: [] } })),
         rows: db.rows.filter(r => ids.has(r.businessId) && canSeeRow(u, r)).map(lite),
@@ -445,13 +483,25 @@
     });
 
     // businesses
+    function applyCategory(x, mainK, sub) {
+      const c = BIZ_CATS.find(q => q.k === mainK); need(c, 400, 'Choose a main category');
+      x.mainCat = c.k; x.subCat = c.subs.includes(sub) ? sub : (sub ? String(sub).trim().slice(0, 60) : '');
+      if (x.subCat) x.industry = x.subCat;
+      const L = x.masterCols = x.masterCols || [], have = new Set(L.map(m => String(m.name).trim().toLowerCase())), added = [];
+      for (const [name, type, ops] of c.cols) { if (have.has(name.toLowerCase()) || MASTER_FIELDS.some(f => f[1].toLowerCase() === name.toLowerCase())) continue; const o = { id: 'mc' + uid(), name, type, cat: c.k }; if (ops) o.options = ops.slice(); L.push(o); added.push(name); }
+      x.sources = [...new Set([...(x.sources || []), ...BASE_SRC, ...c.src])];
+      return added;
+    }
+    on('GET', '/biz-cats', () => ({ cats: BIZ_CATS, base: BASE_SRC }));
+    on('PUT', '/businesses/:id/category', (u, p, b) => { const x = manage(u, p.id); const added = applyCategory(x, b.main, b.sub); ensureFixed(); return { business: pubBiz(x), added }; });
     on('POST', '/businesses', (u, p, b) => {
       superPerm(u, 'businesses'); need(b && String(b.name || '').trim(), 400, 'Business name is required');
       const x = { id: uid(), slug: '', masterAccess: { view: [] }, name: String(b.name).trim(), industry: b.industry || '', phone: b.phone || '', status: b.status || 'active', color: b.color || '', currency: b.currency || 'INR',
         meetEmails: b.meetEmails || '', colorLabels: { red: 'Hot', orange: 'Urgent', yellow: 'Waiting', green: 'Ready to close', blue: 'Info sent', purple: 'VIP' },
         assign: { mode: 'round', pool: [], idx: 0 }, rarevo: null, meta: null, web: { key: newKey(), sheetId: '', enabled: true, count: 0, lastAt: null }, createdAt: now() };
       x.slug = uniqueSlug(b.slug || x.name, x.id);
-      db.businesses.push(x); if (u.limited && (u.bizIds || []).length) u.bizIds.push(x.id);
+      if (b.main) applyCategory(x, b.main, b.sub);
+      db.businesses.push(x); ensureFixed(); if (u.limited && (u.bizIds || []).length) u.bizIds.push(x.id);
       const sh = { id: uid(), businessId: x.id, name: 'Sheet 1', category: 'General', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, source: 'manual', createdAt: now(), updated: now() };
       db.sheets.push(sh);
       return { business: pubBiz(x), sheet: sh };
@@ -1701,7 +1751,7 @@
       [/^POST \/sheets$/, b => 'Created sheet “' + (b.name || '') + '”'], [/^PUT \/sheets\/[^/]+$/, 'Changed sheet settings'], [/^DELETE \/sheets\//, 'Deleted a sheet'], [/\/sync$/, b => 'Uploaded a sheet (' + (b.mode || '') + ')'], [/\/live/, 'Live sheet sync'], [/\/access$/, 'Changed sheet access'], [/\/column$/, 'Changed a column'], [/undo-import/, 'Undid an upload'],
       [/^POST \/users$/, b => 'Added user ' + (b.name || '')], [/^PUT \/users\//, 'Changed a user'], [/^DELETE \/users\//, 'Removed a user'], [/^POST \/businesses$/, b => 'Created business ' + (b.name || '')], [/^PUT \/businesses\/[^/]+$/, 'Changed business settings'],
       [/^POST \/login$/, 'Signed in'], [/^PUT \/me\/password$/, 'Changed own password'], [/^POST \/impersonate$/, b => `Opened the CRM as ${b.name || 'a user'} (${b.role || ''}) — audited admin access`],
-      [/sessions\/[^/]+\/revoke$/, 'Signed a user out of one device'],[/\/sheets\/[^/]+\/assign$/, 'Assigned a whole sheet'], [/credentials$/, b => b.action === 'reset' ? 'Reset a password (temporary password issued)' : b.action === 'revoke' ? 'Signed a user out of all devices' : 'Forced a password change'], [/\/dropdowns$/, 'Changed the dropdown library'], [/apply-dropdown$/, 'Applied a dropdown to a column'], [/\/colperm$/, 'Changed column permissions'], [/^PUT \/brand$/, 'Changed the CRM logo / name'], [/\/logo$/, 'Changed the business logo'],
+      [/sessions\/[^/]+\/revoke$/, 'Signed a user out of one device'],[/\/sheets\/[^/]+\/assign$/, 'Assigned a whole sheet'], [/\/category$/, b => 'Set the business category: ' + (b.main || '') + (b.sub ? ' · ' + b.sub : '')], [/credentials$/, b => b.action === 'reset' ? 'Reset a password (temporary password issued)' : b.action === 'revoke' ? 'Signed a user out of all devices' : 'Forced a password change'], [/\/dropdowns$/, 'Changed the dropdown library'], [/apply-dropdown$/, 'Applied a dropdown to a column'], [/\/colperm$/, 'Changed column permissions'], [/^PUT \/brand$/, 'Changed the CRM logo / name'], [/\/logo$/, 'Changed the business logo'],
       [/trash\/restore/, b => `Restored ${(b.ids || []).length} deleted rows`], [/trash\/purge/, 'Permanently removed deleted rows'], [/^POST \/restore$/, 'Restored a full backup'], [/rarevo|meta|wa-/, 'Changed WhatsApp / Meta connection'], [/\/web$|\/forms/, 'Changed website / forms']];
     function audit(u, method, path, b, bid) {
       if (!u || u.id === 'system' || /^\/(requests|me)/.test(path) && method === 'GET') return;
@@ -2330,14 +2380,14 @@
       save(); return { ok: true, tabs: out };
     }
     // fixed master columns every business has (can be renamed and moved, not deleted)
-    const FIXED_MC = [['date', 'Date', 'date'], ['business', 'Business', 'text'], ['category', 'Category', 'text']];
+    const FIXED_MC = [['date', 'Date', 'date'], ['business', 'Business', 'text'], ['category', 'Category', 'text'], ['temp', 'Lead temperature', 'select', TEMP_OPTS]];
     function ensureFixed() {
       for (const bb of db.businesses) {
         const L = bb.masterCols = bb.masterCols || [];
-        for (const [fx, name, type] of FIXED_MC) {
+        for (const [fx, name, type, ops] of FIXED_MC) {
           if (L.some(c => c.fx === fx)) continue;
           const same = L.find(c => !c.fx && String(c.name).trim().toLowerCase() === name.toLowerCase());
-          if (same) same.fx = fx; else L.push({ id: 'fx_' + fx, name, type, fx });
+          if (same) { same.fx = fx; if (ops && same.type !== 'select') { same.type = 'select'; same.options = ops.slice(); } } else L.push({ id: 'fx_' + fx, name, type, fx, ...(ops ? { options: ops.slice() } : {}) });
         }
       }
     }

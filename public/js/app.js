@@ -6,6 +6,10 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const MIN = 6e4, HR = 36e5, DAY = 864e5;
 const { STATUSES, PRIOS, COLORS, digits } = window.RCore;
 const SOURCES = ['Meta Ads', 'WhatsApp', 'Website', 'Email', 'Manual', 'Import'];
+// lead sources for a business: its category's list (set when a category is chosen), else the basic list
+const srcOf = bid => { const b = bid && typeof B === 'function' ? B(bid) : null; return b && Array.isArray(b.sources) && b.sources.length ? [...new Set([...b.sources, ...SOURCES])] : SOURCES; };
+const TEMPC = { Hot: 'tmp-hot', Warm: 'tmp-warm', Cold: 'tmp-cold' };
+const catOf = k => ((S && S.bizCats) || []).find(c => c.k === k);
 const SC = { 'Meta Ads': 'meta', WhatsApp: 'wa', Website: 'web', Email: 'em', Manual: 'man', Import: 'imp' };
 const ROLE_N = { super: 'System admin', owner: 'Business admin', manager: 'Manager', staff: 'Team member', viewer: 'Viewer' };
 const ROLE_D = { owner: 'Full control of one business: team, sheets, settings, connections', manager: 'Works on every sheet and lead, imports and assigns — no team or settings', staff: 'Sees leads assigned to them and sheets shared with them', viewer: 'Read-only: can look at shared sheets, never change anything' };
@@ -335,7 +339,7 @@ function bcard(b) {
   const team = S.users.filter(u => u.businessId === b.id && u.role !== 'owner').length, admins = S.users.filter(u => u.businessId === b.id && u.role === 'owner').length;
   const web = b.web && b.web.count ? ['ok', b.web.count + ' website leads'] : ['off', 'Not connected'];
   return `<div class="bcard ${status === 'revoked' ? 'revoked' : ''}">
-   <div class="hd">${bav(b, 'lg')}<div style="flex:1;min-width:0"><b class="nowrap" style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</b><span class="pill ${STATUS_P[status] || ''}">${esc(STATUS_N[status] || cap(status))}</span> <span class="small muted">${esc(b.industry || 'Business')}</span></div>${isSuper() ? `<button class="btn icon ghost sm" data-act="bizmenu" data-id="${b.id}" aria-label="Business actions" title="Actions">⋯</button>` : ''}</div>
+   <div class="hd">${bav(b, 'lg')}<div style="flex:1;min-width:0"><b class="nowrap" style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</b><span class="pill ${STATUS_P[status] || ''}">${esc(STATUS_N[status] || cap(status))}</span> <span class="small muted">${catOf(b.mainCat) ? esc(catOf(b.mainCat).n) + ' · ' : ''}${esc(b.industry || 'Business')}</span></div>${isSuper() ? `<button class="btn icon ghost sm" data-act="bizmenu" data-id="${b.id}" aria-label="Business actions" title="Actions">⋯</button>` : ''}</div>
    <div class="meta2"><span>ID <code>${esc(b.slug)}</code></span><span>Admin: ${o ? `<b>${esc(o.name)}</b> · <code>${esc(o.username)}</code>${o.disabled ? ' <span class="pill err">blocked</span>' : o.mustChange ? ' <span class="pill warn">temp password</span>' : ''}` : '<span class="muted">none yet</span>'}</span><span>Created ${esc(fD(b.createdAt))}</span></div>
    <div class="conn" style="margin-top:6px"><div>${ic('wa')}<span>WhatsApp</span><span class="sp"></span><span class="dot ${wh}"></span><span class="small muted">${wt}</span></div>
     <div>${ic('meta')}<span>${esc(b.meta ? (b.meta.accountName || b.meta.adAccountId) : 'Meta ads')}</span><span class="sp"></span><span class="dot ${mh}"></span><span class="small muted">${mt}</span></div>
@@ -477,7 +481,7 @@ function gcols(sc) {
   c.push({ k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Sheet, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
-    const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), 'owner', 'status', 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
+    const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), 'owner', 'status', fx('temp'), 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
     c.forEach(x => { if (FX.includes(x.k)) x.fixed = true; });
     let po = null; try { po = JSON.parse(localStorage.getItem('rarevo-colord-' + sk(sc)) || 'null'); } catch (e) {}
     if (!(Array.isArray(po) && po.length)) { const idx = k => { const i = FX.indexOf(k); return i < 0 ? 100 : i; }; const fixed = c.filter(x => x.k === 'color'), act = c.filter(x => x.k === 'act'), rest = c.filter(x => x.k !== 'color' && x.k !== 'act'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c = [...fixed, ...rest, ...act]; }
@@ -703,7 +707,7 @@ function cellHtml(r, c) {
   if (t === 'select') {
     if (!v && !ed) return `<td ${base}></td>`;
     const cd = c.mcol ? { type: 'select', options: c.mcol.options } : (c.k.startsWith('d:') || c.k.startsWith('x:')) ? colDef(r, c) : null, dt = cd && cd.type, oi = dt === 'select' ? (cd.options || []).indexOf(v) : -1;
-    const cls = ddc && ddc.has(v) ? 'dd-' + ddc.get(v) : dt === 'yesno' ? (v === 'Yes' ? 'yn-y' : v === 'No' ? 'yn-n' : '') : oi >= 0 ? 'op' + (oi % 8) : c.k === 'status' ? 'st-' + esc(String(v).split(' ')[0]) : c.k === 'priority' ? 'pr-' + esc(v) : c.k === 'source' ? 'src ' + srcCls(v) : '';
+    const cls = ddc && ddc.has(v) ? 'dd-' + ddc.get(v) : dt === 'yesno' ? (v === 'Yes' ? 'yn-y' : v === 'No' ? 'yn-n' : '') : TEMPC[v] && c.mcol && c.mcol.fx === 'temp' ? TEMPC[v] : oi >= 0 ? 'op' + (oi % 8) : c.k === 'status' ? 'st-' + esc(String(v).split(' ')[0]) : c.k === 'priority' ? 'pr-' + esc(v) : c.k === 'source' ? 'src ' + srcCls(v) : '';
     return `<td ${base}><span class="chip2 ${cls}">${esc(v || '—')}${ed ? '<i>▾</i>' : ''}</span></td>`;
   }
   if (t === 'multi') { const ops = (colDef(r, c) || {}).options || [], vs = String(v || '').split(',').map(x => x.trim()).filter(Boolean); return `<td ${base}>${vs.map(x => `<span class="chip2 ${ddc && ddc.has(x) ? 'dd-' + ddc.get(x) : 'op' + (Math.max(0, ops.indexOf(x)) % 8)}">${esc(x)}</span>`).join(' ')}${ed ? '<span class="chip2 madd">＋</span>' : ''}</td>`; }
@@ -771,7 +775,7 @@ function moveSel(dr, dc, extend) {
 }
 function editorOpts(r, c) {
   if (c.k === 'status') return STATUSES.map(x => [x, x]); if (c.k === 'priority') return PRIOS.map(x => [x, x]);
-  if (c.k === 'source') return [...new Set([...SOURCES, r.source])].map(x => [x, x]);
+  if (c.k === 'source') return [...new Set([...srcOf(r.businessId), r.source])].map(x => [x, x]);
   if (c.k === 'owner') return [['', 'Unassigned'], ...assignable(r.businessId).map(u => [u.id, u.name + (S.me && u.id === S.me.id ? ' (you)' : '') + ' · ' + roleL(u.role)]), ...(canManage(r.businessId) ? [['__newpoc', '+ Add new POC…'], ['__editpoc', '✎ Edit POCs (Team & access)…']] : [])];
   if (c.k === 'sheet') return sheetsOf(r.businessId).map(x => [x.id, x.name]);
   if (c.mcol) { const v0 = String(rawVal(r, c) || ''); return [['', ''], ...[...new Set([...(c.mcol.options || []), ...(v0 ? [v0] : [])])].map(x => [x, x])]; }
@@ -970,7 +974,7 @@ function xfVals(r, c) {
   v = v.trim(); return [v || '(Blanks)'];
 }
 function xfOptions(sc, c) {
-  if (c.k === 'status') return STATUSES; if (c.k === 'priority') return PRIOS; if (c.k === 'source') return SOURCES;
+  if (c.k === 'status') return STATUSES; if (c.k === 'priority') return PRIOS; if (c.k === 'source') return srcOf(R.bid);
   if (c.k === 'owner') return ['Unassigned', ...assignable(sc.bid).map(u => u.name)];
   const d = c.def || (c.k.startsWith('x:') ? scopeSheets(sc).flatMap(s2 => s2.columns).find(x => x.name.trim().toLowerCase() === c.k.slice(2)) : null);
   if (d && ['select', 'multi'].includes(d.type)) return d.options || []; if (d && d.type === 'yesno') return ['Yes', 'No'];
@@ -1097,7 +1101,7 @@ function impModal() {
    <label class="f">Put rows into<select class="sel" id="impInto" data-act="impinto"><option value="">New sheet for each tab in the file</option>${sheetsOf(I.bid).map(s => `<option value="${esc(s.id)}" ${I.into === s.id ? 'selected' : ''}>Existing: ${esc(s.name)}</option>`).join('')}</select></label>
    ${into ? `<label class="f">How to update “${esc(into.name)}”<select class="sel" id="impMode" data-act="impmode">${[['update', 'Update matching rows + add new ones (safe)'], ['replace', 'Replace — make it exactly like the file'], ['add', 'Only add new people']].map(([k, l]) => `<option value="${k}" ${(I.mode || 'update') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
    : `<label class="f">Category (for new sheets)<input class="inp" id="impCat" list="catlist" value="${esc(I.cat || (cats[0] || 'General'))}"><datalist id="catlist">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>`}
-   <label class="f">Source for new records<select class="sel" id="impSrc">${SOURCES.map(s => `<option ${s === (I.src || 'Import') ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+   <label class="f">Source for new records<select class="sel" id="impSrc">${srcOf(R.bid).map(s => `<option ${s === (I.src || 'Import') ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
    ${I.found && into && into.name === I.found ? `<div class="alert ok" style="margin:8px 0 0">Found the matching sheet <b>“${esc(I.found)}”</b> — this upload will update it instead of making a copy. Pick “New sheet” above if you want a separate one.</div>` : ''}
    ${into ? `<p class="hint" style="margin:8px 0 0">${{ replace: 'The sheet will match the file: same columns in the same order, people not in the file are removed. Status, POC, follow-ups and colours are kept for people who are still there.', update: 'People already in the sheet (same phone, email or name) get their details updated. New people are added. Nobody is removed.', add: 'Only people not already in the sheet are added. Existing rows are not touched.' }[I.mode || 'update']} You can undo it afterwards.${I.books.length > 1 ? ' Only the first ticked tab goes into this sheet.' : ''}</p>` : ''}
    <div id="impBooks" style="margin-top:12px">${I.books.map((bk, i) => `<div class="wsec"><div class="row" style="margin-bottom:8px;flex-wrap:wrap"><label class="sw"><input type="checkbox" data-act="impinc" data-v="${i}" ${bk.include ? 'checked' : ''}><b>${esc(bk.name)}</b></label><span class="muted small">${bk.rows.length} rows · ${bk.headers.length} columns${bk.junk ? ` · <b style="color:var(--red)">${bk.junk} title/total rows skipped</b>` : ''}</span><span class="sp"></span>
@@ -1378,6 +1382,8 @@ function vSet(b) {
     <div><span class="small muted">Account</span><div class="row" style="margin-top:6px"><button class="btn sm" data-act="pw">Change password</button><button class="btn sm" data-act="ucred" data-id="${S.me.id}">Sessions</button></div></div></div></div>`;
   return app + `<div class="g2"><div class="stack"><div class="card stack"><h2>Business details</h2><div class="form">
    <label class="f">Name<input class="inp" id="bsName" value="${esc(b.name)}"></label><label class="f">Industry<input class="inp" id="bsInd" value="${esc(b.industry)}"></label>
+   <div class="full wsec" style="margin:4px 0"><b>Business category</b>${catOf(b.mainCat) ? ` <span class="pill ok">${esc(catOf(b.mainCat).n)}${b.subCat ? ' · ' + esc(b.subCat) : ''}</span>` : ' <span class="pill warn">Not set</span>'}<div class="form" style="margin-top:6px">${catPicker('bsc', b.mainCat || '', b.subCat || '')}</div>
+   <div class="row" style="margin-top:6px;gap:8px"><button class="btn sm pri" data-act="applycat" data-id="${b.id}">Apply category</button><span class="hint">Adds this category's master sheet columns and lead sources. Nothing you already have is removed or changed.</span></div></div>
    ${isSuper() ? `<label class="f">Status<select class="sel" id="bsSt">${['active', 'onboarding', 'paused'].map(s => `<option value="${s}" ${b.status === s ? 'selected' : ''}>${cap(s)}</option>`).join('')}</select></label>` : ''}<label class="f">Colour<input class="inp" type="color" id="bsCol" value="${esc(b.color)}" style="padding:2px"></label>
    <label class="f">WhatsApp number (shown on the card)<input class="inp" id="bsPh" value="${esc(b.phone || '')}"></label><label class="f">Currency<input class="inp" id="bsCur" value="${esc(b.currency || 'INR')}" maxlength="3"></label>
    <label class="f full">Default emails on every Google Calendar meeting<textarea class="inp" id="bsMeet" style="min-height:52px">${esc(b.meetEmails || '')}</textarea></label></div>
@@ -1743,13 +1749,13 @@ const A = {
   shnew: el => { closeModal(); A.clientlogin ? A.clientlogin(el) : userModal('', el.dataset.id, 'owner'); },
   savepw: () => run(async () => { await api('PUT', '/me/password', { current: v('pwC'), password: v('pwN') }); closeModal(); }, 'Password changed'),
   homef: el => { UI.home.f = el.dataset.v; render(); },
-  addbiz: () => modal('Add business', `<div class="form"><label class="f full">Business name<input class="inp" id="nbN" placeholder="e.g. kittu"></label><label class="f">Industry<input class="inp" id="nbI" placeholder="Bags, real estate, clinic…"></label><label class="f">Status<select class="sel" id="nbS"><option value="active">Active</option><option value="onboarding">Onboarding</option><option value="paused">Paused</option></select></label><label class="f">WhatsApp number<input class="inp" id="nbP" placeholder="+91…"></label><label class="f">Colour<input class="inp" type="color" id="nbC" value="#dc2626" style="padding:2px"></label></div>
+  addbiz: () => modal('Add business', `<div class="form"><label class="f full">Business name<input class="inp" id="nbN" placeholder="e.g. kittu"></label>${catPicker('nbc', '', '')}<label class="f">Status<select class="sel" id="nbS"><option value="active">Active</option><option value="onboarding">Onboarding</option><option value="paused">Paused</option></select></label><label class="f">WhatsApp number<input class="inp" id="nbP" placeholder="+91…"></label><label class="f">Colour<input class="inp" type="color" id="nbC" value="#dc2626" style="padding:2px"></label></div>
     <div class="wsec" style="margin-top:12px"><label class="sw"><input type="checkbox" id="nbL" checked><b>Create a client login (business admin)</b></label><div class="form" style="margin-top:8px"><label class="f">Owner name<input class="inp" id="nbON" placeholder="Client's name"></label><label class="f">Email (optional)<input class="inp" id="nbOE" type="email" placeholder="client@company.com"></label></div><p class="hint" style="margin-top:6px">The login ID (for example <code>businessname.admin</code>) and a password are generated, and shown once so you can send them to your client.</p></div>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savenewbiz">Create business</button>`),
   savenewbiz: () => run(async () => {
     if (!v('nbN').trim()) throw new Error('Business name is required');
     const mk = v('nbL'), on = v('nbON').trim(), oe = v('nbOE').trim();
     if (mk && !on) throw new Error('Enter the owner name, or untick “Create a client login”');
-    const r = await api('POST', '/businesses', { name: v('nbN'), industry: v('nbI'), status: v('nbS'), phone: v('nbP'), color: v('nbC') }); putBiz(r.business); putSheet(r.sheet);
+    const cv = catVal('nbc'); if (!cv.main) throw new Error('Choose the main category'); const r = await api('POST', '/businesses', { name: v('nbN'), main: cv.main, sub: cv.sub, industry: cv.sub, status: v('nbS'), phone: v('nbP'), color: v('nbC') }); putBiz(r.business); putSheet(r.sheet);
     if (mk) { const pw = genPw(); const u = await api('POST', '/users', { name: on, email: oe, role: 'owner', businessId: r.business.id, password: pw }); S.users.push(u); render(); credModal(u, pw); }
     else { closeModal(); render(); }
     toast('Business created', r.business.name);
@@ -2763,6 +2769,22 @@ async function devicesPanel() {
   const inp = document.getElementById('devQ'); if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { UI.devq = inp.value; devicesPanel(); } });
 }
 // ---------- login / credentials panel (Super Admin + business admin) ----------
+// main category → business type picker; shows what the template adds
+function catPicker(pre, main, sub) {
+  const cats = (S && S.bizCats) || [], c = cats.find(x => x.k === main);
+  return `<label class="f">Main category<select class="sel" id="${pre}M" data-cp="1" data-pre="${pre}"><option value="">— choose —</option>${cats.map(x => `<option value="${x.k}" ${x.k === main ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label>
+   <label class="f">Business type<select class="sel" id="${pre}T" ${c ? '' : 'disabled'}>${c ? c.subs.map(x => `<option ${x === sub ? 'selected' : ''}>${esc(x)}</option>`).join('') + `<option value="__other" ${sub && !c.subs.includes(sub) ? 'selected' : ''}>Other…</option>` : '<option>Choose a main category first</option>'}</select></label>
+   <div class="full small" id="${pre}P">${c ? catPreview(c) : '<span class="muted">The category adds ready-made master sheet columns, lead sources and a Hot / Warm / Cold lead temperature.</span>'}</div>`;
+}
+function catPreview(c) {
+  const ty = { text: 'Text', number: 'Number', price: '₹', date: 'Date', select: 'Dropdown' };
+  return `<div class="muted" style="margin-bottom:4px">Master sheet columns added:</div><div class="row" style="gap:4px;flex-wrap:wrap">${c.cols.map(([n, t]) => `<span class="pill">${esc(n)} <span class="muted">· ${ty[t] || t}</span></span>`).join('')}<span class="pill"><span class="chip2 tmp-hot" style="padding:0 5px">Hot</span><span class="chip2 tmp-warm" style="padding:0 5px">Warm</span><span class="chip2 tmp-cold" style="padding:0 5px">Cold</span> lead temperature</span></div>
+   <div class="muted" style="margin:6px 0 4px">Lead sources: ${esc([...((S && S.baseSources) || []).slice(0, 6), ...c.src].join(', '))}…</div>`;
+}
+const catVal = pre => { const m = v(pre + 'M'); let t = v(pre + 'T'); if (t === '__other') t = (prompt('Business type') || '').trim(); return { main: m, sub: m ? t : '' }; };
+document.addEventListener('change', e => { const t = e.target; if (!t || !t.dataset || t.dataset.cp !== "1") return; const pre = t.dataset.pre, c = catOf(t.value), ts = document.getElementById(pre + 'T'), pv = document.getElementById(pre + 'P');
+  if (ts) { ts.disabled = !c; ts.innerHTML = c ? c.subs.map(x => `<option>${esc(x)}</option>`).join('') + '<option value="__other">Other…</option>' : '<option>Choose a main category first</option>'; }
+  if (pv) pv.innerHTML = c ? catPreview(c) : ''; });
 function credPanel(uid) {
   const u = U(uid); if (!u) return toast('User not found', '', 1);
   const b = B(u.businessId), state = u.disabled ? ['err', 'Blocked'] : u.mustChange ? ['warn', 'Must set a new password'] : ['ok', 'Active'];
@@ -2970,6 +2992,7 @@ Object.assign(A, {
   credforce: el => run(async () => { const r = await api('POST', `/users/${el.dataset.id}/credentials`, { action: 'force' }); const i = S.users.findIndex(x => x.id === r.user.id); if (i >= 0) S.users[i] = r.user; credPanel(r.user.id); }, 'They must set a new password at next sign-in'),
   credrevoke: el => run(async () => { const r = await api('POST', `/users/${el.dataset.id}/credentials`, { action: 'revoke' }); toast(`Signed out of ${r.revoked} session${r.revoked === 1 ? '' : 's'}`); loadDevs(el.dataset.id); }),
   devices: () => devicesPanel(),
+  applycat: el => run(async () => { const cv = catVal('bsc'); if (!cv.main) throw new Error('Choose the main category'); const r = await api('PUT', `/businesses/${el.dataset.id}/category`, cv); putBiz(r.business); render(); toast(r.added.length ? `Category applied · ${r.added.length} master column${r.added.length === 1 ? '' : 's'} added` : 'Category saved · its columns were already there', r.added.join(', ')); }),
   shassign: el => { closePop(); const sh = SH(el.dataset.id); if (!sh) return; UI.sha = sh.id; const rs = S.rows.filter(r => r.sheetId === sh.id), un = rs.filter(r => !r.owner).length;
     modal('Assign whole sheet — ' + sh.name, `<div class="form">
       <label class="f full">Assign to<select class="sel" id="shaO"><option value="">— choose a person —</option>${assignable(sh.businessId).map(x => `<option value="${x.id}" ${sh.assignTo === x.id ? 'selected' : ''}>${esc(x.name)} · ${esc(ROLE_N[x.role] || x.role)}</option>`).join('')}<option value="round" ${sh.assignTo === 'round' ? 'selected' : ''}>↻ Share out round-robin (business rotation)</option></select></label>
