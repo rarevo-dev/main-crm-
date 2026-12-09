@@ -783,6 +783,26 @@ function editorOpts(r, c) {
   if (d.dep && d.dep.col) { const pv = String((r.data || {})[d.dep.col] ?? ''), allow = d.dep.map[pv]; if (allow && allow.length) base = base.filter(x => allow.includes(x)); }
   return [['', ''], ...[...new Set([...base, ...(v ? [v] : [])])].map(x => [x, x]), ...(d.type === 'select' && canManage(r.businessId) ? [['__new', '+ Add new option…']] : [])];
 }
+// dropdown picker: a small card in the middle of the screen with a search box (instead of a long browser list)
+function ddCard(td, r, c) {
+  selCell(td, true); ddClose();
+  const raw = String(rawVal(r, c) ?? ''), opts = editorOpts(r, c), lab = c.l || (c.mcol && c.mcol.name) || '';
+  const ov = document.createElement('div'); ov.className = 'ddov'; ov.innerHTML = `<div class="ddcard" role="dialog"><div class="ddh"><b>${esc(lab)}</b><span class="muted small">${esc(r.name || '')}</span><button class="btn icon ghost sm" data-dd="x" aria-label="Close">×</button></div>
+   <input class="inp ddq" placeholder="Search…"><div class="ddl"></div></div>`;
+  document.body.appendChild(ov); UI.dd = { td, rid: r.id, k: c.k };
+  const L = ov.querySelector('.ddl'), q = ov.querySelector('.ddq');
+  const draw = () => { const f = q.value.trim().toLowerCase(); const vis = opts.filter(([x, l]) => !f || String(l).toLowerCase().includes(f) || String(x).startsWith('__'));
+    L.innerHTML = vis.map(([x, l], i) => `<button class="ddo ${String(x) === raw ? 'on' : ''} ${String(x).startsWith('__') ? 'add' : ''}" data-dv="${esc(x)}">${x === '' ? '<span class="muted">— Clear —</span>' : String(x).startsWith('__') ? esc(l) : `<span class="chip2 op${i % 8}">${esc(l)}</span>`}${String(x) === raw && x !== '' ? '<span class="sp"></span>✓' : ''}</button>`).join('') || '<div class="muted small" style="padding:8px">No match</div>'; };
+  draw(); q.addEventListener('input', draw); setTimeout(() => q.focus(), 0);
+  q.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); ddClose(); } if (e.key === 'Enter') { e.preventDefault(); const b = L.querySelector('.ddo:not(.add)') || L.querySelector('.ddo'); if (b) ddPick(b.dataset.dv); } });
+  ov.addEventListener('click', e => { const o = e.target.closest('.ddo'); if (o) return ddPick(o.dataset.dv); if (e.target === ov || e.target.closest('[data-dd="x"]')) ddClose(); });
+}
+function ddClose() { const o = $('.ddov'); if (o) o.remove(); UI.dd = null; }
+function ddPick(val) {
+  const D = UI.dd; ddClose(); if (!D) return; const td = D.td; if (!td || !td.isConnected) return;
+  td.classList.add('editing'); UI.editing = { td, rid: D.rid, k: D.k, html: td.innerHTML };
+  td.innerHTML = `<select class="ed"><option value="${esc(val)}" selected></option></select>`; commitEdit(false);
+}
 function startEdit(td, init) {
   if (!td || td.dataset.ro || UI.editing) return;
   if (td.dataset.k === 'owner' && !canManage((RW(td.parentElement.dataset.rid) || {}).businessId)) return toast('Only the business admin can assign records');
@@ -792,6 +812,7 @@ function startEdit(td, init) {
   const cvv = !['select', 'check', 'ro'].includes(t) && cvOf(r, c);
   if (cvv && cvv.type === 'multi') return multiPick(td, r, c, cvv);
   if (cvv) { selCell(td, true); td.classList.add('editing'); UI.editing = { td, rid: r.id, k: c.k, html: td.innerHTML }; td.innerHTML = `<select class="ed">${[['', ''], ...[...new Set([...cvOpts(cvv), ...(raw ? [String(raw)] : [])])].map(x => [x, x]), ...(cvv.type !== 'yesno' && canManage(r.businessId) ? [['__cvnew', '+ Add new option…'], ['__cvedit', '✎ Edit / rename options…']] : [])].map(([x, l]) => `<option value="${esc(x)}" ${String(x) === String(raw ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`; const el = td.querySelector('.ed'); el.focus(); try { el.showPicker && el.showPicker(); } catch (e) {} return; }
+  if (t === 'select') return ddCard(td, r, c);
   selCell(td, true); td.classList.add('editing');
   UI.editing = { td, rid: r.id, k: c.k, html: td.innerHTML };
   let h;
@@ -818,12 +839,13 @@ function mOptsModal(bid) {
     `<button class="btn" data-act="moaddcol">+ New dropdown column</button><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="mosave">Save</button>`);
   moDraw();
 }
-function moKeep() { $$('.mon').forEach(x => { const [i, j] = x.dataset.ij.split(','); UI.mo.cols[i].ops[j].n = x.value; }); $$('.mok').forEach(x => { const [i, j] = x.dataset.ij.split(','); UI.mo.cols[i].ops[j].k = x.value; }); $$('.moa').forEach(x => { UI.mo.cols[x.dataset.i].auto = x.checked; }); }
+function moKeep() { $$('.mox').forEach(x => { const [i, j] = x.dataset.ij.split(','); UI.mo.cols[i].ops[j].x = x.checked; }); $$('.mon').forEach(x => { const [i, j] = x.dataset.ij.split(','); UI.mo.cols[i].ops[j].n = x.value; }); $$('.mok').forEach(x => { const [i, j] = x.dataset.ij.split(','); UI.mo.cols[i].ops[j].k = x.value; }); $$('.moa').forEach(x => { UI.mo.cols[x.dataset.i].auto = x.checked; }); }
 function moDraw() {
   const box = $('#moBox'); if (!box) return;
   box.innerHTML = UI.mo.cols.map((c, i) => `<div class="wsec" style="margin-bottom:10px"><div class="row" style="gap:8px;margin-bottom:6px"><b>${esc(c.name)}</b><span class="muted small">${c.ops.length} options</span><span class="sp"></span><label class="sw small"><input type="checkbox" class="moa" data-i="${i}" ${c.auto ? 'checked' : ''}>Auto-detect</label></div>
-   <div style="max-height:260px;overflow:auto">${c.ops.map((o, j) => `<div class="row" style="gap:6px;margin-bottom:4px"><input class="inp mon" style="width:34%" data-ij="${i},${j}" value="${esc(o.n)}" placeholder="Name"><input class="inp mok" style="flex:1" data-ij="${i},${j}" value="${esc(o.k)}" placeholder="keywords, comma separated"><button class="btn icon ghost sm" data-act="model" data-v="${i},${j}" aria-label="Remove">×</button></div>`).join('') || '<span class="muted small">No options yet</span>'}</div>
-   <button class="btn xs" style="margin-top:4px" data-act="moadd" data-v="${i}">+ Add ${c.fx === 'product' ? 'product' : c.fx === 'category' ? 'category' : 'option'}</button></div>`).join('');
+   <div style="max-height:260px;overflow:auto">${c.ops.map((o, j) => `<div class="row" style="gap:6px;margin-bottom:4px"><input type="checkbox" class="mox" data-ij="${i},${j}" ${o.x ? 'checked' : ''} aria-label="Select"><input class="inp mon" style="width:34%" data-ij="${i},${j}" value="${esc(o.n)}" placeholder="Name"><input class="inp mok" style="flex:1" data-ij="${i},${j}" value="${esc(o.k)}" placeholder="keywords, comma separated"><button class="btn icon ghost sm" data-act="model" data-v="${i},${j}" aria-label="Remove">×</button></div>`).join('') || '<span class="muted small">No options yet</span>'}</div>
+   <div class="row" style="gap:6px;margin-top:4px"><button class="btn xs" data-act="mosel" data-v="${i}">Select all</button><button class="btn xs" data-act="mounused" data-v="${i}">Select unused</button><button class="btn xs danger" data-act="modelsel" data-v="${i}">Delete selected (${c.ops.filter(o => o.x).length})</button><span class="sp"></span>
+   <button class="btn xs" data-act="moadd" data-v="${i}">+ Add ${c.fx === 'product' ? 'product' : c.fx === 'category' ? 'category' : 'option'}</button></div></div>`).join('');
 }
 function newOptModal(r, c) {
   UI.newOpt = { rid: r.id, cid: colDef(r, c).id };
@@ -3047,6 +3069,9 @@ Object.assign(A, {
   mopts: el => mOptsModal(el.dataset.id || R.bid),
   moadd: el => { moKeep(); UI.mo.cols[+el.dataset.v].ops.push({ n: '', k: '' }); moDraw(); const L = $$(`.mon[data-ij^="${el.dataset.v},"]`); if (L.length) L[L.length - 1].focus(); },
   model: el => { moKeep(); const [i, j] = el.dataset.v.split(',').map(Number); UI.mo.cols[i].ops.splice(j, 1); moDraw(); },
+  mosel: el => { moKeep(); const c = UI.mo.cols[+el.dataset.v], all = c.ops.every(o => o.x); c.ops.forEach(o => { o.x = !all; }); moDraw(); },
+  mounused: el => { moKeep(); const c = UI.mo.cols[+el.dataset.v]; if (!c.id) return; const used = new Set(rowsOf(UI.mo.bid).map(r => String((r.m || {})[c.id] || '').trim()).filter(Boolean)); c.ops.forEach(o => { o.x = !used.has(o.n.trim()); }); moDraw(); },
+  modelsel: el => { moKeep(); const c = UI.mo.cols[+el.dataset.v], n = c.ops.filter(o => o.x).length; if (!n) return toast('Tick the ones to delete first'); c.ops = c.ops.filter(o => !o.x); moDraw(); toast(`${n} removed — click Save to keep this`); },
   moaddcol: () => { moKeep(); const n = (prompt('Name of the new dropdown column (for example Service, Brand, Size)') || '').trim(); if (!n) return; UI.mo.cols.push({ name: n, auto: true, ops: [{ n: '', k: '' }], isNew: true }); moDraw(); },
   mosave: () => run(async () => { moKeep(); const M = UI.mo, prev = mcolsOf(M.bid);
     const fix = c => { const ops = c.ops.map(o => ({ n: o.n.trim(), k: o.k.trim() })).filter(o => o.n), kw = {}; ops.forEach(o => { if (o.k) kw[o.n] = o.k; }); return { options: ops.map(o => o.n), kw, auto: c.auto }; };

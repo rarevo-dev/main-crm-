@@ -2445,7 +2445,7 @@
         const L = bb.masterCols = bb.masterCols || [];
         for (const [fx, name, type, ops] of FIXED_MC) {
           const ex = L.find(c => c.fx === fx);
-          if (ex) { if (ops && ex.type !== 'select') { ex.type = 'select'; ex.options = [...new Set([...ops, ...db.rows.filter(r => r.businessId === bb.id).map(r => String((r.m || {})[ex.id] || '').trim()).filter(Boolean)])].slice(0, 100); } continue; }
+          if (ex) { if (ops && ex.type !== 'select') { ex.type = 'select'; ex.options = ops.slice(); } continue; }
           const same = L.find(c => !c.fx && String(c.name).trim().toLowerCase() === name.toLowerCase());
           if (same) { same.fx = fx; if (ops && same.type !== 'select') { same.type = 'select'; same.options = ops.slice(); } } else L.push({ id: 'fx_' + fx, name, type, fx, ...(ops ? { options: ops.slice() } : {}) });
         }

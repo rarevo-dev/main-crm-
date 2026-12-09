@@ -1571,3 +1571,12 @@ tr.flashrow>td{animation:flashrow 2.6s ease-out}
 .chip2.tmp-hot{background:#fce8e6;color:#c5221f;font-weight:600}
 .chip2.tmp-warm{background:#fff0e6;color:#c2410c;font-weight:600}
 .chip2.tmp-cold{background:#e8f0fe;color:#1a56b8;font-weight:600}
+
+/* dropdown picker card */
+.ddov{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.18);display:flex;align-items:center;justify-content:center}
+.ddcard{width:320px;max-width:92vw;max-height:62vh;display:flex;flex-direction:column;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.18);padding:10px}
+.ddcard .ddh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.ddcard .ddh .muted{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ddcard .ddq{margin-bottom:6px}
+.ddcard .ddl{overflow:auto;display:flex;flex-direction:column;gap:2px}
+.ddo{display:flex;align-items:center;gap:6px;text-align:left;border:0;background:none;padding:6px 8px;border-radius:7px;cursor:pointer;font:inherit;color:inherit}
+.ddo:hover,.ddo.on{background:var(--soft2,#f1f5f9)}.ddo.add{color:var(--pri,#2563eb);font-weight:600}
