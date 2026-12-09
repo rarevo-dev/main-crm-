@@ -853,7 +853,10 @@
     function fixDates(r) {
       let n = 0; const b = biz(r.businessId), sh = sheet(r.sheetId);
       if (b && r.m) for (const c of b.masterCols || []) if (c.type === 'date' && r.m[c.id]) { const x = normDate(r.m[c.id]); if (x !== r.m[c.id]) { r.m[c.id] = x; n++; } }
-        else if (c.type === 'select' && r.m[c.id] && !(c.options || []).includes(r.m[c.id])) { const x = matchOpt(r.m[c.id], c.options, c.kw); if (x && x !== r.m[c.id]) { r.m[c.id] = x; n++; } }
+        else if (c.type === 'select' && r.m[c.id] && (c.options || []).length && !(c.options || []).includes(r.m[c.id])) { const x = matchOpt(r.m[c.id], c.options, c.kw);
+          if (x) { if (x !== r.m[c.id]) { r.m[c.id] = x; n++; } }
+          // text that is not one of the options (e.g. "busy", "didnt pick" in a Category column) moves to Notes; the dropdown stays empty
+          else { const t = String(r.m[c.id]).trim(), line = `${c.name}: ${t}`; if (!String(r.notes || '').includes(line)) r.notes = (r.notes ? r.notes + '\n' : '') + line; r.m[c.id] = ''; n++; } }
       if (sh && r.data && !(sh.live && sh.live.url)) for (const c of sh.columns || []) if (c.type === 'select' && typeof r.data[c.id] === 'string' && r.data[c.id] && !(c.options || []).includes(r.data[c.id])) { const x = matchOpt(r.data[c.id], c.options); if (x) { r.data[c.id] = x; n++; } }
       if (sh && r.data && !(sh.live && sh.live.url)) for (const c of sh.columns || []) if (dateLike(c) && typeof r.data[c.id] === 'string' && r.data[c.id]) { const x = normDate(r.data[c.id]); if (x !== r.data[c.id]) { r.data[c.id] = x; n++; } }
       return n;
@@ -880,6 +883,7 @@
       try { save(); } catch (e) {}
     }
     function selUpgrade() { if (db.selMig >= 1) return; db.selMig = 1; let n = 0; for (const r of db.rows) { const k = fixDates(r); if (k) { n += k; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m']); } catch (e) {} } } if (n) try { save(); } catch (e) {} }
+    function noteUpgrade() { if (db.noteMig >= 1) return; db.noteMig = 1; let n = 0; for (const r of db.rows) { const k = fixDates(r); if (k) { n += k; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m', 'notes']); } catch (e) {} } } if (n) try { save(); } catch (e) {} }
     function dateUpgrade() { if (db.dateMig >= 1) return; db.dateMig = 1; let n = 0; for (const r of db.rows) n += fixDates(r); if (n) try { save(); } catch (e) {} }
     // the day the contact first wrote on WhatsApp goes into the master Date column (India time, like every other date there); a date already typed in is kept
     function waDate(b, r, t) { const dc = (b.masterCols || []).find(c => c.fx === 'date'); if (!dc || !t || isNaN(+new Date(t))) return false; r.m = r.m || {}; if (r.m[dc.id]) return false; r.m[dc.id] = new Date(+new Date(t) + 330 * 60000).toISOString().slice(0, 10); return true; }
@@ -2604,7 +2608,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); asgUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
