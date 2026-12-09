@@ -389,7 +389,7 @@
         if (k === 'priority') { r.priority = normPrio(v) || r.priority; continue; }
         if (k === 'color') { r.color = okColor(v) ? v : ''; continue; }
         if (k === 'sheetId') { const t = sheet(v); if (t && t.businessId === r.businessId && t.id !== r.sheetId) { log(r, u, `Moved from ${sh ? sh.name : '?'} to ${t.name}`); r.sheetId = t.id; } continue; }
-        if (k === 'm' && v && typeof v === 'object') { const ok = new Set(mcols(r.businessId).map(c => c.id)); r.m = r.m || {}; for (const id in v) if (ok.has(id)) r.m[id] = String(v[id] ?? '').slice(0, 5000); continue; }
+        if (k === 'm' && v && typeof v === 'object') { const ok = new Set(mcols(r.businessId).map(c => c.id)); r.m = r.m || {}; for (const id in v) if (ok.has(id)) { r.m[id] = String(v[id] ?? '').slice(0, 5000); if (r.mAuto && u && u.id !== 'system') delete r.mAuto[id]; } continue; }
         if (k === 'note') { log(r, u, String(v)); continue; }
         if (k === 'fuDone') { if (v) { r.fuDone = now(); r.fuDoneBy = u.name; fuSync(r, u, 'done'); } continue; }
         if (k === 'pos') { const n = Number(v); if (isFinite(n)) r.pos = n; continue; }
@@ -404,7 +404,7 @@
         const ks = mChanged(r, mBefore).filter(k => !fed.has(k)); if (p.m) ks.push('m'); if (ks.length) masterBack(sh, r, ks);
       } catch (e) {} }
       // a person emptying / choosing a dropdown master column by hand is never overridden by auto-detect
-      try { if (!p.m && autoDetect(r) && sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
+      try { const fresh = [p.name, p.notes, p.email, ...Object.values(p.data || {})].filter(x => x != null && x !== '').map(x => Array.isArray(x) ? x.join(' ') : String(x)).join(' \n '); if (!p.m && autoDetect(r, fresh) && sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
       try { fixDates(r); } catch (e) {}
       r.updated = now();
       // "Edited" column: who last changed this row (layout-only changes such as row height / order / formatting do not count)
@@ -570,15 +570,24 @@
     const isWc = ch => !!ch && ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'));
     // whole-word match, plural "s" / "es" allowed: "bags" matches "bag", "bagpack" does not
     const hasWord = (t, w) => { for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) { if (isWc(t[i - 1])) continue; const e = i + w.length; if (!isWc(t[e]) || (t[e] === 's' && !isWc(t[e + 1])) || (t[e] === 'e' && t[e + 1] === 's' && !isWc(t[e + 2]))) return i; } return -1; };
-    function autoDetect(r) {
-      const b = biz(r.businessId); if (!b || !b.masterCols) return false; let ch = false, text = null;
-      for (const c of b.masterCols) { if (c.type !== 'select' || c.auto === false || c.fx === 'temp' || !(c.options || []).length) continue; r.m = r.m || {}; if (String(r.m[c.id] || '').trim()) continue;
-        if (text == null) { const sh = sheet(r.sheetId), mp = (sh && sh.master && sh.master.map) || {}; text = [r.name, r.notes, r.email, ...Object.entries(r.data || {}).filter(([k]) => !String(mp[k] || '').startsWith('m:')).map(e => e[1]), ...Object.entries(r.m || {}).filter(([id]) => !b.masterCols.some(x => x.id === id && x.type === 'select')).map(e => e[1]), sh ? sh.name : ''].map(x => String(x ?? '')).join(' \n ').toLowerCase(); }
-        if (!text.trim()) return false;
-        // several options match: the one mentioned first in the text wins ("furniture shop" → furniture, not shop)
-        let best = null, at = Infinity, bl = 0; for (const op of c.options) { if (!Object.prototype.hasOwnProperty.call(c.kw || {}, op)) continue; const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
-          for (const w of ws) { const i = hasWord(text, w); if (i >= 0 && (i < at || (i === at && w.length > bl))) { at = i; best = op; bl = w.length; } } }
-        if (best) { r.m[c.id] = best; ch = true; } }
+    // text of a row that auto-detect reads (sheet cells that feed master columns are left out)
+    function rowText(r, b) { const sh = sheet(r.sheetId), mp = (sh && sh.master && sh.master.map) || {};
+      return [r.name, r.notes, r.email, ...Object.entries(r.data || {}).filter(([k]) => !String(mp[k] || '').startsWith('m:')).map(e => e[1]), ...Object.entries(r.m || {}).filter(([id]) => !b.masterCols.some(x => x.id === id && x.type === 'select')).map(e => e[1]), (sh && sh.name) || ''].map(v => Array.isArray(v) ? v.join(' ') : String(v ?? '')).join(' \n ').toLowerCase(); }
+    // the option of column c that the text mentions first (longer keyword wins a tie: "video editor" over "video")
+    function bestOpt(c, text) { if (!text || !text.trim()) return null; let best = null, at = Infinity, bl = 0;
+      for (const op of c.options || []) { if (!Object.prototype.hasOwnProperty.call(c.kw || {}, op)) continue; const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
+        for (const w of ws) { const i = hasWord(text, w); if (i >= 0 && (i < at || (i === at && w.length > bl))) { at = i; best = op; bl = w.length; } } }
+      return best; }
+    // fills empty dropdown master columns from the row's words. A value auto-detect set itself (r.mAuto) follows new text:
+    // `fresh` = the words just typed / synced, tried first, so "… 05/11/2026 web" moves the row to Website. A value a person
+    // picked by hand is never changed.
+    function autoDetect(r, fresh) {
+      const b = biz(r.businessId); if (!b || !b.masterCols) return false; let ch = false, text = null; const fr = String(fresh || '').toLowerCase();
+      for (const c of b.masterCols) { if (c.type !== 'select' || c.auto === false || c.fx === 'temp' || !(c.options || []).length) continue; r.m = r.m || {};
+        const cur = String(r.m[c.id] || '').trim(), auto = !!(r.mAuto && r.mAuto[c.id]); if (cur && !(auto && fr)) continue;
+        let best = fr ? bestOpt(c, fr) : null;
+        if (!best && !cur) { if (text == null) text = rowText(r, b); best = bestOpt(c, text); }
+        if (best && best !== cur) { r.m[c.id] = best; (r.mAuto = r.mAuto || {})[c.id] = 1; ch = true; } }
       return ch;
     }
     function detectAll(x) { let n = 0; for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { if (autoDetect(r)) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); } } return n; }
@@ -838,6 +847,12 @@
       for (const sh of db.sheets) { const bb = biz(sh.businessId), dc = bb && (bb.masterCols || []).find(c => c.fx === 'date'); if (!dc || !sh.master || !sh.master.map || sh.master.on === false) continue;
         const map = sh.master.map; if (Object.values(map).includes('m:' + dc.id)) continue; const col = (sh.columns || []).find(c => /^\s*(date|lead date|enquiry date|date of enquiry)\s*$/i.test(c.name) && !map[c.id]); if (!col) continue;
         map[col.id] = 'm:' + dc.id; sh.master.raw = true; for (const r of db.rows) if (r.sheetId === sh.id) { r.m = r.m || {}; const v = (r.data || {})[col.id]; if (v && !r.m[dc.id]) { r.m[dc.id] = normDate(v); r.updated = now(); } } }
+      try { save(); } catch (e) {}
+    }
+    function autoMarkUpgrade() {
+      if (db.autoMig >= 1) return; db.autoMig = 1;
+      for (const r of db.rows) { const b = biz(r.businessId); if (!b || !b.masterCols || !r.m) continue; let text = null;
+        for (const c of b.masterCols) { if (c.type !== 'select' || c.fx === 'temp' || !r.m[c.id]) continue; if (text == null) text = rowText(r, b); if (bestOpt(c, text) === r.m[c.id]) (r.mAuto = r.mAuto || {})[c.id] = 1; } }
       try { save(); } catch (e) {}
     }
     function dateUpgrade() { if (db.dateMig >= 1) return; db.dateMig = 1; let n = 0; for (const r of db.rows) n += fixDates(r); if (n) try { save(); } catch (e) {} }
@@ -2542,7 +2557,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
