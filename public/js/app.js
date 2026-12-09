@@ -1351,6 +1351,30 @@ function vClients(b) {
    ${!L.length ? '<div class="card"><div class="empty">No won clients yet — open a lead and press <b>Mark converted</b>.</div></div>' : mode === 'cards' ? `<div class="clcards">${L.map(card).join('')}</div>` : `<div class="cllist">${L.map(row).join('')}</div>`}`;
 }
 
+// category report (product sales, bookings, enquiries…) — Marketing & Advertising and businesses with no category keep the general report only
+function catRep(b, Rp) {
+  const c = catOf(b.mainCat), R0 = c && c.rep; if (!R0) return '';
+  const mc = mcolsOf(b.id), col = n => mc.find(x => String(x.name).trim().toLowerCase() === n.toLowerCase());
+  const get = (r, n) => { const x = col(n); return x ? String((r.m || {})[x.id] ?? '').trim() : ''; };
+  const vc = col(R0.val), cur = b.currency;
+  const amt = r => { const n = vc ? parseFloat(String((r.m || {})[vc.id] ?? '').replace(/[^\d.]/g, '')) : NaN; return r.status === 'Won' && r.price ? +r.price : isNaN(n) ? 0 : n; };
+  const all = [...new Map([...Rp.added, ...Rp.won, ...Rp.lost].map(r => [r.id, r])).values()];
+  const grpBy = n => { const m = new Map(); for (const r of all) { const k = get(r, n) || '(not filled)'; const o = m.get(k) || { name: k, a: 0, w: 0, v: 0, pv: 0 }; if (Rp.added.includes(r)) o.a++; if (Rp.won.includes(r)) { o.w++; o.v += amt(r); } else if (r.status !== 'Lost') o.pv += amt(r); m.set(k, o); }
+    return [...m.values()].sort((x, y) => (x.name === '(not filled)') - (y.name === '(not filled)') || y.w - x.w || y.v - x.v || y.a - x.a); };
+  const sold = Rp.won.length, sv = sum(Rp.won, amt), pipeV = sum(all.filter(r => !['Won', 'Lost'].includes(r.status)), amt);
+  const items = grpBy(R0.item), top = items.find(x => x.name !== '(not filled)' && x.w), maxW = Math.max(1, ...items.map(x => x.w));
+  const table = (rows, h) => `<table class="t stk"><thead><tr><th>${esc(h)}</th><th class="num">${esc(R0.unit)}</th><th class="num">Sold / won</th><th class="num">Sales value</th><th class="num">In pipeline</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${num(x.a)}</td><td class="num"><b>${num(x.w)}</b></td><td class="num">${money(x.v, cur)}</td><td class="num muted">${money(x.pv, cur)}</td></tr>`).join('') || `<tr><td colspan="5" class="muted">No records in this period</td></tr>`}</tbody></table>`;
+  const pipe = R0.pipe && col(R0.pipe) ? grpBy(R0.pipe) : null;
+  return `<div class="card" style="margin-bottom:12px;border-left:3px solid var(--pri)"><div class="ch" style="margin-bottom:8px"><h2>${esc(c.n)} report</h2><span class="pill">${esc(b.subCat || c.n)}</span><span class="sp"></span><span class="muted small">${esc(Rp.label)}</span></div>
+   <div class="kpis"><div class="kpi"><small>${esc(R0.unit)} in period</small><b>${num(Rp.added.length)}</b><span>new records added</span></div><div class="kpi"><small>Sold / won</small><b>${num(sold)}</b><span>${num(Rp.lost.length)} lost · win rate ${Rp.rate}</span></div>
+    <div class="kpi"><small>Sales value</small><b>${money(sv, cur)}</b><span>${sold ? money(sv / sold, cur) + ' average' : 'no sales yet'}</span></div><div class="kpi"><small>In pipeline</small><b>${money(pipeV, cur)}</b><span>${esc(R0.val)} of open records</span></div>
+    <div class="kpi"><small>Top ${esc(R0.item.toLowerCase())}</small><b style="font-size:17px">${esc(top ? top.name : '—')}</b><span>${top ? num(top.w) + ' sold · ' + money(top.v, cur) : 'fill the ' + esc(R0.item) + ' column'}</span></div></div>
+   <h3 style="margin:12px 0 6px">Best-selling ${esc(R0.item.toLowerCase())}</h3>
+   <div class="stack" style="gap:4px">${items.filter(x => x.name !== '(not filled)').slice(0, 8).map(x => `<div class="row" style="gap:8px"><span style="width:180px" class="small">${esc(x.name)}</span><div style="flex:1;background:var(--soft2);border-radius:4px;height:14px"><div style="width:${Math.round(x.w / maxW * 100)}%;background:var(--pri);height:14px;border-radius:4px"></div></div><span class="small" style="width:150px;text-align:right"><b>${num(x.w)}</b> sold · ${money(x.v, cur)}</span></div>`).join('') || '<span class="muted small">Nothing sold in this period yet.</span>'}</div>
+   ${pipe ? `<h3 style="margin:14px 0 6px">By ${esc(R0.pipe)}</h3><div class="row" style="gap:6px;flex-wrap:wrap">${pipe.map((x, i) => `<span class="chip2 op${i % 8}" style="padding:4px 10px">${esc(x.name)} <b>${num(x.a + (x.a ? 0 : x.w))}</b></span>`).join('')}</div>` : ''}
+   <div class="g2" style="margin-top:12px"><div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(R0.item)}</h3><div class="scroll">${table(items, R0.item)}</div></div>${(R0.more || []).filter(col).map(n => `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(n)}</h3><div class="scroll">${table(grpBy(n), n)}</div></div>`).join('')}</div>
+  </div><h2 style="margin:4px 0 8px">General report</h2>`;
+}
 function vRep(b) {
   const Rp = report(b), u = UI.rep, cur = b.currency;
   const sel = (f, list) => `<select class="sel" data-act="rf" data-v="${f}">${list.map(([x, l]) => `<option value="${esc(x)}" ${u[f] === x ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -1359,7 +1383,7 @@ function vRep(b) {
   return `<div class="toolbar" style="padding-top:0">${sel('range', [['week', 'This week'], ['lastweek', 'Last week'], ['month', 'This month'], ['lastmonth', 'Last month'], ['all', 'All time'], ['custom', 'Custom dates']])}
    ${u.range === 'custom' ? `<input class="inp" type="date" data-act="rf" data-v="from" value="${esc(u.from)}"><input class="inp" type="date" data-act="rf" data-v="to" value="${esc(u.to)}">` : ''}${canManage(b.id) ? sel('ow', [['', 'All POCs'], ['-', 'Unassigned'], ...assignable(b.id).map(x => [x.id, x.name])]) : ''}
    <span class="sp"></span><button class="btn sm" data-act="repcopy" data-id="${b.id}">Copy</button><button class="btn sm pri" data-act="repcsv" data-id="${b.id}">${ic('down')}Download report</button></div>
-  <div class="kpis"><div class="kpi"><small>${esc(Rp.label)} · records added</small><b>${num(Rp.added.length)}</b><span>${esc(fDs(Rp.from) || 'start')} – ${esc(fDs(Rp.to))}</span></div><div class="kpi"><small>Won · closed or converted</small><b>${num(Rp.won.length)}</b><span>${num(Rp.lost.length)} lost · win rate ${Rp.rate}</span></div><div class="kpi"><small>Revenue</small><b>${money(Rp.rev, cur)}</b><span>deal value of these wins</span></div>
+  ${catRep(b, Rp)}  <div class="kpis"><div class="kpi"><small>${esc(Rp.label)} · records added</small><b>${num(Rp.added.length)}</b><span>${esc(fDs(Rp.from) || 'start')} – ${esc(fDs(Rp.to))}</span></div><div class="kpi"><small>Won · closed or converted</small><b>${num(Rp.won.length)}</b><span>${num(Rp.lost.length)} lost · win rate ${Rp.rate}</span></div><div class="kpi"><small>Revenue</small><b>${money(Rp.rev, cur)}</b><span>deal value of these wins</span></div>
    <div class="kpi"><small>Meta spend</small><b>${money(Rp.spend, cur)}</b><span>${Rp.metaAdded ? money(Rp.spend / Rp.metaAdded, cur) + ' per Meta lead' : 'no Meta leads'}</span></div><div class="kpi"><small>Email marketing cost</small><b>${money(Rp.ecost, cur)}</b><span>${Rp.emailAdded} email leads in CRM</span></div><div class="kpi"><small>Revenue ÷ marketing cost</small><b>${Rp.spend + Rp.ecost ? (Rp.rev / (Rp.spend + Rp.ecost)).toFixed(2) + '×' : '—'}</b><span>revenue ÷ (Meta + email cost) — not profit ROI</span></div></div>
    ${(() => { const inP = t => t && (!Rp.from || t >= Rp.from) && (!Rp.to || t <= Rp.to), C = V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active' && inP(c.at) && (!u.ow || (u.ow === '-' ? !c.by : c.by === u.ow))), ids = new Set(C.map(c => c.id));
      const val = sum(C, c => c.value || 0), rec = sum(C, c => c.paidFull ? (c.value || 0) : (c.payInit || 0)), cm = V8L(S.comms).filter(x => ids.has(x.convId) && !['Rejected', 'Reversed'].includes(x.status)), wt = V8L(S.rows).filter(r => r.businessId === b.id && r.status === 'Won').length - V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active').length;
@@ -2778,6 +2802,7 @@ function catPicker(pre, main, sub) {
 }
 function catPreview(c) {
   const ty = { text: 'Text', number: 'Number', price: '₹', date: 'Date', select: 'Dropdown' };
+  if (c.same) return `<div class="muted">Keeps the current default master sheet, reports and layout — nothing extra is added. Lead temperature (Hot / Warm / Cold) and lead sources: ${esc([...((S && S.baseSources) || []), ...c.src].join(', '))}.</div>`;
   return `<div class="muted" style="margin-bottom:4px">Master sheet columns added:</div><div class="row" style="gap:4px;flex-wrap:wrap">${c.cols.map(([n, t]) => `<span class="pill">${esc(n)} <span class="muted">· ${ty[t] || t}</span></span>`).join('')}<span class="pill"><span class="chip2 tmp-hot" style="padding:0 5px">Hot</span><span class="chip2 tmp-warm" style="padding:0 5px">Warm</span><span class="chip2 tmp-cold" style="padding:0 5px">Cold</span> lead temperature</span></div>
    <div class="muted" style="margin:6px 0 4px">Lead sources: ${esc([...((S && S.baseSources) || []).slice(0, 6), ...c.src].join(', '))}…</div>`;
 }
