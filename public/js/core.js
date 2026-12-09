@@ -782,7 +782,7 @@
           let ex = byPhone.get(d);
           if (!ex && dm.match.includes('phone')) ex = db.rows.find(r => r.businessId === b.id && digits(r.phone) === d) || null;
           const wa = { msg: c.lastMessage || '', at: c.lastAt || null, auto: c.automation || c.flow || c.automationName || '' };
-          if (ex && dm.mode !== 'new') {
+          if (ex && dm.mode !== 'new') { if (waDate(b, ex, c.firstAt || c.lastAt)) ex.updated = now();
             if (!ex.wa || ex.wa.at !== wa.at || ex.wa.msg !== wa.msg || (!ex.name && c.name)) {
               if (ex.wa && ex.wa.msg && ex.wa.at !== wa.at) log(ex, WEB_SYS, 'Earlier WhatsApp message: ' + String(ex.wa.msg).slice(0, 200));
               ex.wa = wa; if ((!ex.name || ex.name === ex.phone) && c.name) ex.name = c.name; ex.updated = now(); updated++;
@@ -790,7 +790,7 @@
             continue;
           }
           const r = makeRow(sh, { name: c.name || '', phone: c.number, source: 'WhatsApp', added: c.firstAt || c.lastAt || null, ref: 'wa:' + d, wa }, WEB_SYS);
-          db.rows.push(r); byPhone.set(d, r); added++;
+          waDate(b, r, c.firstAt || c.lastAt); db.rows.push(r); byPhone.set(d, r); added++;
         } catch (e) { failed.push({ c, err: e.message }); }
       }
       b.waFailed = failed.slice(0, 500).map(f => ({ number: f.c.number || '', name: f.c.name || '', lastMessage: f.c.lastMessage || '', lastAt: f.c.lastAt || null, err: f.err, at: now() }));
@@ -798,6 +798,8 @@
       return { added, updated, failed: failed.length };
     }
     const WEB_SYS = { id: 'system', name: 'WhatsApp sync', role: 'super', businessId: '' };
+    // the day the contact first wrote on WhatsApp goes into the master Date column (India time, like every other date there); a date already typed in is kept
+    function waDate(b, r, t) { const dc = (b.masterCols || []).find(c => c.fx === 'date'); if (!dc || !t || isNaN(+new Date(t))) return false; r.m = r.m || {}; if (r.m[dc.id]) return false; r.m[dc.id] = new Date(+new Date(t) + 330 * 60000).toISOString().slice(0, 10); return true; }
     on('POST', '/businesses/:id/rarevo/retry', (u, p) => {
       const x = manage(u, p.id); const list = (x.waFailed || []).map(f => ({ number: f.number, name: f.name, lastMessage: f.lastMessage, lastAt: f.lastAt }));
       need(list.length, 400, 'No failed records to retry');
@@ -2472,6 +2474,12 @@
       try { save(); } catch (e) {}
     }
     // upgrade 2: careful industry keywords; category template options get the tested keywords; same option in other casing ("website") is merged into the template one ("Website")
+    // upgrade 3: WhatsApp contacts already in the CRM get their Date from when they first wrote
+    function waDateUpgrade() {
+      if (db.waDateMig >= 1) return; db.waDateMig = 1;
+      for (const r of db.rows) { const sh = sheet(r.sheetId), b = biz(r.businessId); if (!b || !(String(r.ref || '').startsWith('wa:') || (sh && sh.source === 'whatsapp'))) continue; if (waDate(b, r, r.added || (r.wa && r.wa.at))) { if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); } }
+      try { save(); } catch (e) {}
+    }
     function kwUpgrade2() {
       if (db.kwMig >= 2) return; kwUpgrade(); db.kwMig = 2;
       for (const bb of db.businesses) {
@@ -2490,7 +2498,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
