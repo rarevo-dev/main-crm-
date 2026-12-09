@@ -36,7 +36,8 @@
       prods: ['Birthday cake', 'Catering', 'Party booking', 'Table booking', 'Coffee', 'Pizza'],
       cols: [T('Order value', 'price'), T('Order type', 'select', ['Dine-in', 'Takeaway', 'Delivery', 'Catering', 'Party booking'])], rep: { unit: 'Orders', val: 'Order value', pipe: 'Order type' } },
     { k: 'marketing', n: 'Marketing & Advertising', subs: ['Digital Marketing', 'SEO', 'Social Media', 'Ads'], src: ['LinkedIn', 'Justdial', 'Clutch', 'Upwork'], same: 1,
-      cats: { Website: 'website,web site,web,landing page,wordpress,shopify,ecommerce site,web design,domain', 'Digital Marketing': 'digital marketing,marketing,branding,logo,content,video,shoot', SEO: 'seo,google ranking,ranking,keyword,keywords,backlink,google my business,gmb', 'Social Media': 'social media,instagram,facebook page,reels,posts,youtube,linkedin page', Ads: 'ads,meta ads,facebook ads,google ads,ppc,campaign,leads campaign,performance marketing' },
+      // tested on real marketing-agency leads: call results (busy, junk, no response) match nothing and stay empty
+      cats: { Website: 'website,websites,webiste,websiste,web site,web development,wordpress,landing page,ecommerce site,e-commerce,domain,hosting,web design', 'Digital Marketing': 'digital marketing,marketing,lead generation,promotion,promotions,performance marketing,seo,google ranking', 'Meta / Google Ads': 'meta ads,facebook ads,instagram ads,google ads,ad campaign,ads campaign,ppc,paid ads', 'Social Media': 'social media,instagram,reels,ugc,content creation,page management,facebook page,youtube channel,insta page', 'Design & Branding': 'graphic design,logo,branding,brand identity,poster,brochure,catalog design,design', Video: 'video shoot,ad film,product video,videos,video', 'App Development': 'mobile app,app development,android app,ios app,application development,software', 'Job / Collaboration': 'looking for job,job vacancy,job,jobs,freelance,freelancer,video editor,video editing,editor,developer,internship,hiring,resume,collaborate,collaboration', 'Bag enquiry': 'bag,bags,tote,sling,wallet,handbag,purse,clutch' },
       prods: ['Website', 'SEO', 'Social media management', 'Meta Ads', 'Google Ads', 'Branding'],
       pkw: { Website: 'website,landing page,wordpress,shopify', SEO: 'seo,ranking,google ranking,keywords', 'Social media management': 'social media,instagram,reels,posts,facebook page', 'Meta Ads': 'meta ads,facebook ads,instagram ads,leads campaign', 'Google Ads': 'google ads,ppc,search ads', Branding: 'branding,logo,brand identity' },
       cols: [], rep: { unit: 'Leads' } },
@@ -83,9 +84,8 @@
   ];
   const TEMP_OPTS = ['Hot', 'Warm', 'Cold'];
   const IND_OPTS = BIZ_CATS.map(c => c.n);
-  // a keyword shared by two industries (furniture: Manufacturing and Home & Interior) stays only with the later one
-  const IND_KW = (() => { const L = BIZ_CATS.map(c => [c.n, c.k === 'marketing' ? ['marketing agency', 'advertising agency', 'digital agency'] : [...new Set([...c.subs, ...Object.values(c.cats || {}).join(',').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 2 && !['web', 'ads', 'app', 'top'].includes(x)))]]);
-    return Object.fromEntries(L.map(([n, ws], i) => [n, ws.filter(w => !L.slice(i + 1).some(([, w2]) => w2.includes(w))).join(',')])); })();   // lead temperature, every business
+  // Business (the lead's industry): specific business words only — generic words (sale, service, phone, job) gave wrong matches on real leads
+  const IND_KW = {"Fashion & Lifestyle": "fashion,boutique,clothing,garments shop,saree,sarees,kurti,dresses,handbag,handbags,footwear,jewellery,jewelry,silver jewellery", "Beauty & Cosmetics": "salon,beauty parlour,parlour,beauty clinic,skincare,cosmetics,makeup artist,perfume,perfumes,pefumes", "Electronics": "electronics,mobile shop,mobile store,laptop,laptops,gadgets,computer shop", "Food & Beverage": "restaurant,restaurants,cafe,bakery,cake shop,cakes,food business,catering,herbal tea,tea,coffee,sweets,cloud kitchen,farms", "Marketing & Advertising": "marketing agency,advertising agency,digital agency,media agency", "Real Estate": "real estate,realty,realtor,property,properties,plots,villas,apartments,builder,builders,construction,flats", "Education": "school,college,coaching,academy,tuition,tuitions,institute,education,courses,skill development", "Healthcare": "clinic,hospital,doctor,dental,diagnostic,diagnostics,pharmacy,physiotherapy,healthcare", "Automotive": "car dealer,cars,bike showroom,automobile,automobiles,garage,car rental,car wash,two wheeler", "Travel & Tourism": "travel,travels,tours,tourism,holiday packages,visa,hotel,hotels,resort,bus rentals,tempo travels", "Logistics": "logistics,courier,transport,transportation,packers,movers,cargo", "Manufacturing": "manufacturing,manufacturer,factory,industries,industrial,machines,machinery,chemicals,chem,cabins,sterilization", "Retail & Wholesale": "kirana,supermarket,wholesale,distributor,distributors,trading,stationery,xerox,general store", "Professional Services": "consultancy,consulting,chartered accountant,lawyer,advocate,legal,gst,accounting,recruitment,event planning,events,franchise,franchises", "Home & Interior": "interior,interiors,furniture,sofa,decor,modular kitchen,home decor,recliners"};   // lead temperature, every business
 
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
   const digits = p => String(p || '').replace(/\D/g, '').slice(-10);
@@ -544,8 +544,8 @@
         if (text == null) { const sh = sheet(r.sheetId), mp = (sh && sh.master && sh.master.map) || {}; text = [r.name, r.notes, r.email, ...Object.entries(r.data || {}).filter(([k]) => !String(mp[k] || '').startsWith('m:')).map(e => e[1]), ...Object.entries(r.m || {}).filter(([id]) => !b.masterCols.some(x => x.id === id && x.type === 'select')).map(e => e[1]), sh ? sh.name : ''].map(x => String(x ?? '')).join(' \n ').toLowerCase(); }
         if (!text.trim()) return false;
         // several options match: the one mentioned first in the text wins ("furniture shop" → furniture, not shop)
-        let best = null, at = Infinity; for (const op of c.options) { if (!Object.prototype.hasOwnProperty.call(c.kw || {}, op)) continue; const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
-          for (const w of ws) { const i = hasWord(text, w); if (i >= 0 && i < at) { at = i; best = op; } } }
+        let best = null, at = Infinity, bl = 0; for (const op of c.options) { if (!Object.prototype.hasOwnProperty.call(c.kw || {}, op)) continue; const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
+          for (const w of ws) { const i = hasWord(text, w); if (i >= 0 && (i < at || (i === at && w.length > bl))) { at = i; best = op; bl = w.length; } } }
         if (best) { r.m[c.id] = best; ch = true; } }
       return ch;
     }
@@ -2465,9 +2465,26 @@
       for (const bb of db.businesses) { for (const c of bb.masterCols || []) { if (c.type !== 'select' || c.fx === 'temp') continue; c.kw = c.kw || {}; for (const o of c.options || []) if (known.has(o) && !(o in c.kw)) c.kw[o] = o.toLowerCase(); } try { detectAll(bb); } catch (e) {} }
       try { save(); } catch (e) {}
     }
+    // upgrade 2: careful industry keywords; category template options get the tested keywords; same option in other casing ("website") is merged into the template one ("Website")
+    function kwUpgrade2() {
+      if (db.kwMig >= 2) return; kwUpgrade(); db.kwMig = 2;
+      for (const bb of db.businesses) {
+        const L = bb.masterCols || [], bz = L.find(c => c.fx === 'business'), ct = L.find(c => c.fx === 'category'), cat = BIZ_CATS.find(c => c.k === bb.mainCat);
+        if (bz && bz.type === 'select') { if (!(bz.options || []).length) bz.options = IND_OPTS.slice(); bz.kw = bz.kw || {}; for (const o of bz.options) if (IND_KW[o]) bz.kw[o] = IND_KW[o]; }
+        if (ct && ct.type === 'select' && cat && cat.cats) {
+          const tpl = Object.keys(cat.cats), opts = ct.options || [], ren = {};
+          for (const o of opts) { const t = tpl.find(x => x.toLowerCase() === String(o).toLowerCase() && x !== o); if (t) ren[o] = t; }
+          ct.options = [...new Set([...opts.map(o => ren[o] || o), ...tpl])]; ct.kw = ct.kw || {}; for (const o in ren) delete ct.kw[o];
+          for (const t of tpl) ct.kw[t] = cat.cats[t]; if (ct.auto === undefined) ct.auto = true;
+          if (Object.keys(ren).length) for (const r of db.rows) if (r.businessId === bb.id && r.m && ren[r.m[ct.id]]) { r.m[ct.id] = ren[r.m[ct.id]]; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); }
+        }
+        try { detectAll(bb); } catch (e) {}
+      }
+      try { save(); } catch (e) {}
+    }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade();
+        ensureFixed(); kwUpgrade2();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
