@@ -16,37 +16,70 @@
   // cols: [name, type, options?]  (type: text | number | price | date | select).  src: lead sources added for this category.
   const T = (n, t, o) => o ? [n, t, o] : [n, t];
   const BASE_SRC = ['WhatsApp', 'Meta Ads', 'Instagram', 'Facebook', 'Google Ads', 'Website', 'Referral', 'Walk-in', 'Phone call', 'Email', 'Manual', 'Import'];
+  // cats: Category dropdown options → keywords (the option name itself always matches); prods: Product / service options.
+  // cols: only a couple of extra columns per category (value + stage); rep: how the category report reads.
   const BIZ_CATS = [
     { k: 'fashion', n: 'Fashion & Lifestyle', subs: ['Dresses', 'Bags', 'Shoes', 'Jewellery', 'Boutique'], src: ['Amazon', 'Flipkart', 'Meesho', 'Myntra', 'Shopify store'],
-      cols: [T('Product', 'text'), T('Size', 'select', ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free size']), T('Colour', 'text'), T('Order value', 'price'), T('Order status', 'select', ['Enquiry', 'Order placed', 'Shipped', 'Delivered', 'Returned', 'Cancelled']), T('Payment', 'select', ['COD', 'Prepaid', 'Partial']), T('City', 'text')], rep: { unit: 'Orders', item: 'Product', val: 'Order value', pipe: 'Order status', more: ['Size', 'Payment', 'City'] } },
+      cats: { Dresses: 'dress,kurti,saree,gown,lehenga,top,jeans,shirt,tshirt,t-shirt', Bags: 'bag,tote,sling,backpack,clutch,purse,handbag,wallet', Shoes: 'shoe,sneaker,sandal,heel,slipper,boot,footwear', Jewellery: 'jewellery,jewelry,ring,necklace,earring,bangle,bracelet,chain,pendant', Boutique: 'boutique,designer,stitching,tailor,custom' },
+      prods: ['Tote bag', 'Sling bag', 'Backpack', 'Clutch', 'Handbag', 'Kurti', 'Saree', 'Sneakers', 'Earrings'],
+      cols: [T('Order value', 'price'), T('Order status', 'select', ['Enquiry', 'Order placed', 'Shipped', 'Delivered', 'Returned', 'Cancelled'])], rep: { unit: 'Orders', val: 'Order value', pipe: 'Order status' } },
     { k: 'beauty', n: 'Beauty & Cosmetics', subs: ['Skincare', 'Makeup', 'Salon', 'Perfumes'], src: ['Nykaa', 'Amazon', 'Justdial', 'Google Maps'],
-      cols: [T('Service / product', 'text'), T('Skin / hair type', 'select', ['Normal', 'Dry', 'Oily', 'Combination', 'Sensitive']), T('Appointment date', 'date'), T('Order value', 'price'), T('City', 'text')], rep: { unit: 'Orders / bookings', item: 'Service / product', val: 'Order value', more: ['Skin / hair type', 'City'] } },
+      cats: { Skincare: 'skin,skincare,serum,cream,facewash,face wash,sunscreen,moisturizer,acne', Makeup: 'makeup,lipstick,foundation,kajal,mascara,bridal makeup', Salon: 'salon,haircut,hair,facial,waxing,spa,manicure,pedicure,threading', Perfumes: 'perfume,fragrance,deo,deodorant,attar,body mist' },
+      prods: ['Facial', 'Haircut', 'Bridal makeup', 'Serum', 'Sunscreen', 'Lipstick', 'Perfume'],
+      cols: [T('Order value', 'price'), T('Appointment date', 'date')], rep: { unit: 'Orders / bookings', val: 'Order value' } },
     { k: 'electronics', n: 'Electronics', subs: ['Mobiles', 'Laptops', 'Gadgets'], src: ['Amazon', 'Flipkart', 'Justdial', 'Google Maps'],
-      cols: [T('Product / model', 'text'), T('Brand', 'text'), T('Budget', 'price'), T('Purchase type', 'select', ['New', 'Exchange', 'EMI', 'Repair']), T('Warranty', 'select', ['In warranty', 'Out of warranty', 'Extended']), T('City', 'text')], rep: { unit: 'Orders', item: 'Product / model', val: 'Budget', pipe: 'Purchase type', more: ['Brand', 'Warranty', 'City'] } },
+      cats: { Mobiles: 'mobile,phone,iphone,samsung,redmi,oneplus,vivo,oppo,smartphone', Laptops: 'laptop,macbook,notebook,dell,hp,lenovo,asus,acer', Gadgets: 'gadget,earbuds,headphone,smartwatch,watch,speaker,charger,tablet,ipad,camera' },
+      prods: ['iPhone', 'Samsung phone', 'Laptop', 'MacBook', 'Earbuds', 'Smartwatch'],
+      cols: [T('Budget', 'price'), T('Purchase type', 'select', ['New', 'Exchange', 'EMI', 'Repair'])], rep: { unit: 'Orders', val: 'Budget', pipe: 'Purchase type' } },
     { k: 'food', n: 'Food & Beverage', subs: ['Restaurants', 'Cafes', 'Bakeries'], src: ['Zomato', 'Swiggy', 'Google Maps', 'Justdial'],
-      cols: [T('Order type', 'select', ['Dine-in', 'Takeaway', 'Delivery', 'Catering', 'Party booking']), T('Guests', 'number'), T('Event date', 'date'), T('Order value', 'price'), T('Area', 'text')], rep: { unit: 'Orders', item: 'Order type', val: 'Order value', more: ['Area'] } },
-    { k: 'marketing', n: 'Marketing & Advertising', subs: ['Digital Marketing', 'SEO', 'Social Media', 'Ads'], src: ['LinkedIn', 'Justdial', 'Clutch', 'Upwork'],
-      cols: [], same: 1 },
+      cats: { Restaurants: 'restaurant,dinner,lunch,biryani,thali,party,catering,buffet', Cafes: 'cafe,coffee,tea,shake,sandwich,pizza,burger', Bakeries: 'bakery,cake,pastry,cookies,bread,birthday cake,cupcake' },
+      prods: ['Birthday cake', 'Catering', 'Party booking', 'Table booking', 'Coffee', 'Pizza'],
+      cols: [T('Order value', 'price'), T('Order type', 'select', ['Dine-in', 'Takeaway', 'Delivery', 'Catering', 'Party booking'])], rep: { unit: 'Orders', val: 'Order value', pipe: 'Order type' } },
+    { k: 'marketing', n: 'Marketing & Advertising', subs: ['Digital Marketing', 'SEO', 'Social Media', 'Ads'], src: ['LinkedIn', 'Justdial', 'Clutch', 'Upwork'], same: 1,
+      cats: { Website: 'website,web site,web,landing page,wordpress,shopify,ecommerce site,web design,domain', 'Digital Marketing': 'digital marketing,marketing,branding,logo,content,video,shoot', SEO: 'seo,google ranking,ranking,keyword,keywords,backlink,google my business,gmb', 'Social Media': 'social media,instagram,facebook page,reels,posts,youtube,linkedin page', Ads: 'ads,meta ads,facebook ads,google ads,ppc,campaign,leads campaign,performance marketing' },
+      prods: ['Website', 'SEO', 'Social media management', 'Meta Ads', 'Google Ads', 'Branding'],
+      pkw: { Website: 'website,landing page,wordpress,shopify', SEO: 'seo,ranking,google ranking,keywords', 'Social media management': 'social media,instagram,reels,posts,facebook page', 'Meta Ads': 'meta ads,facebook ads,instagram ads,leads campaign', 'Google Ads': 'google ads,ppc,search ads', Branding: 'branding,logo,brand identity' },
+      cols: [], rep: { unit: 'Leads' } },
     { k: 'realestate', n: 'Real Estate', subs: ['Property Sales', 'Rentals', 'Builders'], src: ['99acres', 'MagicBricks', 'Housing.com', 'NoBroker', 'Site visit'],
-      cols: [T('Property type', 'select', ['Apartment', 'Villa', 'Plot', 'Commercial', 'Office', 'Shop']), T('Buy / rent', 'select', ['Buy', 'Rent', 'Lease']), T('BHK', 'select', ['1 RK', '1 BHK', '2 BHK', '3 BHK', '4+ BHK']), T('Budget', 'price'), T('Preferred location', 'text'), T('Site visit date', 'date')], rep: { unit: 'Enquiries', item: 'Property type', val: 'Budget', pipe: 'Buy / rent', more: ['BHK', 'Preferred location'] } },
+      cats: { 'Property Sales': 'buy,purchase,sale,resale,flat,apartment,villa,plot', Rentals: 'rent,rental,lease,pg,tenant', Builders: 'builder,project,new launch,under construction,possession' },
+      prods: ['1 BHK', '2 BHK', '3 BHK', 'Villa', 'Plot', 'Commercial shop', 'Office space'],
+      cols: [T('Budget', 'price'), T('Buy / rent', 'select', ['Buy', 'Rent', 'Lease'])], rep: { unit: 'Enquiries', val: 'Budget', pipe: 'Buy / rent' } },
     { k: 'education', n: 'Education', subs: ['Schools', 'Coaching', 'Training'], src: ['Justdial', 'Shiksha', 'Sulekha', 'Google Maps'],
-      cols: [T('Course / class', 'text'), T('Student name', 'text'), T('Mode', 'select', ['Online', 'Offline', 'Hybrid']), T('Batch start', 'date'), T('Fee', 'price'), T('Counselling', 'select', ['Not done', 'Scheduled', 'Done', 'Admission confirmed'])], rep: { unit: 'Enquiries', item: 'Course / class', val: 'Fee', pipe: 'Counselling', more: ['Mode'] } },
+      cats: { Schools: 'school,admission,nursery,kg,class,cbse,icse', Coaching: 'coaching,tuition,neet,jee,upsc,exam,classes', Training: 'training,course,certification,workshop,skill,internship,python,digital marketing course' },
+      prods: ['School admission', 'NEET coaching', 'JEE coaching', 'Spoken English', 'Computer course'],
+      cols: [T('Fee', 'price'), T('Counselling', 'select', ['Not done', 'Scheduled', 'Done', 'Admission confirmed'])], rep: { unit: 'Enquiries', val: 'Fee', pipe: 'Counselling' } },
     { k: 'healthcare', n: 'Healthcare', subs: ['Clinics', 'Hospitals', 'Diagnostics'], src: ['Practo', 'Justdial', 'Google Maps'],
-      cols: [T('Treatment / test', 'text'), T('Patient age', 'number'), T('Doctor', 'text'), T('Appointment date', 'date'), T('Bill amount', 'price'), T('Insurance', 'select', ['Yes', 'No'])], rep: { unit: 'Patients', item: 'Treatment / test', val: 'Bill amount', more: ['Doctor', 'Insurance'] } },
+      cats: { Clinics: 'clinic,consultation,doctor,dental,dentist,skin clinic,physio', Hospitals: 'hospital,surgery,admission,operation,icu,delivery', Diagnostics: 'test,lab,blood test,scan,mri,ct scan,x-ray,xray,checkup,diagnostic' },
+      prods: ['Consultation', 'Full body checkup', 'Blood test', 'MRI scan', 'Dental treatment', 'Surgery'],
+      cols: [T('Bill amount', 'price'), T('Appointment date', 'date')], rep: { unit: 'Patients', val: 'Bill amount' } },
     { k: 'automotive', n: 'Automotive', subs: ['Car Dealers', 'Bike Dealers', 'Repair'], src: ['CarDekho', 'CarWale', 'BikeDekho', 'OLX', 'Google Maps'],
-      cols: [T('Vehicle model', 'text'), T('New / used', 'select', ['New', 'Used', 'Service']), T('Fuel', 'select', ['Petrol', 'Diesel', 'CNG', 'EV', 'Hybrid']), T('Budget', 'price'), T('Payment mode', 'select', ['Cash', 'Loan', 'Exchange']), T('Test drive date', 'date')], rep: { unit: 'Enquiries', item: 'Vehicle model', val: 'Budget', pipe: 'New / used', more: ['Fuel', 'Payment mode'] } },
+      cats: { 'Car Dealers': 'car,suv,sedan,hatchback,test drive', 'Bike Dealers': 'bike,scooter,scooty,motorcycle,activa,ev scooter', Repair: 'repair,service,servicing,denting,painting,garage,tyre,battery' },
+      prods: ['New car', 'Used car', 'Bike', 'Scooter', 'Car service', 'Insurance'],
+      cols: [T('Budget', 'price'), T('New / used', 'select', ['New', 'Used', 'Service'])], rep: { unit: 'Enquiries', val: 'Budget', pipe: 'New / used' } },
     { k: 'travel', n: 'Travel & Tourism', subs: ['Travel Agency', 'Hotels', 'Tour Operators'], src: ['MakeMyTrip', 'Booking.com', 'TripAdvisor', 'Justdial'],
-      cols: [T('Destination', 'text'), T('Travel date', 'date'), T('Travellers', 'number'), T('Package type', 'select', ['Domestic', 'International', 'Honeymoon', 'Group', 'Pilgrimage', 'Corporate']), T('Budget', 'price'), T('Hotel category', 'select', ['Budget', '3 star', '4 star', '5 star'])], rep: { unit: 'Bookings', item: 'Destination', val: 'Budget', pipe: 'Package type', more: ['Hotel category'] } },
+      cats: { 'Travel Agency': 'flight,ticket,visa,passport,train,bus', Hotels: 'hotel,room,stay,resort,booking,homestay', 'Tour Operators': 'tour,package,trip,holiday,honeymoon,goa,kashmir,manali,dubai,thailand' },
+      prods: ['Domestic package', 'International package', 'Honeymoon package', 'Hotel booking', 'Flight tickets', 'Visa'],
+      cols: [T('Budget', 'price'), T('Travel date', 'date')], rep: { unit: 'Bookings', val: 'Budget' } },
     { k: 'logistics', n: 'Logistics', subs: ['Courier', 'Delivery', 'Transportation'], src: ['IndiaMART', 'Justdial', 'TradeIndia'],
-      cols: [T('Pickup city', 'text'), T('Drop city', 'text'), T('Shipment type', 'select', ['Document', 'Parcel', 'Part load', 'Full truck', 'International']), T('Weight (kg)', 'number'), T('Quote amount', 'price'), T('Frequency', 'select', ['One-time', 'Weekly', 'Monthly', 'Contract'])], rep: { unit: 'Shipments', item: 'Shipment type', val: 'Quote amount', more: ['Pickup city', 'Drop city', 'Frequency'] } },
+      cats: { Courier: 'courier,parcel,document,international courier', Delivery: 'delivery,last mile,same day,express', Transportation: 'truck,transport,shifting,packers,movers,full load,part load,tempo' },
+      prods: ['Document courier', 'Parcel', 'Part load', 'Full truck load', 'House shifting'],
+      cols: [T('Quote amount', 'price'), T('Frequency', 'select', ['One-time', 'Weekly', 'Monthly', 'Contract'])], rep: { unit: 'Shipments', val: 'Quote amount', pipe: 'Frequency' } },
     { k: 'manufacturing', n: 'Manufacturing', subs: ['Garments', 'Furniture', 'Industrial Products'], src: ['IndiaMART', 'TradeIndia', 'Alibaba', 'Exhibition'],
-      cols: [T('Product required', 'text'), T('Quantity', 'number'), T('Order value', 'price'), T('Delivery date', 'date'), T('Company', 'text'), T('Quote status', 'select', ['Requested', 'Sent', 'Negotiation', 'Approved', 'Rejected'])], rep: { unit: 'Orders', item: 'Product required', val: 'Order value', pipe: 'Quote status', more: ['Company'] } },
+      cats: { Garments: 'garment,fabric,t-shirt,tshirt,uniform,cloth,textile', Furniture: 'furniture,chair,table,sofa,wardrobe,bed,cabinet', 'Industrial Products': 'machine,machinery,steel,pipe,valve,pump,industrial,spare,part' },
+      prods: ['Uniforms', 'T-shirts', 'Office chairs', 'Steel pipes', 'Machine parts'],
+      cols: [T('Order value', 'price'), T('Quote status', 'select', ['Requested', 'Sent', 'Negotiation', 'Approved', 'Rejected'])], rep: { unit: 'Orders', val: 'Order value', pipe: 'Quote status' } },
     { k: 'retail', n: 'Retail & Wholesale', subs: ['General Trading', 'Distributors', 'Dealers'], src: ['IndiaMART', 'Justdial', 'Udaan', 'Amazon', 'Flipkart'],
-      cols: [T('Product / category', 'text'), T('Quantity', 'number'), T('Order value', 'price'), T('Buyer type', 'select', ['Retailer', 'Wholesaler', 'Distributor', 'End customer']), T('Payment terms', 'select', ['Advance', 'COD', 'Credit 15 days', 'Credit 30 days']), T('City', 'text')], rep: { unit: 'Orders', item: 'Product / category', val: 'Order value', pipe: 'Buyer type', more: ['Payment terms', 'City'] } },
+      cats: { 'General Trading': 'trading,retail,shop,store,kirana,grocery', Distributors: 'distributor,distribution,wholesale,bulk,stockist', Dealers: 'dealer,dealership,franchise,authorised,authorized' },
+      prods: ['Grocery', 'FMCG goods', 'Electronics stock', 'Garments stock', 'Hardware'],
+      cols: [T('Order value', 'price'), T('Buyer type', 'select', ['Retailer', 'Wholesaler', 'Distributor', 'End customer'])], rep: { unit: 'Orders', val: 'Order value', pipe: 'Buyer type' } },
     { k: 'services', n: 'Professional Services', subs: ['Consulting', 'Legal', 'Accounting', 'Recruitment'], src: ['LinkedIn', 'Justdial', 'Sulekha'],
-      cols: [T('Service needed', 'select', ['Consulting', 'Legal', 'Accounting', 'Tax filing', 'Recruitment', 'Compliance']), T('Company', 'text'), T('Fee quote', 'price'), T('Meeting date', 'date'), T('Urgency', 'select', ['Normal', 'Urgent'])], rep: { unit: 'Clients', item: 'Service needed', val: 'Fee quote', more: ['Urgency', 'Company'] } },
+      cats: { Consulting: 'consulting,consultant,advisory,strategy', Legal: 'legal,lawyer,advocate,court,agreement,notice,trademark', Accounting: 'accounting,ca,gst,tax,itr,audit,bookkeeping,tally', Recruitment: 'recruitment,hiring,job,jobs,candidate,manpower,staffing,resume' },
+      prods: ['GST filing', 'ITR filing', 'Company registration', 'Trademark', 'Legal notice', 'Hiring'],
+      cols: [T('Fee quote', 'price'), T('Meeting date', 'date')], rep: { unit: 'Clients', val: 'Fee quote' } },
     { k: 'home', n: 'Home & Interior', subs: ['Furniture', 'Decor', 'Interior Design'], src: ['Houzz', 'Pinterest', 'Justdial', 'Urban Company'],
-      cols: [T('Requirement', 'select', ['Full home', 'Kitchen', 'Bedroom', 'Living room', 'Office', 'Furniture only', 'Decor']), T('Property type', 'select', ['Apartment', 'Villa', 'Independent house', 'Office']), T('Budget', 'price'), T('Area (sq ft)', 'number'), T('Location', 'text'), T('Site visit date', 'date')], rep: { unit: 'Projects', item: 'Requirement', val: 'Budget', pipe: 'Property type', more: ['Location'] } }
+      cats: { Furniture: 'furniture,sofa,bed,wardrobe,dining,table,chair', Decor: 'decor,curtain,lamp,wallpaper,painting,rug,carpet', 'Interior Design': 'interior,design,modular kitchen,kitchen,false ceiling,renovation,full home,2bhk,3bhk' },
+      prods: ['Modular kitchen', 'Full home interior', 'Wardrobe', 'Sofa', 'False ceiling', 'Wallpaper'],
+      cols: [T('Budget', 'price'), T('Site visit date', 'date')], rep: { unit: 'Projects', val: 'Budget' } }
   ];
   const TEMP_OPTS = ['Hot', 'Warm', 'Cold'];   // lead temperature, every business
 
@@ -223,6 +256,7 @@
       else r.owner = u.id;
       if (d.data && typeof d.data === 'object') for (const k in d.data) if (sh.columns.some(c => c.id === k)) r.data[k] = d.data[k];
       if (sh.master && sh.master.raw && sh.master.on) { try { masterApply(sh, r, u); } catch (e) {} }
+      try { if (autoDetect(r) && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
       if (!['Won', 'Lost'].includes(r.status)) r.closed = null; else if (!r.closed) r.closed = now();
       if (u && u.name) { r.cBy = r.eBy = u.name; r.cAt = r.eAt = now(); }
       log(r, u, `Added to ${sh.name} (${r.source})` + (r.owner ? ' → ' + uname(r.owner) : ''));
@@ -340,6 +374,7 @@
         const fed = new Set(Object.keys(p.data || {}).map(c => sh.master.map[c]).filter(Boolean));   // fields just filled FROM the sheet keep the typed text
         const ks = mChanged(r, mBefore).filter(k => !fed.has(k)); if (p.m) ks.push('m'); if (ks.length) masterBack(sh, r, ks);
       } catch (e) {} }
+      try { if (autoDetect(r) && sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
       r.updated = now();
       // "Edited" column: who last changed this row (layout-only changes such as row height / order / formatting do not count)
       if (u && u.id !== 'system' && u.name && Object.keys(p).some(k => !['pos', 'h', 'fmt'].includes(k))) { if (!r.cBy) { const f = (r.log || [])[(r.log || []).length - 1]; r.cBy = (f && f.by) || u.name; r.cAt = (f && f.t) || r.added || now(); } r.eBy = u.name; r.eAt = now(); }
@@ -490,18 +525,40 @@
       const L = x.masterCols = x.masterCols || [], have = new Set(L.map(m => String(m.name).trim().toLowerCase())), added = [];
       for (const [name, type, ops] of c.cols) { if (have.has(name.toLowerCase()) || MASTER_FIELDS.some(f => f[1].toLowerCase() === name.toLowerCase())) continue; const o = { id: 'mc' + uid(), name, type, cat: c.k }; if (ops) o.options = ops.slice(); L.push(o); added.push(name); }
       x.sources = [...new Set([...(x.sources || []), ...BASE_SRC, ...c.src])];
+      const fill = (fx, list, kw) => { const col = L.find(m => m.fx === fx); if (!col) return; col.type = 'select'; col.options = [...new Set([...(col.options || []), ...list])].slice(0, 200); col.kw = col.kw || {}; for (const k in (kw || {})) if (!col.kw[k]) col.kw[k] = kw[k]; if (col.auto === undefined) col.auto = true; };
+      fill('category', Object.keys(c.cats || {}), c.cats); fill('product', c.prods || [], c.pkw);
       return added;
     }
+    // auto-detect: an empty dropdown master column is filled when a word of the row (name, notes, any cell) matches an option or its keywords
+    const isWc = ch => !!ch && ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'));
+    // whole-word match, plural "s" / "es" allowed: "bags" matches "bag", "bagpack" does not
+    const hasWord = (t, w) => { for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) { if (isWc(t[i - 1])) continue; const e = i + w.length; if (!isWc(t[e]) || (t[e] === 's' && !isWc(t[e + 1])) || (t[e] === 'e' && t[e + 1] === 's' && !isWc(t[e + 2]))) return true; } return false; };
+    function autoDetect(r) {
+      const b = biz(r.businessId); if (!b || !b.masterCols) return false; let ch = false, text = null;
+      for (const c of b.masterCols) { if (c.type !== 'select' || c.auto === false || c.fx === 'temp' || !(c.options || []).length) continue; r.m = r.m || {}; if (String(r.m[c.id] || '').trim()) continue;
+        if (text == null) { const sh = sheet(r.sheetId), mp = (sh && sh.master && sh.master.map) || {}; text = [r.name, r.notes, r.email, ...Object.entries(r.data || {}).filter(([k]) => !String(mp[k] || '').startsWith('m:')).map(e => e[1]), ...Object.entries(r.m || {}).filter(([id]) => !b.masterCols.some(x => x.id === id && x.type === 'select')).map(e => e[1])].map(x => String(x ?? '')).join(' \n ').toLowerCase(); }
+        if (!text.trim()) return false;
+        for (const op of c.options) { const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
+          if (ws.some(w => hasWord(text, w))) { r.m[c.id] = op; ch = true; break; } } }
+      return ch;
+    }
+    on('POST', '/businesses/:id/autodetect', (u, p, b) => { const x = manage(u, p.id); let n = 0; const t0 = now();
+      for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { if (autoDetect(r)) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); } }
+      return { updated: n, rows: db.rows.filter(r => r.businessId === x.id && r.updated >= t0) }; });
+    // anyone who works in the business can add a new option (category / product) to a dropdown master column, with keywords
+    on('POST', '/businesses/:id/mopt', (u, p, b) => { const x = biz(p.id); need(x, 404, 'Business not found'); see(u, x.id); need(canWork(u, x.id), 403, 'You cannot add options here');
+      const c = (x.masterCols || []).find(m => m.id === b.col && m.type === 'select'); need(c, 404, 'Column not found'); const name = String(b.name || '').trim().slice(0, 60); need(name, 400, 'Enter a name');
+      c.options = c.options || []; if (!c.options.some(o => o.toLowerCase() === name.toLowerCase())) c.options.push(name); if (b.kw) { c.kw = c.kw || {}; c.kw[name] = String(b.kw).slice(0, 1000); }
+      return { masterCols: x.masterCols }; });
     on('GET', '/biz-cats', () => ({ cats: BIZ_CATS, base: BASE_SRC }));
-    on('PUT', '/businesses/:id/category', (u, p, b) => { const x = manage(u, p.id); const added = applyCategory(x, b.main, b.sub); ensureFixed(); return { business: pubBiz(x), added }; });
+    on('PUT', '/businesses/:id/category', (u, p, b) => { const x = manage(u, p.id); ensureFixed(); const added = applyCategory(x, b.main, b.sub); return { business: pubBiz(x), added }; });
     on('POST', '/businesses', (u, p, b) => {
       superPerm(u, 'businesses'); need(b && String(b.name || '').trim(), 400, 'Business name is required');
       const x = { id: uid(), slug: '', masterAccess: { view: [] }, name: String(b.name).trim(), industry: b.industry || '', phone: b.phone || '', status: b.status || 'active', color: b.color || '', currency: b.currency || 'INR',
         meetEmails: b.meetEmails || '', colorLabels: { red: 'Hot', orange: 'Urgent', yellow: 'Waiting', green: 'Ready to close', blue: 'Info sent', purple: 'VIP' },
         assign: { mode: 'round', pool: [], idx: 0 }, rarevo: null, meta: null, web: { key: newKey(), sheetId: '', enabled: true, count: 0, lastAt: null }, createdAt: now() };
       x.slug = uniqueSlug(b.slug || x.name, x.id);
-      if (b.main) applyCategory(x, b.main, b.sub);
-      db.businesses.push(x); ensureFixed(); if (u.limited && (u.bizIds || []).length) u.bizIds.push(x.id);
+      db.businesses.push(x); ensureFixed(); if (b.main) applyCategory(x, b.main, b.sub); if (u.limited && (u.bizIds || []).length) u.bizIds.push(x.id);
       const sh = { id: uid(), businessId: x.id, name: 'Sheet 1', category: 'General', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, source: 'manual', createdAt: now(), updated: now() };
       db.sheets.push(sh);
       return { business: pubBiz(x), sheet: sh };
@@ -1751,7 +1808,7 @@
       [/^POST \/sheets$/, b => 'Created sheet “' + (b.name || '') + '”'], [/^PUT \/sheets\/[^/]+$/, 'Changed sheet settings'], [/^DELETE \/sheets\//, 'Deleted a sheet'], [/\/sync$/, b => 'Uploaded a sheet (' + (b.mode || '') + ')'], [/\/live/, 'Live sheet sync'], [/\/access$/, 'Changed sheet access'], [/\/column$/, 'Changed a column'], [/undo-import/, 'Undid an upload'],
       [/^POST \/users$/, b => 'Added user ' + (b.name || '')], [/^PUT \/users\//, 'Changed a user'], [/^DELETE \/users\//, 'Removed a user'], [/^POST \/businesses$/, b => 'Created business ' + (b.name || '')], [/^PUT \/businesses\/[^/]+$/, 'Changed business settings'],
       [/^POST \/login$/, 'Signed in'], [/^PUT \/me\/password$/, 'Changed own password'], [/^POST \/impersonate$/, b => `Opened the CRM as ${b.name || 'a user'} (${b.role || ''}) — audited admin access`],
-      [/sessions\/[^/]+\/revoke$/, 'Signed a user out of one device'],[/\/sheets\/[^/]+\/assign$/, 'Assigned a whole sheet'], [/\/category$/, b => 'Set the business category: ' + (b.main || '') + (b.sub ? ' · ' + b.sub : '')], [/credentials$/, b => b.action === 'reset' ? 'Reset a password (temporary password issued)' : b.action === 'revoke' ? 'Signed a user out of all devices' : 'Forced a password change'], [/\/dropdowns$/, 'Changed the dropdown library'], [/apply-dropdown$/, 'Applied a dropdown to a column'], [/\/colperm$/, 'Changed column permissions'], [/^PUT \/brand$/, 'Changed the CRM logo / name'], [/\/logo$/, 'Changed the business logo'],
+      [/sessions\/[^/]+\/revoke$/, 'Signed a user out of one device'],[/\/sheets\/[^/]+\/assign$/, 'Assigned a whole sheet'], [/\/autodetect$/, () => 'Auto-detected categories and products'], [/\/mopt$/, b => 'Added dropdown option: ' + (b.name || '')], [/\/category$/, b => 'Set the business category: ' + (b.main || '') + (b.sub ? ' · ' + b.sub : '')], [/credentials$/, b => b.action === 'reset' ? 'Reset a password (temporary password issued)' : b.action === 'revoke' ? 'Signed a user out of all devices' : 'Forced a password change'], [/\/dropdowns$/, 'Changed the dropdown library'], [/apply-dropdown$/, 'Applied a dropdown to a column'], [/\/colperm$/, 'Changed column permissions'], [/^PUT \/brand$/, 'Changed the CRM logo / name'], [/\/logo$/, 'Changed the business logo'],
       [/trash\/restore/, b => `Restored ${(b.ids || []).length} deleted rows`], [/trash\/purge/, 'Permanently removed deleted rows'], [/^POST \/restore$/, 'Restored a full backup'], [/rarevo|meta|wa-/, 'Changed WhatsApp / Meta connection'], [/\/web$|\/forms/, 'Changed website / forms']];
     function audit(u, method, path, b, bid) {
       if (!u || u.id === 'system' || /^\/(requests|me)/.test(path) && method === 'GET') return;
@@ -2264,7 +2321,9 @@
       for (const c of (Array.isArray(b.cols) ? b.cols : []).slice(0, 100)) { const name = String(c.name || '').trim().slice(0, 60); if (!name) continue;
         need(!MASTER_FIELDS.some(f => f[1].toLowerCase() === name.toLowerCase()) && !seen.has(name.toLowerCase()), 400, `“${name}” is already a master column`); seen.add(name.toLowerCase());
         const old = c.id && prev.find(x => x.id === c.id); const o = { id: old ? old.id : 'mc' + uid(), name, type: ['text', 'number', 'price', 'date', 'select'].includes(c.type) ? c.type : 'text' }; if (old && old.fx) o.fx = old.fx;
-        if (o.type === 'select') { const ops = (Array.isArray(c.options) ? c.options : String(c.options || '').split(',')).map(x => String(x).trim().slice(0, 60)).filter(Boolean); o.options = [...new Set(ops)].slice(0, 100); need(o.options.length, 400, `Add at least one option for the dropdown “${name}”`); } out.push(o); }
+        if (o.type === 'select') { const ops = (Array.isArray(c.options) ? c.options : String(c.options || '').split(',')).map(x => String(x).trim().slice(0, 60)).filter(Boolean); o.options = [...new Set(ops)].slice(0, 100); need(o.options.length || (old && old.fx), 400, `Add at least one option for the dropdown “${name}”`);
+          const kw = c.kw && typeof c.kw === 'object' ? c.kw : old && old.kw; if (kw) { o.kw = {}; for (const op of o.options) if (kw[op]) o.kw[op] = String(Array.isArray(kw[op]) ? kw[op].join(',') : kw[op]).slice(0, 1000); }
+          o.auto = c.auto !== undefined ? !!c.auto : old ? old.auto !== false : true; } out.push(o); }
       for (const x of prev) if (x.fx && !out.some(y => y.id === x.id)) out.push(x); // fixed columns cannot be deleted
       const gone = prev.filter(x => !out.some(y => y.id === x.id)).map(x => 'm:' + x.id);
       if (gone.length) db.sheets.forEach(sh => { if (sh.businessId === bb.id && sh.master && sh.master.map) for (const c in sh.master.map) if (gone.includes(sh.master.map[c])) delete sh.master.map[c]; });
@@ -2380,12 +2439,13 @@
       save(); return { ok: true, tabs: out };
     }
     // fixed master columns every business has (can be renamed and moved, not deleted)
-    const FIXED_MC = [['date', 'Date', 'date'], ['business', 'Business', 'text'], ['category', 'Category', 'text'], ['temp', 'Lead temperature', 'select', TEMP_OPTS]];
+    const FIXED_MC = [['date', 'Date', 'date'], ['business', 'Business', 'text'], ['category', 'Category', 'select', []], ['product', 'Product / service', 'select', []], ['temp', 'Lead temperature', 'select', TEMP_OPTS]];
     function ensureFixed() {
       for (const bb of db.businesses) {
         const L = bb.masterCols = bb.masterCols || [];
         for (const [fx, name, type, ops] of FIXED_MC) {
-          if (L.some(c => c.fx === fx)) continue;
+          const ex = L.find(c => c.fx === fx);
+          if (ex) { if (ops && ex.type !== 'select') { ex.type = 'select'; ex.options = [...new Set([...ops, ...db.rows.filter(r => r.businessId === bb.id).map(r => String((r.m || {})[ex.id] || '').trim()).filter(Boolean)])].slice(0, 100); } continue; }
           const same = L.find(c => !c.fx && String(c.name).trim().toLowerCase() === name.toLowerCase());
           if (same) { same.fx = fx; if (ops && same.type !== 'select') { same.type = 'select'; same.options = ops.slice(); } } else L.push({ id: 'fx_' + fx, name, type, fx, ...(ops ? { options: ops.slice() } : {}) });
         }

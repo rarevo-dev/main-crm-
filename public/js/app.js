@@ -481,7 +481,7 @@ function gcols(sc) {
   c.push({ k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Sheet, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
-    const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), 'owner', 'status', fx('temp'), 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
+    const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), fx('product'), 'owner', 'status', fx('temp'), 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
     c.forEach(x => { if (FX.includes(x.k)) x.fixed = true; });
     let po = null; try { po = JSON.parse(localStorage.getItem('rarevo-colord-' + sk(sc)) || 'null'); } catch (e) {}
     if (!(Array.isArray(po) && po.length)) { const idx = k => { const i = FX.indexOf(k); return i < 0 ? 100 : i; }; const fixed = c.filter(x => x.k === 'color'), act = c.filter(x => x.k === 'act'), rest = c.filter(x => x.k !== 'color' && x.k !== 'act'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c = [...fixed, ...rest, ...act]; }
@@ -778,7 +778,7 @@ function editorOpts(r, c) {
   if (c.k === 'source') return [...new Set([...srcOf(r.businessId), r.source])].map(x => [x, x]);
   if (c.k === 'owner') return [['', 'Unassigned'], ...assignable(r.businessId).map(u => [u.id, u.name + (S.me && u.id === S.me.id ? ' (you)' : '') + ' · ' + roleL(u.role)]), ...(canManage(r.businessId) ? [['__newpoc', '+ Add new POC…'], ['__editpoc', '✎ Edit POCs (Team & access)…']] : [])];
   if (c.k === 'sheet') return sheetsOf(r.businessId).map(x => [x.id, x.name]);
-  if (c.mcol) { const v0 = String(rawVal(r, c) || ''); return [['', ''], ...[...new Set([...(c.mcol.options || []), ...(v0 ? [v0] : [])])].map(x => [x, x])]; }
+  if (c.mcol) { const v0 = String(rawVal(r, c) || ''); return [['', ''], ...[...new Set([...(c.mcol.options || []), ...(v0 ? [v0] : [])])].map(x => [x, x]), ...(c.mcol.fx !== 'temp' && canWork(r.businessId) ? [['__newm', '+ Add new…']] : [])]; }
   const d = colDef(r, c); const v = String(rawVal(r, c) || ''); let base = d.type === 'yesno' ? ['Yes', 'No'] : (d.options || []);
   if (d.dep && d.dep.col) { const pv = String((r.data || {})[d.dep.col] ?? ''), allow = d.dep.map[pv]; if (allow && allow.length) base = base.filter(x => allow.includes(x)); }
   return [['', ''], ...[...new Set([...base, ...(v ? [v] : [])])].map(x => [x, x]), ...(d.type === 'select' && canManage(r.businessId) ? [['__new', '+ Add new option…']] : [])];
@@ -805,6 +805,26 @@ function startEdit(td, init) {
   if (el.tagName === 'TEXTAREA') { const fit = () => { el.style.height = 'auto'; el.style.height = Math.max(td.clientHeight - 2, el.scrollHeight) + 'px'; }; fit(); el.addEventListener('input', fit); const n = el.value.length; el.setSelectionRange(n, n); }
   if (el.tagName === 'SELECT') { try { el.showPicker && el.showPicker(); } catch (e) {} }
 }
+// add a category / product (any dropdown master column option) with its keywords; used from a cell and from the manage screen
+function mOptModal(bid, colId, rid) {
+  const c = mcolsOf(bid).find(x => x.id === colId); if (!c) return; UI.mopt = { bid, colId, rid };
+  modal(`Add to “${c.name}”`, `<div class="form"><label class="f full">Name<input class="inp" id="moN" placeholder="${c.fx === 'product' ? 'e.g. Leather tote bag' : 'e.g. Website'}"></label><label class="f full">Keywords (comma separated)<input class="inp" id="moK" placeholder="e.g. website, landing page, wordpress"></label></div><p class="hint">When a row's name, notes or any cell has one of these words (or the name itself), “${esc(c.name)}” is filled in automatically if it is empty. Anyone can still change it.</p>`,
+    `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savemopt">Add</button>`);
+}
+// Categories & products: options + keywords of every dropdown master column, auto-detect on/off, new dropdown columns
+function mOptsModal(bid) {
+  UI.mo = { bid, cols: mcolsOf(bid).filter(c => c.type === 'select' && c.fx !== 'temp').map(c => ({ id: c.id, name: c.name, fx: c.fx, auto: c.auto !== false, ops: (c.options || []).map(o => ({ n: o, k: (c.kw || {})[o] || '' })) })) };
+  modal('Categories & products', `<p class="hint" style="margin-top:0">Each option can have keywords. When a row mentions one of them (in its name, notes or any cell), the empty column is filled in automatically, so leads sort themselves into categories and products. Everyone can still pick by hand.</p><div id="moBox"></div>`,
+    `<button class="btn" data-act="moaddcol">+ New dropdown column</button><span class="sp"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="mosave">Save</button>`);
+  moDraw();
+}
+function moKeep() { $$('.mon').forEach(x => { const [i, j] = x.dataset.ij.split(','); UI.mo.cols[i].ops[j].n = x.value; }); $$('.mok').forEach(x => { const [i, j] = x.dataset.ij.split(','); UI.mo.cols[i].ops[j].k = x.value; }); $$('.moa').forEach(x => { UI.mo.cols[x.dataset.i].auto = x.checked; }); }
+function moDraw() {
+  const box = $('#moBox'); if (!box) return;
+  box.innerHTML = UI.mo.cols.map((c, i) => `<div class="wsec" style="margin-bottom:10px"><div class="row" style="gap:8px;margin-bottom:6px"><b>${esc(c.name)}</b><span class="muted small">${c.ops.length} options</span><span class="sp"></span><label class="sw small"><input type="checkbox" class="moa" data-i="${i}" ${c.auto ? 'checked' : ''}>Auto-detect</label></div>
+   <div style="max-height:260px;overflow:auto">${c.ops.map((o, j) => `<div class="row" style="gap:6px;margin-bottom:4px"><input class="inp mon" style="width:34%" data-ij="${i},${j}" value="${esc(o.n)}" placeholder="Name"><input class="inp mok" style="flex:1" data-ij="${i},${j}" value="${esc(o.k)}" placeholder="keywords, comma separated"><button class="btn icon ghost sm" data-act="model" data-v="${i},${j}" aria-label="Remove">×</button></div>`).join('') || '<span class="muted small">No options yet</span>'}</div>
+   <button class="btn xs" style="margin-top:4px" data-act="moadd" data-v="${i}">+ Add ${c.fx === 'product' ? 'product' : c.fx === 'category' ? 'category' : 'option'}</button></div>`).join('');
+}
 function newOptModal(r, c) {
   UI.newOpt = { rid: r.id, cid: colDef(r, c).id };
   modal('Add option to “' + c.l + '”', `<label class="f">New option<input class="inp" id="noN" placeholder="e.g. Interested"></label><p class="hint">It is added to the dropdown for every row in this sheet. To rename or remove options: right-click the column letter → Change type / options.</p>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savenewopt">Add &amp; use</button>`);
@@ -829,6 +849,7 @@ async function commitEdit(move) {
   const r = RW(E.rid), c = UI.cols[E.k]; let val = el.value;
   UI.editing = null; E.td.classList.remove('editing');
   if (val === '__new') { E.td.innerHTML = E.html; return newOptModal(r, c); }
+  if (val === '__newm') { E.td.innerHTML = E.html; return mOptModal(r.businessId, c.mcol.id, r.id); }
   if (val === '__newpoc') { E.td.innerHTML = E.html; return userModal(null, r.businessId, 'staff'); }
   if (val === '__editpoc') { E.td.innerHTML = E.html; return go('/b/' + r.businessId + '/team'); }
   if (val === '__cvedit') { E.td.innerHTML = E.html; return cvEdit(r, c); }
@@ -1355,24 +1376,25 @@ function vClients(b) {
 function catRep(b, Rp) {
   const c = catOf(b.mainCat), R0 = c && c.rep; if (!R0) return '';
   const mc = mcolsOf(b.id), col = n => mc.find(x => String(x.name).trim().toLowerCase() === n.toLowerCase());
-  const get = (r, n) => { const x = col(n); return x ? String((r.m || {})[x.id] ?? '').trim() : ''; };
-  const vc = col(R0.val), cur = b.currency;
-  const amt = r => { const n = vc ? parseFloat(String((r.m || {})[vc.id] ?? '').replace(/[^\d.]/g, '')) : NaN; return r.status === 'Won' && r.price ? +r.price : isNaN(n) ? 0 : n; };
+  const fxc = f => mc.find(x => x.fx === f), get = (r, n) => { const x = typeof n === 'object' ? n : col(n); return x ? String((r.m || {})[x.id] ?? '').trim() : ''; };
+  const prodC = fxc('product'), catC = fxc('category'), itemN = prodC ? prodC.name : 'Product';
+  const vc = R0.val ? col(R0.val) : null, cur = b.currency;
+  const amt = r => { const n = vc ? parseFloat(String((r.m || {})[vc.id] ?? '').replace(/[^\d.]/g, '')) : NaN; return r.status === 'Won' && r.price ? +r.price : !isNaN(n) ? n : +(r.price || r.budget || 0); };
   const all = [...new Map([...Rp.added, ...Rp.won, ...Rp.lost].map(r => [r.id, r])).values()];
   const grpBy = n => { const m = new Map(); for (const r of all) { const k = get(r, n) || '(not filled)'; const o = m.get(k) || { name: k, a: 0, w: 0, v: 0, pv: 0 }; if (Rp.added.includes(r)) o.a++; if (Rp.won.includes(r)) { o.w++; o.v += amt(r); } else if (r.status !== 'Lost') o.pv += amt(r); m.set(k, o); }
     return [...m.values()].sort((x, y) => (x.name === '(not filled)') - (y.name === '(not filled)') || y.w - x.w || y.v - x.v || y.a - x.a); };
   const sold = Rp.won.length, sv = sum(Rp.won, amt), pipeV = sum(all.filter(r => !['Won', 'Lost'].includes(r.status)), amt);
-  const items = grpBy(R0.item), top = items.find(x => x.name !== '(not filled)' && x.w), maxW = Math.max(1, ...items.map(x => x.w));
+  const items = prodC ? grpBy(prodC) : [], top = items.find(x => x.name !== '(not filled)' && x.w), maxW = Math.max(1, ...items.map(x => x.w));
   const table = (rows, h) => `<table class="t stk"><thead><tr><th>${esc(h)}</th><th class="num">${esc(R0.unit)}</th><th class="num">Sold / won</th><th class="num">Sales value</th><th class="num">In pipeline</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${num(x.a)}</td><td class="num"><b>${num(x.w)}</b></td><td class="num">${money(x.v, cur)}</td><td class="num muted">${money(x.pv, cur)}</td></tr>`).join('') || `<tr><td colspan="5" class="muted">No records in this period</td></tr>`}</tbody></table>`;
   const pipe = R0.pipe && col(R0.pipe) ? grpBy(R0.pipe) : null;
   return `<div class="card" style="margin-bottom:12px;border-left:3px solid var(--pri)"><div class="ch" style="margin-bottom:8px"><h2>${esc(c.n)} report</h2><span class="pill">${esc(b.subCat || c.n)}</span><span class="sp"></span><span class="muted small">${esc(Rp.label)}</span></div>
    <div class="kpis"><div class="kpi"><small>${esc(R0.unit)} in period</small><b>${num(Rp.added.length)}</b><span>new records added</span></div><div class="kpi"><small>Sold / won</small><b>${num(sold)}</b><span>${num(Rp.lost.length)} lost · win rate ${Rp.rate}</span></div>
-    <div class="kpi"><small>Sales value</small><b>${money(sv, cur)}</b><span>${sold ? money(sv / sold, cur) + ' average' : 'no sales yet'}</span></div><div class="kpi"><small>In pipeline</small><b>${money(pipeV, cur)}</b><span>${esc(R0.val)} of open records</span></div>
-    <div class="kpi"><small>Top ${esc(R0.item.toLowerCase())}</small><b style="font-size:17px">${esc(top ? top.name : '—')}</b><span>${top ? num(top.w) + ' sold · ' + money(top.v, cur) : 'fill the ' + esc(R0.item) + ' column'}</span></div></div>
-   <h3 style="margin:12px 0 6px">Best-selling ${esc(R0.item.toLowerCase())}</h3>
+    <div class="kpi"><small>Sales value</small><b>${money(sv, cur)}</b><span>${sold ? money(sv / sold, cur) + ' average' : 'no sales yet'}</span></div><div class="kpi"><small>In pipeline</small><b>${money(pipeV, cur)}</b><span>${vc ? esc(R0.val) + ' of open records' : 'deal value of open records'}</span></div>
+    <div class="kpi"><small>Top ${esc(itemN.toLowerCase())}</small><b style="font-size:17px">${esc(top ? top.name : '—')}</b><span>${top ? num(top.w) + ' sold · ' + money(top.v, cur) : 'fill the ' + esc(itemN) + ' column'}</span></div></div>
+   <h3 style="margin:12px 0 6px">Best-selling ${esc(itemN.toLowerCase())}</h3>
    <div class="stack" style="gap:4px">${items.filter(x => x.name !== '(not filled)').slice(0, 8).map(x => `<div class="row" style="gap:8px"><span style="width:180px" class="small">${esc(x.name)}</span><div style="flex:1;background:var(--soft2);border-radius:4px;height:14px"><div style="width:${Math.round(x.w / maxW * 100)}%;background:var(--pri);height:14px;border-radius:4px"></div></div><span class="small" style="width:150px;text-align:right"><b>${num(x.w)}</b> sold · ${money(x.v, cur)}</span></div>`).join('') || '<span class="muted small">Nothing sold in this period yet.</span>'}</div>
    ${pipe ? `<h3 style="margin:14px 0 6px">By ${esc(R0.pipe)}</h3><div class="row" style="gap:6px;flex-wrap:wrap">${pipe.map((x, i) => `<span class="chip2 op${i % 8}" style="padding:4px 10px">${esc(x.name)} <b>${num(x.a + (x.a ? 0 : x.w))}</b></span>`).join('')}</div>` : ''}
-   <div class="g2" style="margin-top:12px"><div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(R0.item)}</h3><div class="scroll">${table(items, R0.item)}</div></div>${(R0.more || []).filter(col).map(n => `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(n)}</h3><div class="scroll">${table(grpBy(n), n)}</div></div>`).join('')}</div>
+   <div class="row" style="margin-top:12px;gap:8px"><span class="sp"></span><button class="btn xs" data-act="mopts" data-id="${b.id}">Categories &amp; products…</button><button class="btn xs" data-act="modetect" data-id="${b.id}">Auto-detect empty rows</button></div><div class="g2" style="margin-top:8px">${catC ? `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(catC.name)}</h3><div class="scroll">${table(grpBy(catC), catC.name)}</div></div>` : ''}${prodC ? `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(prodC.name)}</h3><div class="scroll">${table(items, prodC.name)}</div></div>` : ''}${mc.filter(x => x.type === 'select' && !x.fx && x.auto !== undefined).map(x => `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(x.name)}</h3><div class="scroll">${table(grpBy(x), x.name)}</div></div>`).join('')}</div>
   </div><h2 style="margin:4px 0 8px">General report</h2>`;
 }
 function vRep(b) {
@@ -1407,7 +1429,8 @@ function vSet(b) {
   return app + `<div class="g2"><div class="stack"><div class="card stack"><h2>Business details</h2><div class="form">
    <label class="f">Name<input class="inp" id="bsName" value="${esc(b.name)}"></label><label class="f">Industry<input class="inp" id="bsInd" value="${esc(b.industry)}"></label>
    <div class="full wsec" style="margin:4px 0"><b>Business category</b>${catOf(b.mainCat) ? ` <span class="pill ok">${esc(catOf(b.mainCat).n)}${b.subCat ? ' · ' + esc(b.subCat) : ''}</span>` : ' <span class="pill warn">Not set</span>'}<div class="form" style="margin-top:6px">${catPicker('bsc', b.mainCat || '', b.subCat || '')}</div>
-   <div class="row" style="margin-top:6px;gap:8px"><button class="btn sm pri" data-act="applycat" data-id="${b.id}">Apply category</button><span class="hint">Adds this category's master sheet columns and lead sources. Nothing you already have is removed or changed.</span></div></div>
+   <div class="row" style="margin-top:6px;gap:8px"><button class="btn sm pri" data-act="applycat" data-id="${b.id}">Apply category</button><span class="hint">Adds this category's master sheet columns and lead sources. Nothing you already have is removed or changed.</span></div>
+   <div class="row" style="margin-top:6px;gap:8px"><button class="btn sm" data-act="mopts" data-id="${b.id}">Categories &amp; products…</button><button class="btn sm" data-act="modetect" data-id="${b.id}">Auto-detect existing rows</button><span class="hint">Add your own categories and products with keywords.</span></div></div>
    ${isSuper() ? `<label class="f">Status<select class="sel" id="bsSt">${['active', 'onboarding', 'paused'].map(s => `<option value="${s}" ${b.status === s ? 'selected' : ''}>${cap(s)}</option>`).join('')}</select></label>` : ''}<label class="f">Colour<input class="inp" type="color" id="bsCol" value="${esc(b.color)}" style="padding:2px"></label>
    <label class="f">WhatsApp number (shown on the card)<input class="inp" id="bsPh" value="${esc(b.phone || '')}"></label><label class="f">Currency<input class="inp" id="bsCur" value="${esc(b.currency || 'INR')}" maxlength="3"></label>
    <label class="f full">Default emails on every Google Calendar meeting<textarea class="inp" id="bsMeet" style="min-height:52px">${esc(b.meetEmails || '')}</textarea></label></div>
@@ -3017,6 +3040,21 @@ Object.assign(A, {
   credforce: el => run(async () => { const r = await api('POST', `/users/${el.dataset.id}/credentials`, { action: 'force' }); const i = S.users.findIndex(x => x.id === r.user.id); if (i >= 0) S.users[i] = r.user; credPanel(r.user.id); }, 'They must set a new password at next sign-in'),
   credrevoke: el => run(async () => { const r = await api('POST', `/users/${el.dataset.id}/credentials`, { action: 'revoke' }); toast(`Signed out of ${r.revoked} session${r.revoked === 1 ? '' : 's'}`); loadDevs(el.dataset.id); }),
   devices: () => devicesPanel(),
+  savemopt: () => run(async () => { const M = UI.mopt, name = v('moN').trim(); if (!name) throw new Error('Enter a name');
+    const x = await api('POST', `/businesses/${M.bid}/mopt`, { col: M.colId, name, kw: v('moK').trim() }); const b = B(M.bid); b.masterCols = x.masterCols;
+    if (M.rid) { const r = RW(M.rid); if (r) { const y = await api('PUT', '/rows/' + r.id, { m: { [M.colId]: name } }); putRow(y.row || y); } }
+    closeModal(); render(); toast('Added', name); }),
+  mopts: el => mOptsModal(el.dataset.id || R.bid),
+  moadd: el => { moKeep(); UI.mo.cols[+el.dataset.v].ops.push({ n: '', k: '' }); moDraw(); const L = $$(`.mon[data-ij^="${el.dataset.v},"]`); if (L.length) L[L.length - 1].focus(); },
+  model: el => { moKeep(); const [i, j] = el.dataset.v.split(',').map(Number); UI.mo.cols[i].ops.splice(j, 1); moDraw(); },
+  moaddcol: () => { moKeep(); const n = (prompt('Name of the new dropdown column (for example Service, Brand, Size)') || '').trim(); if (!n) return; UI.mo.cols.push({ name: n, auto: true, ops: [{ n: '', k: '' }], isNew: true }); moDraw(); },
+  mosave: () => run(async () => { moKeep(); const M = UI.mo, prev = mcolsOf(M.bid);
+    const fix = c => { const ops = c.ops.map(o => ({ n: o.n.trim(), k: o.k.trim() })).filter(o => o.n), kw = {}; ops.forEach(o => { if (o.k) kw[o.n] = o.k; }); return { options: ops.map(o => o.n), kw, auto: c.auto }; };
+    const cols = prev.map(c => { const e = M.cols.find(x => x.id === c.id); return e ? { ...c, type: 'select', ...fix(e) } : c; });
+    M.cols.filter(c => c.isNew).forEach(c => { const f = fix(c); if (!f.options.length) throw new Error(`Add at least one option to “${c.name}”`); cols.push({ name: c.name, type: 'select', ...f }); });
+    const r = await api('PUT', `/businesses/${M.bid}/master-cols`, { cols }); B(M.bid).masterCols = r.masterCols; closeModal(); render(); toast('Categories & products saved');
+    await A.modetect({ dataset: { id: M.bid } }); }),
+  modetect: el => run(async () => { const r = await api('POST', `/businesses/${el.dataset.id || R.bid}/autodetect`, {}); (r.rows || []).forEach(putRow); render(); toast(`Auto-detect finished · ${r.updated} row${r.updated === 1 ? '' : 's'} filled in`); }),
   applycat: el => run(async () => { const cv = catVal('bsc'); if (!cv.main) throw new Error('Choose the main category'); const r = await api('PUT', `/businesses/${el.dataset.id}/category`, cv); putBiz(r.business); render(); toast(r.added.length ? `Category applied · ${r.added.length} master column${r.added.length === 1 ? '' : 's'} added` : 'Category saved · its columns were already there', r.added.join(', ')); }),
   shassign: el => { closePop(); const sh = SH(el.dataset.id); if (!sh) return; UI.sha = sh.id; const rs = S.rows.filter(r => r.sheetId === sh.id), un = rs.filter(r => !r.owner).length;
     modal('Assign whole sheet — ' + sh.name, `<div class="form">
