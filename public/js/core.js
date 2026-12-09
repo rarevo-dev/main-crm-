@@ -37,7 +37,7 @@
       cols: [T('Order value', 'price'), T('Order type', 'select', ['Dine-in', 'Takeaway', 'Delivery', 'Catering', 'Party booking'])], rep: { unit: 'Orders', val: 'Order value', pipe: 'Order type' } },
     { k: 'marketing', n: 'Marketing & Advertising', subs: ['Digital Marketing', 'SEO', 'Social Media', 'Ads'], src: ['LinkedIn', 'Justdial', 'Clutch', 'Upwork'], same: 1,
       // tested on real marketing-agency leads: call results (busy, junk, no response) match nothing and stay empty
-      cats: { Website: 'website,websites,webiste,websiste,web site,web development,wordpress,landing page,ecommerce site,e-commerce,domain,hosting,web design', 'Digital Marketing': 'digital marketing,marketing,lead generation,promotion,promotions,performance marketing,seo,google ranking', 'Meta / Google Ads': 'meta ads,facebook ads,instagram ads,google ads,ad campaign,ads campaign,ppc,paid ads', 'Social Media': 'social media,instagram,reels,ugc,content creation,page management,facebook page,youtube channel,insta page', 'Design & Branding': 'graphic design,logo,branding,brand identity,poster,brochure,catalog design,design', Video: 'video shoot,ad film,product video,videos,video', 'App Development': 'mobile app,app development,android app,ios app,application development,software', 'Job / Collaboration': 'looking for job,job vacancy,job,jobs,freelance,freelancer,video editor,video editing,editor,developer,internship,hiring,resume,collaborate,collaboration', 'Bag enquiry': 'bag,bags,tote,sling,wallet,handbag,purse,clutch' },
+      cats: { Website: 'website,websites,webiste,websiste,web,webpage,web page,web site,web development,wordpress,landing page,ecommerce site,e-commerce,domain,hosting,web design', 'Digital Marketing': 'digital marketing,marketing,lead generation,promotion,promotions,performance marketing,seo,google ranking', 'Meta / Google Ads': 'meta ads,facebook ads,instagram ads,google ads,ad campaign,ads campaign,ppc,paid ads', 'Social Media': 'social media,instagram,reels,ugc,content creation,page management,facebook page,youtube channel,insta page', 'Design & Branding': 'graphic design,logo,branding,brand identity,poster,brochure,catalog design,design', Video: 'video shoot,ad film,product video,videos,video', 'App Development': 'mobile app,app development,android app,ios app,application development,software', 'Job / Collaboration': 'looking for job,job vacancy,job,jobs,freelance,freelancer,video editor,video editing,editor,developer,internship,hiring,resume,collaborate,collaboration', 'Bag enquiry': 'bag,bags,tote,sling,wallet,handbag,purse,clutch' },
       prods: ['Website', 'SEO', 'Social media management', 'Meta Ads', 'Google Ads', 'Branding'],
       pkw: { Website: 'website,landing page,wordpress,shopify', SEO: 'seo,ranking,google ranking,keywords', 'Social media management': 'social media,instagram,reels,posts,facebook page', 'Meta Ads': 'meta ads,facebook ads,instagram ads,leads campaign', 'Google Ads': 'google ads,ppc,search ads', Branding: 'branding,logo,brand identity' },
       cols: [], rep: { unit: 'Leads' } },
@@ -832,6 +832,14 @@
       if (sh && r.data && !(sh.live && sh.live.url)) for (const c of sh.columns || []) if (dateLike(c) && typeof r.data[c.id] === 'string' && r.data[c.id]) { const x = normDate(r.data[c.id]); if (x !== r.data[c.id]) { r.data[c.id] = x; n++; } }
       return n;
     }
+    function webUpgrade() {
+      if (db.kwMig >= 3) return; db.kwMig = 3; let n = 0;
+      for (const bb of db.businesses) { const ct = (bb.masterCols || []).find(c => c.fx === 'category'); if (ct && ct.kw && ct.kw.Website != null) { const ws = String(ct.kw.Website).split(',').map(x => x.trim()).filter(Boolean); for (const w of ['web', 'webpage', 'web page']) if (!ws.includes(w)) ws.push(w); ct.kw.Website = ws.join(','); try { n += detectAll(bb) || 0; } catch (e) {} } }
+      for (const sh of db.sheets) { const bb = biz(sh.businessId), dc = bb && (bb.masterCols || []).find(c => c.fx === 'date'); if (!dc || !sh.master || !sh.master.map || sh.master.on === false) continue;
+        const map = sh.master.map; if (Object.values(map).includes('m:' + dc.id)) continue; const col = (sh.columns || []).find(c => /^\s*(date|lead date|enquiry date|date of enquiry)\s*$/i.test(c.name) && !map[c.id]); if (!col) continue;
+        map[col.id] = 'm:' + dc.id; sh.master.raw = true; for (const r of db.rows) if (r.sheetId === sh.id) { r.m = r.m || {}; const v = (r.data || {})[col.id]; if (v && !r.m[dc.id]) { r.m[dc.id] = normDate(v); r.updated = now(); } } }
+      try { save(); } catch (e) {}
+    }
     function dateUpgrade() { if (db.dateMig >= 1) return; db.dateMig = 1; let n = 0; for (const r of db.rows) n += fixDates(r); if (n) try { save(); } catch (e) {} }
     // the day the contact first wrote on WhatsApp goes into the master Date column (India time, like every other date there); a date already typed in is kept
     function waDate(b, r, t) { const dc = (b.masterCols || []).find(c => c.fx === 'date'); if (!dc || !t || isNaN(+new Date(t))) return false; r.m = r.m || {}; if (r.m[dc.id]) return false; r.m[dc.id] = new Date(+new Date(t) + 330 * 60000).toISOString().slice(0, 10); return true; }
@@ -1190,7 +1198,7 @@
     });
 
     // rows
-    on('POST', '/rows', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(!isViewer(u), 403, 'Viewers cannot add rows'); need(sheetPerm(u, sh) === 'edit', 403, 'You can only view this sheet — ask your admin for edit access to add rows'); need(can(u, sh.businessId, 'lead.add'), 403, 'You do not have permission to add leads'); const r = makeRow(sh, b, u); db.rows.push(r); sh.updated = now(); return r; });
+    on('POST', '/rows', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(!isViewer(u), 403, 'Viewers cannot add rows'); need(sheetPerm(u, sh) === 'edit', 403, 'You can only view this sheet — ask your admin for edit access to add rows'); need(can(u, sh.businessId, 'lead.add'), 403, 'You do not have permission to add leads'); const r = makeRow(sh, b, u); try { const bz = biz(sh.businessId); if (bz) { waDate(bz, r, now()); if (sh.master && sh.master.map) masterBack(sh, r, ['m']); } } catch (e) {} db.rows.push(r); sh.updated = now(); return r; });
     on('POST', '/rows/bulk', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(sheetPerm(u, sh) === 'edit', 403, 'You need edit access to this sheet to add rows'); need(can(u, sh.businessId, 'lead.add') && (b.source !== 'import' || can(u, sh.businessId, 'lead.import')), 403, 'You do not have permission to add rows'); need(Array.isArray(b.rows), 400, 'rows must be a list'); return bulkInsert(sh, b.rows.slice(0, 50000), u, b.dedupe !== false, b.blank === true && b.rows.length <= 1000); });
     on('PUT', '/rows/:id', (u, p, b) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canRow(u, r), 403, isViewer(u) ? 'Your account is read-only' : 'This record is assigned to someone else'); need(can(u, r.businessId, 'lead.edit') || Object.keys(b || {}).every(k => ['followUp', 'fuDone', 'budget'].includes(k)), 403, 'You do not have permission to edit leads'); patchRow(r, b || {}, u, { strict: true }); return maskRow(r, colMask(u, sheet(r.sheetId)).hide); });
     on('GET', '/rows/:id', (u, p) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canSeeRow(u, r), 403, 'You cannot see this record'); const m = colMask(u, sheet(r.sheetId)); const o = maskRow(r, m.hide); if (m.hide.length) { const drop = [m.hide.includes('price') && /^Sale price/, m.hide.includes('status') && /^Status:/, m.hide.includes('owner') && /^Assigned/].filter(Boolean); o.log = (r.log || []).filter(l => !drop.some(re => re.test(l.text))); }
@@ -2534,7 +2542,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
