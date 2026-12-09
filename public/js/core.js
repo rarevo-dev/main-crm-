@@ -81,7 +81,11 @@
       prods: ['Modular kitchen', 'Full home interior', 'Wardrobe', 'Sofa', 'False ceiling', 'Wallpaper'],
       cols: [T('Budget', 'price'), T('Site visit date', 'date')], rep: { unit: 'Projects', val: 'Budget' } }
   ];
-  const TEMP_OPTS = ['Hot', 'Warm', 'Cold'];   // lead temperature, every business
+  const TEMP_OPTS = ['Hot', 'Warm', 'Cold'];
+  const IND_OPTS = BIZ_CATS.map(c => c.n);
+  // a keyword shared by two industries (furniture: Manufacturing and Home & Interior) stays only with the later one
+  const IND_KW = (() => { const L = BIZ_CATS.map(c => [c.n, c.k === 'marketing' ? ['marketing agency', 'advertising agency', 'digital agency'] : [...new Set([...c.subs, ...Object.values(c.cats || {}).join(',').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 2 && !['web', 'ads', 'app', 'top'].includes(x)))]]);
+    return Object.fromEntries(L.map(([n, ws], i) => [n, ws.filter(w => !L.slice(i + 1).some(([, w2]) => w2.includes(w))).join(',')])); })();   // lead temperature, every business
 
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
   const digits = p => String(p || '').replace(/\D/g, '').slice(-10);
@@ -533,14 +537,16 @@
     // auto-detect: an empty dropdown master column is filled when a word of the row (name, notes, any cell) matches an option or its keywords
     const isWc = ch => !!ch && ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'));
     // whole-word match, plural "s" / "es" allowed: "bags" matches "bag", "bagpack" does not
-    const hasWord = (t, w) => { for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) { if (isWc(t[i - 1])) continue; const e = i + w.length; if (!isWc(t[e]) || (t[e] === 's' && !isWc(t[e + 1])) || (t[e] === 'e' && t[e + 1] === 's' && !isWc(t[e + 2]))) return true; } return false; };
+    const hasWord = (t, w) => { for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) { if (isWc(t[i - 1])) continue; const e = i + w.length; if (!isWc(t[e]) || (t[e] === 's' && !isWc(t[e + 1])) || (t[e] === 'e' && t[e + 1] === 's' && !isWc(t[e + 2]))) return i; } return -1; };
     function autoDetect(r) {
       const b = biz(r.businessId); if (!b || !b.masterCols) return false; let ch = false, text = null;
       for (const c of b.masterCols) { if (c.type !== 'select' || c.auto === false || c.fx === 'temp' || !(c.options || []).length) continue; r.m = r.m || {}; if (String(r.m[c.id] || '').trim()) continue;
         if (text == null) { const sh = sheet(r.sheetId), mp = (sh && sh.master && sh.master.map) || {}; text = [r.name, r.notes, r.email, ...Object.entries(r.data || {}).filter(([k]) => !String(mp[k] || '').startsWith('m:')).map(e => e[1]), ...Object.entries(r.m || {}).filter(([id]) => !b.masterCols.some(x => x.id === id && x.type === 'select')).map(e => e[1])].map(x => String(x ?? '')).join(' \n ').toLowerCase(); }
         if (!text.trim()) return false;
-        for (const op of c.options) { const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
-          if (ws.some(w => hasWord(text, w))) { r.m[c.id] = op; ch = true; break; } } }
+        // several options match: the one mentioned first in the text wins ("furniture shop" → furniture, not shop)
+        let best = null, at = Infinity; for (const op of c.options) { const ws = [op, ...String((c.kw || {})[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1);
+          for (const w of ws) { const i = hasWord(text, w); if (i >= 0 && i < at) { at = i; best = op; } } }
+        if (best) { r.m[c.id] = best; ch = true; } }
       return ch;
     }
     on('POST', '/businesses/:id/autodetect', (u, p, b) => { const x = manage(u, p.id); let n = 0; const t0 = now();
@@ -2440,15 +2446,15 @@
       save(); return { ok: true, tabs: out };
     }
     // fixed master columns every business has (can be renamed and moved, not deleted)
-    const FIXED_MC = [['date', 'Date', 'date'], ['business', 'Business', 'text'], ['category', 'Category', 'select', []], ['product', 'Product / service', 'select', []], ['temp', 'Lead temperature', 'select', TEMP_OPTS]];
+    const FIXED_MC = [['date', 'Date', 'date'], ['business', 'Business', 'select', IND_OPTS, IND_KW], ['category', 'Category', 'select', []], ['product', 'Product / service', 'select', []], ['temp', 'Lead temperature', 'select', TEMP_OPTS]];
     function ensureFixed() {
       for (const bb of db.businesses) {
         const L = bb.masterCols = bb.masterCols || [];
-        for (const [fx, name, type, ops] of FIXED_MC) {
+        for (const [fx, name, type, ops, kw] of FIXED_MC) {
           const ex = L.find(c => c.fx === fx);
-          if (ex) { if (ops && ex.type !== 'select') { ex.type = 'select'; ex.options = ops.slice(); } continue; }
+          if (ex) { if (ops && ex.type !== 'select') { ex.type = 'select'; ex.options = ops.slice(); if (kw) ex.kw = { ...kw }; } continue; }
           const same = L.find(c => !c.fx && String(c.name).trim().toLowerCase() === name.toLowerCase());
-          if (same) { same.fx = fx; if (ops && same.type !== 'select') { same.type = 'select'; same.options = ops.slice(); } } else L.push({ id: 'fx_' + fx, name, type, fx, ...(ops ? { options: ops.slice() } : {}) });
+          if (same) { same.fx = fx; if (ops && same.type !== 'select') { same.type = 'select'; same.options = ops.slice(); } } else L.push({ id: 'fx_' + fx, name, type, fx, ...(ops ? { options: ops.slice() } : {}), ...(kw ? { kw: { ...kw } } : {}) });
         }
       }
     }
