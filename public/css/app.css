@@ -1580,3 +1580,5 @@ tr.flashrow>td{animation:flashrow 2.6s ease-out}
 .ddcard .ddl{overflow:auto;display:flex;flex-direction:column;gap:2px}
 .ddo{display:flex;align-items:center;gap:6px;text-align:left;border:0;background:none;padding:6px 8px;border-radius:7px;cursor:pointer;font:inherit;color:inherit}
 .ddo:hover,.ddo.on{background:var(--soft2,#f1f5f9)}.ddo.add{color:var(--pri,#2563eb);font-weight:600}
+
+.tbasg{margin-left:6px;font-size:11px;padding:1px 6px;border-radius:10px;background:var(--acc-soft,#e8f5ee);color:var(--acc,#127a4a);white-space:nowrap}

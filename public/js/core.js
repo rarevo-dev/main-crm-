@@ -1330,7 +1330,9 @@
       const only = b.only === 'unassigned', out = [];
       for (const r of db.rows) { if (r.sheetId !== sh.id || (only && r.owner)) continue; const o = owner === 'round' ? (autoOwner(bz) || '') : owner; if (r.owner === o) continue; patchRow(r, { owner: o }, u); out.push(r); }
       if (b.newRows !== undefined) sh.assignTo = b.newRows ? owner : '';
-      sh.updated = now(); return { sheet: sh, rows: out, changed: out.length };
+      // the person the sheet is given to can also open and edit it (team members and viewers only need sheet access)
+      let granted = false; if (b.access && owner !== 'round') { const t = db.users.find(x => x.id === owner); if (t && ['staff', 'viewer'].includes(t.role) && canManage(u, sh.businessId)) { sh.access = sh.access || { view: [], edit: [] }; const lvl = t.role === 'viewer' ? 'view' : 'edit'; if (!(sh.access[lvl] || []).includes(t.id)) { sh.access.view = (sh.access.view || []).filter(i => i !== t.id); sh.access.edit = (sh.access.edit || []).filter(i => i !== t.id); sh.access[lvl].push(t.id); granted = true; } } }
+      sh.updated = now(); return { sheet: sh, rows: out, changed: out.length, granted };
     });
     on('GET', '/users/:id/sessions', (u, p) => {
       const t = userById(p.id); need(t, 404, 'User not found'); need(canEditUser(u, t) || t.id === u.id, 403, 'Not allowed');
