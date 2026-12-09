@@ -2241,6 +2241,19 @@ async function waImport(bid, numbers) {
 }
 
 /* ---------------- events ---------------- */
+/* master sheet with "Can view" only: look, search, filter, sort, export — nothing else. Every button that could change
+   something (rows, columns, colours, formats, dropdowns, meetings, undo) and every drag (move / resize rows and columns,
+   fill handle) is stopped before it starts. The server refuses master-sheet edits from these people as well. */
+const RO_OK = new Set(['allsheets', 'chat', 'colfilt', 'colmenu', 'export', 'ftoggle', 'gf', 'gq', 'help', 'menu', 'moreopts', 'moclose', 'open', 'prefs', 'rbn', 'rowsheet', 'gosheet', 'gomaster', 'sbclose', 'sbopen', 'sbtoggle', 'selallcells', 'sortmenu', 'viewmenu', 'vwsave', 'themecycle', 'ctxcopy', 'cellhist', 'close', 'copyv', 'logout', 'pw', 'ucred', 'reqaccess', 'notif', 'bell', 'closepop', 'tabmenu', 'search', 'find', 'findnext', 'freeze', 'frz', 'wrap', 'wraptoggle', 'print', 'fs', 'fullscreen']);
+const roOk = a => RO_OK.has(a) || /^(sort|vw|view|go|exp|hist|xf|gs|gr|filt|flt|cf|tz|zoom|theme|req)/i.test(a) && !/del|clear|purge|save(?!view)|apply-?dd/i.test(a);
+const roNow = () => { try { const sc = UI.scopes && UI.scopes[UI.curScope]; return onMaster() && sc && masterRO(sc.bid); } catch (e) { return false; } };
+const roStop = (e, why) => { e.preventDefault(); e.stopImmediatePropagation(); toast('View only', why || 'You can look at the master sheet but not change it — ask your admin for edit access'); };
+document.addEventListener('click', e => { if (!roNow()) return; const el = e.target.closest && e.target.closest('[data-act]'); if (!el || e.target.closest('.sb, .top, header')) return; const act = el.dataset.act === 'mo' ? el.dataset.a : el.dataset.act; if (!roOk(act)) roStop(e); }, true);
+document.addEventListener('mousedown', e => { if (!roNow() || e.button !== 0) return; const t = e.target; if (!t.closest) return;
+  if (t.closest('.rz') || t.classList.contains('fh') || t.classList.contains('rzr') || t.closest('.gs tr.lt th.lc') || t.closest('.gs .rnum2') || t.closest('.gs tbody td.rn')) roStop(e, 'Moving, resizing and filling rows or columns is turned off in the master sheet for view-only access'); }, true);
+document.addEventListener('dragstart', e => { if (roNow()) roStop(e); }, true);
+document.addEventListener('drop', e => { if (roNow()) roStop(e); }, true);
+document.addEventListener('paste', e => { if (roNow() && !(e.target.closest && e.target.closest('input, textarea'))) roStop(e); }, true);
 document.addEventListener('click', e => {
   const goEl = e.target.closest('[data-go]');
   const el = e.target.closest('[data-act]');
@@ -2985,10 +2998,10 @@ function sheetBy(sh) { if (sh.createdBy || sh.createdByName) { const u = S.users
 const isActive = id => !!id && ((S.me && S.me.id === id) || (UI.pres || []).some(p => p.id === id));
 const RIBBON = [['Sheet', 'sheet'], ['Rows & columns', 'plus'], ['Formatting', 'fill'], ['Dropdowns', 'link'], ['Data', 'chart'], ['Permissions', 'lock'], ['Automation', 'sync'], ['History', 'cal'], ['Export', 'down'], ['Tools', 'gear']];
 A.rbn = el => { const name = RIBBON[+el.dataset.v][0], grp = moreItems().find(([g]) => g === name), L = grp ? grp[1] : [];
-  popMenu(el, `<div class="mh small muted">${esc(name)}</div>` + (L.map(x => `<button class="mi ${x.danger ? 'danger' : ''}" data-act="mo" data-a="${x.act}" ${Object.entries(x.data).filter(([, v]) => v != null).map(([a, v]) => `data-${a}="${esc(v)}"`).join(' ')} ${x.on ? '' : 'disabled title="Not available here or not allowed for your role"'}>${esc(x.label)}</button>`).join('') || '<div class="small muted" style="padding:8px 12px">Nothing here</div>')); };
+  popMenu(el, `<div class="mh small muted">${esc(name)}</div>` + (L.map(x => `<button class="mi ${x.danger ? 'danger' : ''}" data-act="mo" data-a="${x.act}" ${Object.entries(x.data).filter(([, v]) => v != null).map(([a, v]) => `data-${a}="${esc(v)}"`).join(' ')} ${x.on && !(roNow() && !roOk(x.act)) ? '' : 'disabled title="' + (roNow() ? 'View only — you cannot change the master sheet' : 'Not available here or not allowed for your role') + '"'}>${esc(x.label)}</button>`).join('') || '<div class="small muted" style="padding:8px 12px">Nothing here</div>')); };
 function drawMore() {
   const q = (UI.drawer && UI.drawer.q || '').toLowerCase().trim();
-  const body = moreItems().map(([grp, list]) => { const L = list.filter(x => !q || (grp + ' ' + x.label).toLowerCase().includes(q)); if (!L.length) return ''; return `<div class="dg">${esc(grp)}</div>` + L.map(x => `<button class="mi ${x.danger ? 'danger' : ''}" data-act="mo" data-a="${x.act}" ${Object.entries(x.data).filter(([, v]) => v != null).map(([a, v]) => `data-${a}="${esc(v)}"`).join(' ')} ${x.on ? '' : 'disabled title="Not available here or not allowed for your role"'}>${esc(x.label)}${x.kb ? `<span class="kb">${x.kb}</span>` : ''}</button>`).join(''); }).join('') || '<div class="empty">Nothing matches</div>';
+  const body = moreItems().map(([grp, list]) => { const L = list.filter(x => !q || (grp + ' ' + x.label).toLowerCase().includes(q)); if (!L.length) return ''; return `<div class="dg">${esc(grp)}</div>` + L.map(x => `<button class="mi ${x.danger ? 'danger' : ''}" data-act="mo" data-a="${x.act}" ${Object.entries(x.data).filter(([, v]) => v != null).map(([a, v]) => `data-${a}="${esc(v)}"`).join(' ')} ${x.on && !(roNow() && !roOk(x.act)) ? '' : 'disabled title="' + (roNow() ? 'View only — you cannot change the master sheet' : 'Not available here or not allowed for your role') + '"'}>${esc(x.label)}${x.kb ? `<span class="kb">${x.kb}</span>` : ''}</button>`).join(''); }).join('') || '<div class="empty">Nothing matches</div>';
   const d = $('.drawer .db'); if (d) d.innerHTML = body;
 }
 function openMore() {
