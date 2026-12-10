@@ -1790,8 +1790,8 @@
     on('GET', '/businesses/:id/finance', (u, p, b, q) => {
       see(u, p.id); const bid = p.id, from = +(q && q.get('from')) || 0, to = +(q && q.get('to')) || now(), inR = t => t && t >= from && t <= to;
       const viewDeal = can(u, bid, 'fin.viewDeal'), viewAll = can(u, bid, 'comm.viewAll'), viewBudget = can(u, bid, 'fin.viewBudget'); need(viewDeal || viewAll || viewBudget, 403, 'You cannot see financial figures');
-      const rows = db.rows.filter(r => r.businessId === bid && canSeeRow(u, r)), convs = db.convs.filter(c => c.bid === bid && c.status === 'active' && inR(c.at)), ids = new Set(convs.map(c => c.id));
-      const comms = db.comms.filter(c => c.bid === bid && ids.has(c.convId)), appts = db.appts.filter(a => a.bid === bid && inR(a.at)), sum2 = (L, f) => r2(L.reduce((s, x) => s + (+f(x) || 0), 0));
+      const rows = db.rows.filter(r => r.businessId === bid && canSeeRow(u, r)), rid = new Set(rows.map(r => r.id)), convs = db.convs.filter(c => c.bid === bid && c.status === 'active' && inR(c.at) && rid.has(c.rid)), ids = new Set(convs.map(c => c.id));
+      const comms = db.comms.filter(c => c.bid === bid && ids.has(c.convId)), appts = db.appts.filter(a => a.bid === bid && inR(a.at) && rid.has(a.rid)), sum2 = (L, f) => r2(L.reduce((s, x) => s + (+f(x) || 0), 0));
       const live = comms.filter(c => !['Rejected', 'Reversed'].includes(c.status));
       return {
         from, to, budget: viewBudget ? sum2(rows.filter(r => inR(r.added)), r => r.budget) : null, leads: rows.filter(r => inR(r.added)).length,
