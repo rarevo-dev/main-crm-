@@ -66,5 +66,22 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   const shx = db.sheets.find(x => x.id === sh.id);
   ok(shx.columns.some(c => c.name === 'Mobile') && db.rows.filter(r => r.sheetId === sh.id && r.src && r.src.c === into.body.source.id).length === 2, 'Google rows and missing columns are added into that tab');
   ok((await O('POST', `/businesses/${b.id}/sources`, { type: 'gsheet', url: 'https://docs.google.com/spreadsheets/d/CCC/edit#gid=0', into: 'nope' })).status === 400, 'unknown tab refused');
+  // deleted in the CRM = gone for good: the extension / auto-sync cannot bring it back
+  ok((await M('DELETE', `/sources/${src1.id}`)).status === 403, 'manager cannot delete a connected sheet');
+  const d1 = await O('DELETE', `/sources/${src1.id}`);
+  ok(d1.status === 200 && !db.sources.find(x => x.id === src1.id) && !db.sheets.find(x => x.id === tab.id) && !db.rows.some(x => x.sheetId === tab.id || (x.src && x.src.c === src1.id)), 'delete removes the source, its tab and its rows');
+  r = push({ ssId: 'SS1', tabs: [{ gid: '0', name: 'Form', full: true, heads: H, rows: [['Rahul', '9876543210', 'Hyderabad', 'a1']] }] });
+  ok(r.j.tabs[0].removed && !db.sources.some(x => x.ssId === 'SS1' && x.gid === '0'), 'push after delete does not recreate it');
+  const t2 = db.sheets.find(x => x.id === src2.tab); await O('DELETE', `/sheets/${t2.id}`);
+  ok(!db.sources.find(x => x.id === src2.id), 'deleting the sheet tab also deletes its connected Google Sheet');
+  r = push({ ssId: 'SS1', tabs: [{ gid: '55', name: 'Walk-ins', full: true, heads: ['Name', 'Phone', 'CRM ID'], rows: [['Ravi', '9000000001', 'b1']] }] });
+  ok(r.j.tabs[0].removed, 'deleted tab stays deleted');
+  // a sheet added by link and later pushed by the extension is one connection, not two; adding it twice is refused
+  const viaUrl = { id: 'srcU', bid: b.id, name: 'Tracker', ws: 'Dec', type: 'gsheet', url: 'https://docs.google.com/spreadsheets/d/SS9/edit#gid=7', status: 'connected', created: 1, by: 'Ravi', idCol: -1, map: {}, extra: {}, merge: [], hist: [], rows: [], heads: [] };
+  db.sources.unshift(viaUrl);
+  r = push({ ssId: 'SS9', tabs: [{ gid: '7', name: 'Dec', full: true, heads: ['Name', 'Phone', 'CRM ID'], rows: [['Z', '9000000009', 'z1']] }] });
+  ok(r.j.tabs[0].source === 'srcU' && db.sources.filter(x => x.ssId === 'SS9' || (x.url || '').includes('SS9')).length === 1, 'extension push reuses the sheet added by link (no "(2)" copy)');
+  const again = await O('POST', `/businesses/${b.id}/sources`, { type: 'gsheet', url: 'https://docs.google.com/spreadsheets/d/SS9/edit#gid=7' });
+  ok(again.status === 409, 'adding the same Google tab twice is refused');
   console.log(out.join('\n')); console.log(`push: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

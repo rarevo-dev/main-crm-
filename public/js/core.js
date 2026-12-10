@@ -138,6 +138,8 @@
     const E = (status, error) => { const e = new Error(error); e.status = status; return e; };
     const need = (c, s, m) => { if (!c) throw E(s, m); };
     const biz = id => db.businesses.find(b => b.id === id);
+    const ssOf = s => s.ssId || ((String(s.url || '').match(/spreadsheets\/d\/([\w-]+)/) || [])[1] || '');
+    const gidOf = s => s.gid != null && s.gid !== '' ? String(s.gid) : ((String(s.url || '').match(/gid=(\d+)/) || [])[1] || '');
     const sheet = id => db.sheets.find(s => s.id === id);
     // id -> row index (rebuilt only when db.rows is replaced or changes length) — avoids O(n) scans on every edit
     let rIdx = null, rRef = null, rLen = -1;
@@ -749,6 +751,7 @@
       for (const id of ids) { const sh = sheet(id); if (!sh || sh.businessId !== p.id) { missing.push(id); continue; }
         const rs = db.rows.filter(r => r.sheetId === sh.id); if (rs.length) { trashRows(rs, u); trashed += rs.length; }
         db.sheets = db.sheets.filter(s => s.id !== sh.id); if (db.snaps) delete db.snaps[sh.id];
+        (db.sources || []).filter(x => x.tab === sh.id && x.type === 'gsheet' && sh.source === 'gsheet').forEach(x => killSource(x, false));
         (db.sources || []).forEach(x => { if (x.tab === sh.id) delete x.tab; if (x.sheetId === sh.id) x.sheetId = ''; });
         const bb = biz(sh.businessId); if (bb && bb.web && bb.web.sheetId === sh.id) bb.web.sheetId = ''; done.push(id); }
       return { ok: true, deleted: done, missing, trashed };
@@ -758,7 +761,8 @@
       // any sheet can be deleted, even the last one (the master sheet is then simply empty). Its rows go to Deleted rows for 30 days.
       const rs = db.rows.filter(r => r.sheetId === sh.id); if (rs.length) trashRows(rs, u);
       db.sheets = db.sheets.filter(s => s.id !== sh.id); if (db.snaps) delete db.snaps[sh.id];
-      (db.sources || []).forEach(x => { if (x.tab === sh.id) delete x.tab; if (x.sheetId === sh.id) x.sheetId = ''; });
+      (db.sources || []).filter(x => x.tab === sh.id && x.type === 'gsheet' && sh.source === 'gsheet').forEach(x => killSource(x, false));
+        (db.sources || []).forEach(x => { if (x.tab === sh.id) delete x.tab; if (x.sheetId === sh.id) x.sheetId = ''; });
       const bb = biz(sh.businessId); if (bb && bb.web && bb.web.sheetId === sh.id) bb.web.sheetId = '';
       return { ok: true, trashed: rs.length };
     });
@@ -2333,14 +2337,18 @@
       const type = ['excel', 'csv', 'gsheet'].includes(b.type) ? b.type : 'csv';
       if (type === 'gsheet') need(canManage(u, p.id), 403, 'Only the business admin can connect Google Sheets');
       const s = { id: 'src' + uid(), bid: p.id, name: String(b.name || 'Uploaded sheet').trim().slice(0, 120), ws: String(b.ws || '').trim().slice(0, 120), type, url: '', status: 'connected', created: now(), by: u.name, byId: u.id, idCol: -1, map: {}, extra: {}, merge: [], hist: [], rows: [], heads: [] };
-      if (type === 'gsheet') { s.url = String(b.url || '').trim(); liveUrl(s.url); const m = await pullGsheet(s); stage(s, m[0], m.slice(1)); s.lastSync = now(); s.health = 'ok'; const nm = await gsNames(s.url); if (!String(b.name || '').trim()) { s.name = (nm && nm.file) || 'Google Sheet'; s.autoName = true; } else if (!b.into && !String(b.ws || '').trim()) s.tabName = s.name; if (!b.ws) { s.ws = (nm && nm.tab) || ((s.url.match(/gid=(\d+)/) || [])[1] ? 'Tab gid ' + s.url.match(/gid=(\d+)/)[1] : 'First tab'); s.autoWs = true; }
+      if (type === 'gsheet') { s.url = String(b.url || '').trim(); liveUrl(s.url);
+        // remember which Google file + tab this is, so the extension and a second add reuse it instead of making a copy
+        s.ssId = ssOf(s); s.gid = gidOf(s) || '0';
+        const dup = s.ssId && db.sources.find(x => x.bid === p.id && x.type === 'gsheet' && ssOf(x) === s.ssId && (gidOf(x) || '0') === s.gid);
+        need(!dup, 409, 'This Google Sheet tab is already connected' + (dup ? ` (“${dup.name}${dup.ws ? ' – ' + dup.ws : ''}”)` : '') + ' — use Sync on it instead of adding it again'); const m = await pullGsheet(s); stage(s, m[0], m.slice(1)); s.lastSync = now(); s.health = 'ok'; const nm = await gsNames(s.url); if (!String(b.name || '').trim()) { s.name = (nm && nm.file) || 'Google Sheet'; s.autoName = true; } else if (!b.into && !String(b.ws || '').trim()) s.tabName = s.name; if (!b.ws) { s.ws = (nm && nm.tab) || ((s.url.match(/gid=(\d+)/) || [])[1] ? 'Tab gid ' + s.url.match(/gid=(\d+)/)[1] : 'First tab'); s.autoWs = true; }
         if (b.every !== undefined && b.every !== '' && b.every !== null) { const ev = +b.every; need(SYNC_EVERY.includes(ev), 400, 'Choose how often to check'); s.every = ev; } }
       else { need(Array.isArray(b.heads) && b.heads.length, 400, 'The file has no column headings'); stage(s, b.heads, b.rows); }
       const sh0 = db.sheets.find(x => x.id === b.sheetId && x.businessId === p.id) || db.sheets.find(x => x.businessId === p.id && sheetPerm(u, x) === 'edit');
       if (sh0) s.sheetId = sh0.id;
       s.map = {};   // every column is connected by hand and confirmed (no guessing)
       if (s.type === 'gsheet' && b.into) { const t = sheet(b.into); need(t && t.businessId === p.id, 400, 'Choose a tab of this business'); need(sheetPerm(u, t) === 'edit', 403, 'You need edit access to that tab'); s.tab = t.id; t.gsrc = t.gsrc || s.id; }
-      if (s.type === 'gsheet') mirrorToSheet(s, u, null, true);
+      if (s.type === 'gsheet') { mirrorToSheet(s, u, null, true); const bb = biz(p.id), ss = ssOf(s); if (bb && bb.gone && ss) bb.gone = bb.gone.filter(k => !k.startsWith(ss + ':')); }
       db.sources.unshift(s); srcHist(s, u, 'upload', `${s.rows.length} rows · ${s.heads.length} columns` + (s.truncated ? ` (only the first ${SRC_MAX_ROWS} rows were kept)` : ''));
       return { source: pubSrc(s) };
     }
@@ -2406,10 +2414,23 @@
       return commitImport(u, s, P, b);
     });
     on('POST', '/sources/:id/sync', async (u, p, b) => { const s = src(p.id); need(s, 404, 'Source sheet not found'); if (u.id !== 'system') { srcSee(u, s); need(canManage(u, s.bid), 403, 'Only the business admin can sync connected sheets'); } else if (s.status !== 'connected') return { skipped: true }; return syncSource(u, s, b || {}); });
+    // Delete a connected sheet for good: the source, its own tab and every row that came from it.
+    // It is remembered as removed so auto-sync / the Google Sheets extension cannot bring it back
+    // (it only comes back if an admin connects the same sheet again).
+    function killSource(s, dropTab) {
+      const bb = biz(s.bid), ss = ssOf(s);
+      if (bb && ss) { bb.gone = (bb.gone || []).filter(k => k !== ss + ':' + gidOf(s)); bb.gone.push(ss + ':' + gidOf(s)); if (bb.gone.length > 500) bb.gone = bb.gone.slice(-500); }
+      const tab = dropTab && s.tab && sheet(s.tab), tabId = tab && tab.source === 'gsheet' && tab.gsrc === s.id ? tab.id : '';
+      const before = db.rows.length;
+      db.rows = db.rows.filter(r => !(r.src && r.src.c === s.id) && !(tabId && r.sheetId === tabId));
+      if (tabId) { db.sheets = db.sheets.filter(x => x.id !== tabId); if (db.snaps) delete db.snaps[tabId]; if (bb && bb.web && bb.web.sheetId === tabId) bb.web.sheetId = ''; }
+      db.sheets.forEach(x => { if (x.gsrc === s.id) delete x.gsrc; });
+      db.sources = db.sources.filter(x => x.id !== s.id);
+      return { removedRows: before - db.rows.length, removedTab: tabId || null };
+    }
+    const isGone = (bid, ss, gid) => { const bb = biz(bid); return !!(bb && bb.gone && (bb.gone.includes(ss + ':' + gid) || bb.gone.includes(ss + ':'))); };
     on('DELETE', '/sources/:id', (u, p) => { const s = srcSee(u, src(p.id)); need(canManage(u, s.bid), 403, 'Only the business admin can remove a source sheet');
-      // CRM records stay; only their link to this source is removed
-      let n = 0; db.rows.forEach(r => { if (r.src && r.src.c === s.id) { delete r.src; n++; } }); db.sources = db.sources.filter(x => x.id !== s.id);
-      return { ok: true, unlinked: n }; });
+      return { ok: true, ...killSource(s, true) }; });
     on('POST', '/imports/:id/rollback', (u, p) => {
       const tx = db.imports.find(x => x.id === p.id); need(tx, 404, 'Import not found'); see(u, tx.bid); need(canWork(u, tx.bid), 403, 'Only the business admin or a manager can roll back an import');
       need(!tx.rolledBack, 400, 'This import was already rolled back');
@@ -2555,7 +2576,8 @@
       const out = []; bb.pushAt = now();
       for (const t of tabs) {
         const gid = String(t.gid ?? ''), name = String(t.name || 'Sheet').slice(0, 120);
-        let s = db.sources.find(x => x.bid === bb.id && x.ssId === ssId && String(x.gid) === gid);
+        let s = db.sources.find(x => x.bid === bb.id && x.type === 'gsheet' && ssOf(x) === ssId && (gidOf(x) || '0') === (gid || '0'));
+        if (!s && isGone(bb.id, ssId, gid)) { out.push({ gid, removed: true, msg: 'This sheet was deleted in the CRM — connect it again there to sync it' }); continue; }
         if (!s) {
           const sh0 = db.sheets.find(x => x.businessId === bb.id && x.source !== 'whatsapp');
           s = { id: 'src' + uid(), bid: bb.id, name: String(body.ssName || 'Google Sheet').slice(0, 120), ws: name, type: 'gsheet', url: String(body.url || '').slice(0, 400) + (gid ? '#gid=' + gid : ''), ssId, gid, status: 'connected', created: now(), by: 'Google Sheets extension', idCol: -1, map: {}, extra: {}, merge: [], hist: [], rows: [], heads: [], sheetId: sh0 ? sh0.id : '' };

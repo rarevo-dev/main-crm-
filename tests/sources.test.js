@@ -160,7 +160,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   ok((await O('PUT', `/sources/${s.id}`, { status: 'paused' })).body.source.status === 'paused', 'admin pauses');
   ok((await O('POST', `/sources/${s.id}/sync`, {})).status === 400, 'excel sources cannot be "synced"');
   const linked = db.rows.filter(r => r.src && r.src.c === s.id).length;
-  const del = await O('DELETE', `/sources/${s.id}`); ok(del.status === 200 && del.body.unlinked === linked && db.rows.find(r => r.name === 'Priya'), 'disconnect keeps CRM records, removes only the link');
+  const del = await O('DELETE', `/sources/${s.id}`); ok(del.status === 200 && del.body.removedRows === linked && !db.rows.some(r => r.src && r.src.c === s.id) && !db.sources.find(x => x.id === s.id), 'delete removes the source and every row that came from it');
   // column changes: new version with a renamed column, a removed column and a new column
   const sv = (await O('POST', `/businesses/${b.id}/sources`, { type: 'csv', name: 'ver.csv', heads: ['Name', 'Mobile', 'Remarks', 'Area'], rows: [['A1', '9444400001', 'r1', 'x'], ['A2', '9444400002', 'r2', 'y']], sheetId: sh.id })).body.source;
   const svc = await conn(sv.id, { Name: 'name', Mobile: 'phone', Remarks: 'notes' }, { Area: 'ignore' }); ok(svc.confirmed, 'version test confirmed');
