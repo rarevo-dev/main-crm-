@@ -11,6 +11,7 @@ node tests/seed.js test-data/v8 300 > /dev/null
 DATA_DIR=test-data/v8 PORT=4112 SYNC_MINUTES=0 node server/server.js > test-data/v8.log 2>&1 & S3=$!
 sleep 1; node tests/v8.test.js http://localhost:4112 || { kill $S3; exit 1; }; kill $S3
 node tests/sources.test.js
+node tests/gsheet-delete.test.js
 node tests/push.test.js
 node tests/perms.test.js
 node tests/sheetaccess.test.js
