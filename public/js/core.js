@@ -2473,7 +2473,7 @@
     // rows from before the Edited column: take first / last person from the row's activity log
     db.rows.forEach(r => { if (r.cBy || !Array.isArray(r.log) || !r.log.length) return; const pp = r.log.filter(x => x.by && x.by !== 'System' && x.by !== 'Automation' && x.by !== 'Auto-sync'); const f = r.log[r.log.length - 1], l = pp[0]; r.cBy = f.by || ''; r.cAt = f.t || r.added || null; if (l) { r.eBy = l.by; r.eAt = l.t; } });
     const SET_FIELD = (r, f, v, u, bid) => {
-      if (f === 'owner') { r.owner = v ? (ownerFrom(v, bid) || '') : ''; return; }
+      if (f === 'owner') { const o = v ? (ownerFrom(v, bid) || '') : ''; if (o !== r.owner) { r.owner = o; r.asg = { by: '', at: now(), how: o ? 'From Google Sheet' : 'Unassigned' }; } return; }
       if (['added', 'followUp', 'closed'].includes(f)) { const t = v == null || v === '' ? null : typeof v === 'number' ? v : parseTime(v); if (f === 'added') { if (t) r.added = t; } else r[f] = t; return; }
       if (f === 'price' || f === 'budget') { r[f] = num(v); return; }
       if (f === 'status') { const x = normStatus(v); r.status = x || r.status || 'New'; return; }
@@ -2800,6 +2800,12 @@
       const users = Object.entries(U2).map(([id, v]) => { const x = userById(id); return { id, name: x ? x.name : 'Removed user', role: x ? x.role : '', biz: x && x.businessId ? (biz(x.businessId) || {}).name || '' : '', n: v.n, out: v.out }; }).sort((a, c) => c.n - a.n).slice(0, 25);
       return { range: rg, daysIn: pick.length, tot, host: opt.host || 'server', sys: opt.sysInfo ? opt.sysInfo() : null, containers: opt.containers ? opt.containers() : null, days, top: Object.entries(R2).sort((a, c) => c[1] - a[1]).slice(0, 15), per, users, counts: { rows: db.rows.length, trash: (db.trash || []).length, sheets: db.sheets.length, businesses: db.businesses.length, users: db.users.length } };
     });
+    // one-time: leads whose POC came from a connected Google Sheet still said "Round-robin"
+    if (!db.asgFix1 && Array.isArray(db.rows)) {
+      db.rows.forEach(r => { if (!r.asg || r.asg.how !== 'Round-robin' || !r.owner || !r.src) return; const first = ((r.log || [])[0] || {}).text || '', m = first.match(/→ (.+)$/), was = m && (db.users.find(x => x.name === m[1].trim()) || {}).id;
+        if (was && was !== r.owner) r.asg = { by: '', at: r.updated || r.asg.at, how: 'From Google Sheet' }; });
+      db.asgFix1 = 1; if (opt && opt.save) try { opt.save(); } catch (e) {}
+    }
     // one-time: priority High / Medium / Low → Hot / Warm / Cold (rows, automation rules)
     if (!db.prioHWC && Array.isArray(db.rows)) {
       const m = x => PRIO_OLD[String(x || '').toLowerCase()] || x;
