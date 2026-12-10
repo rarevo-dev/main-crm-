@@ -3561,6 +3561,17 @@ function vAppts(b) {
    ${L.slice(0, 500).map(a => { const r = RW(a.rid) || {}; return `<tr><td class="nowrap"><b>${esc(fDT(a.at))}</b><br><small class="muted">${esc(rel(a.at))}</small></td><td><button class="lnk" data-act="open" data-id="${a.rid}">${esc(r.name || '(no name)')}</button><br><small class="muted">${esc(r.phone || '')}</small></td><td>${esc(uname(a.by))}</td><td>${esc(a.type || '')}${a.location ? `<br><small class="muted">${esc(a.location)}</small>` : ''}</td><td>${stp(a.status, APST)}</td><td>${esc(a.outcome || '—')}</td><td class="nowrap">${CAN(b.id, 'appt.edit') ? `<button class="btn xs" data-act="apedit" data-id="${a.id}" data-r="${a.rid}">Update</button> <button class="btn xs danger" data-act="apdel" data-id="${a.id}" title="Delete this appointment">Delete</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">No appointments here</div></td></tr>'}</tbody></table>${L.length > 500 ? `<p class="hint">Showing the first 500 of ${num(L.length)} — narrow the filters.</p>` : ''}</div>`}`;
 }
 // appointment cards: when, lead, who arranged it, type / link, status and outcome at a glance
+const APSV = (d, f) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="${f ? 'currentColor' : 'none'}" stroke="${f ? 'none' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const API_ = {
+  phone: APSV('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
+  wa: APSV('<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.5 1.9 1 .9 1.9 1.2 2.2 1.3.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.1.1.6-.1 1.2z"/>', 1),
+  mail: APSV('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>'),
+  open: APSV('<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>'),
+  edit: APSV('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  del: APSV('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
+  video: APSV('<path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/>'),
+  dot: APSV('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+};
 const APCOL = ['#a7f3d0', '#bfdbfe', '#c7d2fe', '#bae6fd', '#fbcfe8', '#fed7aa', '#fecaca', '#ddd6fe'];
 // join button state: before start a countdown (still clickable), from start time green "Join now", finished red
 function apJoin(a) {
@@ -3589,8 +3600,8 @@ function apCards(L) {
       <div class="apnb"><i>Requested for</i><p>${req ? esc(req) : '<span class="muted">Not written yet — add it on the lead</span>'}</p></div>
       <div class="apnb"><i>Meeting note</i><p>${a.notes ? esc(a.notes) : '<span class="muted">No note — click Note to add one</span>'}</p></div>
      </div>
-     ${href ? `<a class="apjoin ${j.cls}" data-i="${a.id}" href="${esc(href)}" ${link ? 'target="_blank" rel="noopener"' : ''}><span class="apji">${link ? '▶' : '☎'}</span><b>${esc(j.txt)}</b><small>${link ? esc(a.location.replace(/^https?:\/\//, '').slice(0, 34)) : '+' + esc(ph)}</small></a>` : `<div class="apjoin ${j.cls}" data-i="${a.id}"><span class="apji">●</span><b>${esc(j.txt)}</b><small>No link or number</small></div>`}
-     <div class="apic">${ph ? `<a href="tel:+${ph}" title="Call">☎</a><a href="https://wa.me/${ph}" target="_blank" rel="noopener" title="WhatsApp">💬</a>` : ''}${r.email ? `<a href="mailto:${esc(r.email)}" title="Email">✉</a>` : ''}<button data-act="open" data-id="${a.rid}" title="Open lead">↗</button><button data-act="apedit" data-r="${a.rid}" data-id="${a.id}" title="Update / add note">✎</button>${canManage(a.bid) ? `<button class="del" data-act="apdel" data-id="${a.id}" title="Delete">🗑</button>` : ''}</div>
+     ${href ? `<a class="apjoin ${j.cls}" data-i="${a.id}" href="${esc(href)}" ${link ? 'target="_blank" rel="noopener"' : ''}><span class="apji">${link ? API_.video : API_.phone}</span><b>${esc(j.txt)}</b><small>${link ? esc(a.location.replace(/^https?:\/\//, '').slice(0, 34)) : '+' + esc(ph)}</small></a>` : `<div class="apjoin ${j.cls}" data-i="${a.id}"><span class="apji">${API_.dot}</span><b>${esc(j.txt)}</b><small>No link or number</small></div>`}
+     <div class="apic">${ph ? `<a href="tel:+${ph}" title="Call">${API_.phone}</a><a href="https://wa.me/${ph}" target="_blank" rel="noopener" title="WhatsApp" class="wa">${API_.wa}</a>` : ''}${r.email ? `<a href="mailto:${esc(r.email)}" title="Email">${API_.mail}</a>` : ''}<button data-act="open" data-id="${a.rid}" title="Open lead">${API_.open}</button><button data-act="apedit" data-r="${a.rid}" data-id="${a.id}" title="Update / add note">${API_.edit}</button>${canManage(a.bid) ? `<button class="del" data-act="apdel" data-id="${a.id}" title="Delete">${API_.del}</button>` : ''}</div>
     </div>`; }).join('')}</div>`;
 }
 function calMonth(key, items) {

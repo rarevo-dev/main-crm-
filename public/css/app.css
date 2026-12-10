@@ -1695,3 +1695,5 @@ td.editing{overflow:visible!important;position:relative}
 .apjoin .apji{width:26px;height:26px}.apjoin b{font-size:14.5px}
 .apic{gap:8px;padding:10px 16px 12px!important}
 .apic a,.apic button{width:30px;height:30px;border-radius:4px;font-size:13px}
+.apic svg{width:15px;height:15px}.apic .wa{color:#16a34a}.apic .wa:hover{background:#16a34a!important;border-color:#16a34a!important;color:#fff}
+.apjoin .apji svg{width:14px;height:14px}
