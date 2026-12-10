@@ -1652,3 +1652,30 @@ td.editing{overflow:visible!important;position:relative}
 .apk .apnb{margin-top:8px}.apk .apnb i{font-style:normal;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute,#6b7280)}
 .apk .apnb p{margin:3px 0 0;font-size:13px;line-height:1.45;padding:8px 10px;border-radius:8px;background:var(--bg,#f8fafc);white-space:pre-wrap;max-height:90px;overflow:auto}
 .apk .apf{display:flex;gap:6px;align-items:center;margin-top:12px;padding-top:10px;padding-bottom:12px;border-top:1px solid var(--line,#e5e7eb)}
+/* appointment card v3: coloured top half, avatar, join button with countdown */
+.apc{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))!important;gap:18px!important}
+.apk{position:relative;padding:0!important;gap:0!important;border-radius:14px!important;overflow:hidden;background:var(--card,#fff);box-shadow:0 6px 22px -12px rgba(30,41,59,.35)!important;border:1px solid var(--line,#e5e7eb)}
+.apk>*{padding-left:0!important;padding-right:0!important}
+.apk .aptop{height:92px;background:var(--apc);display:flex;align-items:flex-start;justify-content:space-between;padding:12px 14px!important;border:0!important}
+.apk .apdt{font:600 14px/1.2 inherit;color:#1f2937;background:#ffffffb3;padding:5px 10px;border-radius:20px}
+.apk .aptop .pill{background:#ffffffd9}
+.apk .apav{width:68px;height:68px;margin:-36px auto 0;border-radius:50%;border:4px solid var(--card,#fff);background:#111827;color:#fff;display:grid;place-items:center;font:700 22px inherit;position:relative;z-index:1}
+.apk .apbody{padding:8px 18px 4px!important;text-align:center}
+.apk .apn{font-size:19px!important;font-weight:700;margin:0!important;display:block;width:100%;text-align:center!important}
+.apk .apsub{font-size:14px;color:var(--mute,#6b7280);margin-top:2px}
+.apk .aptg{justify-content:center;padding-top:10px}
+.apk .tg{font-size:13px!important}
+.apk .apm{text-align:left;font-size:14.5px!important;margin:14px 0 6px!important;gap:6px 14px!important}
+.apk .apnb{text-align:left}.apk .apnb p{font-size:14px!important}
+.apjoin{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:10px;align-items:center;margin:14px 18px 0;padding:11px 14px;border-radius:10px;text-decoration:none;color:#fff;transition:filter .2s}
+.apjoin:hover{filter:brightness(1.07)}
+.apjoin .apji{grid-row:span 2;width:32px;height:32px;border-radius:50%;background:#ffffff33;display:grid;place-items:center;font-size:14px}
+.apjoin b{font-size:16px;font-variant-numeric:tabular-nums}.apjoin small{opacity:.85;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.apjoin.wait{background:#1f2937}
+.apjoin.live{background:#16a34a;animation:apPulse 1.6s infinite}
+.apjoin.end{background:#dc2626}
+@keyframes apPulse{0%{box-shadow:0 0 0 0 #16a34a88}70%{box-shadow:0 0 0 10px #16a34a00}100%{box-shadow:0 0 0 0 #16a34a00}}
+.apic{display:flex;justify-content:center;gap:10px;padding:14px 18px 16px!important}
+.apic a,.apic button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line,#e5e7eb);background:var(--bg,#f8fafc);display:grid;place-items:center;font-size:15px;text-decoration:none;color:inherit;cursor:pointer}
+.apic a:hover,.apic button:hover{background:#111827;color:#fff;border-color:#111827}
+.apic .del:hover{background:#dc2626;border-color:#dc2626}

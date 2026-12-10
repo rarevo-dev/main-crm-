@@ -3561,20 +3561,37 @@ function vAppts(b) {
    ${L.slice(0, 500).map(a => { const r = RW(a.rid) || {}; return `<tr><td class="nowrap"><b>${esc(fDT(a.at))}</b><br><small class="muted">${esc(rel(a.at))}</small></td><td><button class="lnk" data-act="open" data-id="${a.rid}">${esc(r.name || '(no name)')}</button><br><small class="muted">${esc(r.phone || '')}</small></td><td>${esc(uname(a.by))}</td><td>${esc(a.type || '')}${a.location ? `<br><small class="muted">${esc(a.location)}</small>` : ''}</td><td>${stp(a.status, APST)}</td><td>${esc(a.outcome || '—')}</td><td class="nowrap">${CAN(b.id, 'appt.edit') ? `<button class="btn xs" data-act="apedit" data-id="${a.id}" data-r="${a.rid}">Update</button> <button class="btn xs danger" data-act="apdel" data-id="${a.id}" title="Delete this appointment">Delete</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">No appointments here</div></td></tr>'}</tbody></table>${L.length > 500 ? `<p class="hint">Showing the first 500 of ${num(L.length)} — narrow the filters.</p>` : ''}</div>`}`;
 }
 // appointment cards: when, lead, who arranged it, type / link, status and outcome at a glance
+const APCOL = ['#a7f3d0', '#bfdbfe', '#c7d2fe', '#bae6fd', '#fbcfe8', '#fed7aa', '#fecaca', '#ddd6fe'];
+// join button state: before start a countdown (still clickable), from start time green "Join now", finished red
+function apJoin(a) {
+  const now = Date.now(), done = ['Completed', 'Cancelled', 'No show'].includes(a.status), past = now > a.at + 2 * 36e5;
+  if (done || past) return { cls: 'end', txt: a.status === 'Completed' ? 'Completed' : done ? a.status : 'Meeting over' };
+  if (now >= a.at) return { cls: 'live', txt: 'Join now' };
+  const s = Math.floor((a.at - now) / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = n => String(n).padStart(2, '0');
+  return { cls: 'wait', txt: 'Starts in ' + (d ? d + 'd ' + h + 'h' : h ? h + 'h ' + p(m) + 'm' : p(m) + ':' + p(x)) };
+}
+if (!window.__apTick) window.__apTick = setInterval(() => { document.querySelectorAll('.apjoin[data-i]').forEach(el => { const a = V8L(S && S.appts).find(z => z.id === el.dataset.i); if (!a) return; const j = apJoin(a); el.className = 'apjoin ' + j.cls; const t = el.querySelector('b'); if (t && t.textContent !== j.txt) t.textContent = j.txt; }); }, 1000);
 function apCards(L) {
   if (!L.length) return '<div class="card empty muted" style="padding:28px;text-align:center">No appointments here. Open a lead to arrange one.</div>';
   const mv = (r, f) => { const b = B(r.businessId) || {}, x = (b.masterCols || []).find(c => c.fx === f); return x ? String((r.m || {})[x.id] || '').trim() : ''; };
-  return `<div class="apc">${L.slice(0, 300).map(a => { const r = RW(a.rid) || {}, link = /^https?:\/\//.test(a.location || ''), nm = r.name || r.phone || '(no name)';
-    const cat = mv(r, 'category'), bz = mv(r, 'business'), pr = mv(r, 'product'), req = String(r.notes || '').trim(), stc = APST[a.status] || '';
+  return `<div class="apc">${L.slice(0, 300).map((a, n) => { const r = RW(a.rid) || {}, link = /^https?:\/\//.test(a.location || ''), nm = r.name || r.phone || '(no name)', ph = digits(r.phone || '');
+    const cat = mv(r, 'category'), bz = mv(r, 'business'), pr = mv(r, 'product'), req = String(r.notes || '').trim(), j = apJoin(a), col = APCOL[n % APCOL.length];
     const ini = nm.replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
-    return `<div class="apk">
-     <div class="apt"><div class="apw"><b>${esc(fD(a.at))}</b><span>${esc(fT(a.at))} · ${esc(rel(a.at))}</span></div><span class="pill ${stc}">${esc(a.status || '')}</span></div>
-     <div class="aph"><span class="apav">${esc(ini)}</span><div class="apid"><button class="lnk apn" data-act="open" data-id="${a.rid}">${esc(nm)}</button><small class="muted">${esc(r.phone || '')}${r.email ? ' · ' + esc(r.email) : ''}</small></div></div>
-     ${cat || bz || pr ? `<div class="aptg">${cat ? `<span class="tg"><i>Category</i>${esc(cat)}</span>` : ''}${pr ? `<span class="tg"><i>Product</i>${esc(pr)}</span>` : ''}${bz ? `<span class="tg"><i>Business</i>${esc(bz)}</span>` : ''}</div>` : ''}
-     <div class="apm"><span>Appointed by</span><b>${esc(uname(a.by))}</b><span>Meeting</span><b>${esc(a.type || '—')}</b>${a.location ? `<span>${link ? 'Link' : 'Place'}</span><b class="ell">${link ? `<a href="${esc(a.location)}" target="_blank" rel="noopener">Join ${esc(a.type || 'meeting')} ↗</a>` : esc(a.location)}</b>` : ''}<span>POC</span><b>${esc(uname(r.owner) || '—')}</b><span>Outcome</span><b>${esc(a.outcome || 'Pending')}</b></div>
-     <div class="apnb"><i>Requested for</i><p>${req ? esc(req) : '<span class="muted">Not written yet — add it on the lead</span>'}</p></div>
-     <div class="apnb"><i>Meeting note</i><p>${a.notes ? esc(a.notes) : '<span class="muted">No note — click Update to add one</span>'}</p></div>
-     <div class="apf"><button class="btn xs pri" data-act="apedit" data-r="${a.rid}" data-id="${a.id}">Update / add note</button><button class="btn xs" data-act="open" data-id="${a.rid}">Open lead</button><span class="sp"></span>${canManage(a.bid) ? `<button class="btn xs danger" data-act="apdel" data-id="${a.id}">Delete</button>` : ''}</div></div>`; }).join('')}</div>`;
+    const href = link ? a.location : ph ? 'tel:+' + ph : '';
+    return `<div class="apk" style="--apc:${col}">
+     <div class="aptop"><span class="apdt">${esc(fD(a.at))} · ${esc(fT(a.at))}</span><span class="pill ${APST[a.status] || ''}">${esc(a.status || '')}</span></div>
+     <div class="apav">${esc(ini)}</div>
+     <div class="apbody">
+      <button class="lnk apn" data-act="open" data-id="${a.rid}">${esc(nm)}</button>
+      <div class="apsub">${esc(r.phone || '')}${r.email ? ' · ' + esc(r.email) : ''}</div>
+      ${cat || bz || pr ? `<div class="aptg">${cat ? `<span class="tg"><i>Category</i>${esc(cat)}</span>` : ''}${pr ? `<span class="tg"><i>Product</i>${esc(pr)}</span>` : ''}${bz ? `<span class="tg"><i>Business</i>${esc(bz)}</span>` : ''}</div>` : ''}
+      <div class="apm"><span>Appointed by</span><b>${esc(uname(a.by))}</b><span>Meeting</span><b>${esc(a.type || '—')}</b><span>POC</span><b>${esc(uname(r.owner) || '—')}</b><span>Outcome</span><b>${esc(a.outcome || 'Pending')}</b>${a.location && !link ? `<span>Place</span><b>${esc(a.location)}</b>` : ''}</div>
+      <div class="apnb"><i>Requested for</i><p>${req ? esc(req) : '<span class="muted">Not written yet — add it on the lead</span>'}</p></div>
+      <div class="apnb"><i>Meeting note</i><p>${a.notes ? esc(a.notes) : '<span class="muted">No note — click Note to add one</span>'}</p></div>
+     </div>
+     ${href ? `<a class="apjoin ${j.cls}" data-i="${a.id}" href="${esc(href)}" ${link ? 'target="_blank" rel="noopener"' : ''}><span class="apji">${link ? '▶' : '☎'}</span><b>${esc(j.txt)}</b><small>${link ? esc(a.location.replace(/^https?:\/\//, '').slice(0, 34)) : '+' + esc(ph)}</small></a>` : `<div class="apjoin ${j.cls}" data-i="${a.id}"><span class="apji">●</span><b>${esc(j.txt)}</b><small>No link or number</small></div>`}
+     <div class="apic">${ph ? `<a href="tel:+${ph}" title="Call">☎</a><a href="https://wa.me/${ph}" target="_blank" rel="noopener" title="WhatsApp">💬</a>` : ''}${r.email ? `<a href="mailto:${esc(r.email)}" title="Email">✉</a>` : ''}<button data-act="open" data-id="${a.rid}" title="Open lead">↗</button><button data-act="apedit" data-r="${a.rid}" data-id="${a.id}" title="Update / add note">✎</button>${canManage(a.bid) ? `<button class="del" data-act="apdel" data-id="${a.id}" title="Delete">🗑</button>` : ''}</div>
+    </div>`; }).join('')}</div>`;
 }
 function calMonth(key, items) {
   const base = UI.calM[key] || sod(Date.now()), d0 = new Date(base); d0.setDate(1); const y = d0.getFullYear(), m = d0.getMonth(), start = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), lead = (start.getDay() + 6) % 7, today = sod(Date.now());
