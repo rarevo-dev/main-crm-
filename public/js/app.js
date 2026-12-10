@@ -266,6 +266,18 @@ function top() {
   </header>${viewingAs() ? `<div class="vas">${ic('eye')}<span>You are viewing the CRM as <b>${esc(S.me.name)}</b> (${esc(ROLE_N[S.me.role])}${S.me.businessId && B(S.me.businessId) ? ' · ' + esc(B(S.me.businessId).name) : ''}) — audited admin access.</span><button class="btn sm" data-act="backadmin">Back to RAREVO admin</button></div>` : ''}${MODE === 'demo' ? `<div class="demo"><b>Demo preview</b> Data is saved in this browser only; WhatsApp/Meta syncs return sample data. Use the account menu to switch between logins.</div>` : ''}`;
 }
 const ini = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+// frozen columns: stored per sheet / master view; cells keep their place while scrolling sideways
+const frzKey = () => 'rarevo-frz:' + location.hash.split('?')[0];
+function frzN() { try { return +localStorage.getItem(frzKey()) || 0; } catch (e) { return 0; } }
+function frzSet(n) { try { n ? localStorage.setItem(frzKey(), n) : localStorage.removeItem(frzKey()); } catch (e) {} frzApply(); }
+function frzApply() {
+  const t = document.querySelector('table.gs'); if (!t) return; const n = frzN();
+  t.querySelectorAll('.fzc').forEach(c => { c.classList.remove('fzc', 'fzl'); c.style.left = ''; });
+  if (!n) return; const first = [...t.querySelectorAll('tbody tr')].find(r => r.children.length > 3); if (!first) return;
+  const lefts = []; let x = 0; [...first.children].slice(0, n).forEach(c => { lefts.push(x); x += c.offsetWidth; });
+  t.querySelectorAll('tr').forEach(tr => { const cs = tr.children; if (cs.length < n) return; for (let i = 0; i < n; i++) { const c = cs[i]; c.classList.add('fzc'); if (i === n - 1) c.classList.add('fzl'); c.style.left = lefts[i] + 'px'; } });
+}
+new MutationObserver(() => { cancelAnimationFrame(window.__frzRaf); window.__frzRaf = requestAnimationFrame(frzApply); }).observe(document.documentElement, { childList: true, subtree: true });
 function render() {
   if (!S) return;
   R = parse(); try { applyColors(); } catch (e) {}
@@ -488,7 +500,7 @@ function vMasterAll() {
 
 /* grid */
 const sk = sc => (sc.bid || 'all') + ':' + sc.sid + ':' + (sc.cat || '') + (sc.fu ? ':fu' : '');
-const gs = k => UI.grid[k] || (UI.grid[k] = /:fu$/.test(k) ? { q: '', st: '', pr: '', ow: '', col: '', src: '', sort: 'followUp', dir: 1, limit: 2000, allCols: false, merge: false, fw: 'all' } : { q: '', st: '', pr: '', ow: '', col: '', src: '', sort: /:master:/.test(k) ? 'added' : 'pos', dir: /:master:/.test(k) ? -1 : 1, limit: 2000, allCols: false, merge: false });
+const gs = k => UI.grid[k] || (UI.grid[k] = /:fu$/.test(k) ? { q: '', st: '', pr: '', ow: '', col: '', src: '', sort: 'followUp', dir: 1, limit: 2000, allCols: false, merge: false, fw: 'all' } : { q: '', st: '', pr: '', ow: '', col: '', src: '', sort: 'added', dir: -1, limit: 2000, allCols: false, merge: false });
 function scopeSheets(sc) { return sc.sid === 'master' ? S.sheets.filter(s => (!sc.bid || s.businessId === sc.bid) && (!sc.cat || s.category === sc.cat) && inMasterSh(s)) : [SH(sc.sid)].filter(Boolean); }
 const isBlankRow = r => !r.name && !r.phone && !r.email && !r.notes && !r.followUp && !r.price && !r.company && !Object.values(r.data || {}).some(x => x !== '' && x != null && x !== false) && !Object.values(r.m || {}).some(x => x !== '' && x != null && x !== false);
 function scopeRows(sc) { const ids = new Set(scopeSheets(sc).map(s => s.id)), dn = sc.fu && (UI.grid[sk(sc)] || {}).fw === 'done', ms = sc.sid === 'master'; return S.rows.filter(r => ids.has(r.sheetId) && (!ms || !isBlankRow(r) || (UI.keepBlank && UI.keepBlank.has(r.id))) && (!sc.fu || (dn ? (r.fuDone && r.fuDone > Date.now() - 30 * DAY && canEdit(r)) : (r.followUp && canEdit(r))))); }
@@ -2248,7 +2260,7 @@ const A = {
   wansave: el => run(async () => { const r = await api('PUT', `/businesses/${el.dataset.id}/wa-name`, { pattern: v('wanP').trim(), renameCurrent: !!($('#wanC') || {}).checked }); putBiz(r.business); if (r.sheet) putSheet(r.sheet); closeModal(); render(); toast('Name format saved', 'Next month: ' + r.next); }),
   gosheet: el => { closePop(); const bid = R.bid; if (el.dataset.c !== undefined) UI.cat[bid] = ''; go(el.dataset.v); },
   colmenu: el => { UI.cmAnchor = el; if (el.dataset && el.dataset.g && UI.scopes[el.dataset.g]) UI.cvScope = UI.scopes[el.dataset.g]; const k = el.dataset.v, sc = UI.scopes[el.dataset.g], c = UI.cols[k] || {}, single = sc.sid !== 'master', m = (sc.bid ? canWork(sc.bid) : isSuper()) && !(single && ((SH(sc.sid) || {}).colPerm || {})[k] && SH(sc.sid).colPerm[k].lock && !canManage(sc.bid)), g = el.dataset.g;
-    let h = pi('colfilt', '⏷ Filter this column…', { g, v: k }) + pi('colsel', 'Select whole column', { v: k }) + pi('sortc', 'Sort A → Z', { g, v: k, d: 1 }) + pi('sortc', 'Sort Z → A', { g, v: k, d: -1 }) + (single ? pi('sortpos', 'Sheet order (as uploaded)', { g }) : '');
+    let h = pi('colfilt', '⏷ Filter this column…', { g, v: k }) + pi('colsel', 'Select whole column', { v: k }) + pi('sortc', 'Sort A → Z', { g, v: k, d: 1 }) + pi('sortc', 'Sort Z → A', { g, v: k, d: -1 }) + (single ? pi('sortpos', 'Sheet order (as uploaded)', { g }) : '') + '<hr>' + pi('frzto', 'Freeze up to this column', { v: k }) + (frzN() ? pi('frzoff', 'Unfreeze columns') : '');
     if (single && k.startsWith('m:')) h += '<hr><div class="mh small muted">Master column — what you type here updates the master sheet and every report</div>' + (canManage(sc.bid) ? pi('mcmanage', 'Rename / delete master columns…', { id: sc.bid }) : '');
     if (single && m && !k.startsWith('m:')) {
       const ci = UI.dcols.findIndex(x => x.k === k);
@@ -2703,6 +2715,11 @@ Object.assign(A, {
   fmta: el => popMenu(el, `<div class="mh small muted">Align</div>` + pi('setal', '⟸ Left', { v: 'l' }) + pi('setal', '⟺ Centre', { v: 'c' }) + pi('setal', '⟹ Right', { v: 'r' })),
   setal: el => { closePop(); fmtCell('a', el.dataset.v === 'l' ? '' : el.dataset.v); },
   frz: () => { UI.frz = !UI.frz; softRender(); },
+  // freeze every column from the left up to the chosen one (with several columns selected: up to the right-most)
+  frzto: el => { closePop(); const tds = [...([...document.querySelectorAll('table.gs tbody tr')].find(r => r.children.length > 3) || { children: [] }).children]; const keys = tds.map(t => t.dataset.k);
+    let i = keys.indexOf(el.dataset.v); const selK = [...document.querySelectorAll('table.gs td.sel, table.gs td.insel, table.gs td.selected')].map(t => keys.indexOf(t.dataset.k)); if (selK.length) i = Math.max(i, ...selK);
+    if (i < 0) return; frzSet(i + 1); toast('Columns frozen', 'Right-click a column header → Unfreeze columns to undo'); },
+  frzoff: () => { closePop(); frzSet(0); },
   duprow: el => { closePop(); run(async () => { const r = await api('POST', `/rows/${el.dataset.id}/duplicate`); putRow(r); softRender(); }, 'Row duplicated'); },
   trash: el => { closePop(); trashModal(el.dataset.id); },
   trrestore: el => { const ids = trPicked(); if (!ids.length) return toast('Tick the rows to restore', '', 1); run(async () => { const r = await api('POST', '/trash/restore', { ids }); r.rows.forEach(putRow); closeModal(); render(); toast(`Restored ${r.rows.length} rows`); }); },
@@ -3010,7 +3027,7 @@ function moreItems() {
   const it = (label, act, data, on, extra) => ({ label, act, data: data || {}, on: on !== false, ...(extra || {}) });
   return [
     ['Sheet', [it('New sheet', 'newsheet', { id: bid }, wk), it('Duplicate this sheet', 'dupsheet', { id: sh && sh.id }, wk && !!sh), it('Rename / change category', 'editsheet', { id: sh && sh.id }, wk && !!sh), it('Upload Excel / CSV', 'import', { id: bid, v: sh ? sh.id : '' }, wk || pperm('upload')), it('Undo last upload', 'undoimport', { id: sh && sh.id }, wk && !!(sh && sh.undo)), it('Remove junk rows (titles, totals)', 'junk', { id: sh && sh.id }, wk && !!sh), it('Delete sheet', 'delsheet', { id: sh && sh.id }, own && !!sh, { danger: 1 })]],
-    ['Rows & columns', [it('Add row', 'addrow', { id: sh && sh.id }, ed && !!sh && pperm('add') && sheetPerm(sh) === 'edit'), it('Insert rows / columns…', 'insmenu', {}, ed && !!sc), it('Add column', 'quickcol', { id: sh && sh.id }, wk && !!sh), it('Columns & headers (rename, hide, order)…', 'cols', { id: sh && sh.id }, wk && !!sh), it('Move selected column left', 'colmove', { v: k, d: -1 }, wk && kOk), it('Move selected column right', 'colmove', { v: k, d: 1 }, wk && kOk), it('Hide selected column', 'hidecol', { id: sh && sh.id, v: k }, wk && kOk && !k.startsWith('d:') && k !== 'name'), it((UI.frz ? 'Unfreeze' : 'Freeze') + ' name column', 'frz', {}), it('Lock / unlock columns…', 'colperm', { id: sh && sh.id, v: k }, own && !!sh)]],
+    ['Rows & columns', [it('Add row', 'addrow', { id: sh && sh.id }, ed && !!sh && pperm('add') && sheetPerm(sh) === 'edit'), it('Insert rows / columns…', 'insmenu', {}, ed && !!sc), it('Add column', 'quickcol', { id: sh && sh.id }, wk && !!sh), it('Columns & headers (rename, hide, order)…', 'cols', { id: sh && sh.id }, wk && !!sh), it('Move selected column left', 'colmove', { v: k, d: -1 }, wk && kOk), it('Move selected column right', 'colmove', { v: k, d: 1 }, wk && kOk), it('Hide selected column', 'hidecol', { id: sh && sh.id, v: k }, wk && kOk && !k.startsWith('d:') && k !== 'name'), it('Freeze up to this column', 'frzto', { v: k }, !!k), it(frzN() ? 'Unfreeze columns' : (UI.frz ? 'Unfreeze' : 'Freeze') + ' name column', frzN() ? 'frzoff' : 'frz', {}), it('Lock / unlock columns…', 'colperm', { id: sh && sh.id, v: k }, own && !!sh)]],
     ['Formatting', [it('Bold', 'fmtb', {}, ed && cell, { kb: 'Ctrl+B' }), it('Italic', 'fmti', {}, ed && cell, { kb: 'Ctrl+I' }), it('Underline', 'fmtu', {}, ed && cell, { kb: 'Ctrl+U' }), it('Align left / centre / right', 'fmta', {}, ed && cell), it('Text colour…', 'fmtc', {}, ed && cell), it('Row fill colour…', 'fmtfill', {}, ed && cell), it('Clear formatting', 'fmtclear', {}, ed && cell), it('Wrap text ' + (UI.wrap ? '(on)' : '(off)'), 'wrap', {}), it('Colour labels (Hot, VIP …)…', 'editcolors', { id: bid }, own && !!bid)]],
     ['Dropdowns', [it('Dropdown library…', 'ddlib', { id: bid }, wk && !!bid), it('Use a library dropdown on the selected column…', 'applydd', { id: sh && sh.id, v: k }, wk && kOk && k.startsWith('d:')), it('Edit this column\'s options…', 'cols', { id: sh && sh.id }, wk && !!sh)]],
     ['Data', [it('Sort selected column A → Z', 'sortc', { g, v: k, d: 1 }, !!kOk || (!!sc && !!k)), it('Sort selected column Z → A', 'sortc', { g, v: k, d: -1 }, !!k), it('Sheet order (as uploaded)', 'sortpos', { g }, !!sh), it('Find & replace…', 'findrep', {}, ed && !!sc), it('Find duplicates & merge…', 'gotab', { v: 'syncs' }, own), it('Select all cells', 'selallcells', {}, !!sc)]],
@@ -3243,7 +3260,7 @@ Object.assign(A, {
   print: () => { closeDrawer(); window.print(); },
   ctxredo: () => { closePop(); undoRedo(true); },
   kbd: () => modal('Keyboard shortcuts', `<table class="t">${[['Move', 'Arrow keys · Tab · Shift+Tab'], ['Select range', 'Shift + arrows · drag · Shift-click'], ['Select all', 'Ctrl+A'], ['Edit cell', 'Enter · F2 · double-click · just type'], ['Save & move down / right', 'Enter / Tab'], ['Cancel edit', 'Esc'], ['Copy / cut / paste', 'Ctrl+C / Ctrl+X / Ctrl+V'], ['Clear', 'Delete / Backspace'], ['Undo / redo', 'Ctrl+Z / Ctrl+Y'], ['Bold / italic / underline', 'Ctrl+B / Ctrl+I / Ctrl+U'], ['Fill down / right', 'Ctrl+D / Ctrl+R'], ['Move column', 'Alt + ← / →'], ['Full screen', 'button · Esc to exit']].map(([a, b]) => `<tr><td>${a}</td><td><code>${b}</code></td></tr>`).join('')}</table>`, `<button class="btn pri" data-act="close">Close</button>`),
-  resetlayout: el => { const k = el.dataset.g, g = gs(k); delete g.hc; g.sort = /:master:/.test(k) ? 'added' : 'pos'; g.dir = /:master:/.test(k) ? -1 : 1; g.q = ''; g.st = g.pr = g.ow = g.col = g.src = ''; try { localStorage.removeItem('rarevo-colw-' + k); } catch (e) {} UI.frz = false; UI.wrap = false; softRender(); toast('Layout restored'); },
+  resetlayout: el => { const k = el.dataset.g, g = gs(k); delete g.hc; g.sort = 'added'; g.dir = -1; g.q = ''; g.st = g.pr = g.ow = g.col = g.src = ''; try { localStorage.removeItem('rarevo-colw-' + k); } catch (e) {} UI.frz = false; UI.wrap = false; softRender(); toast('Layout restored'); },
   ddlib: el => { closePop(); ddLibModal(el.dataset.id || R.bid); },
   ddstarter: () => run(async () => { await ddPut(UI.ddBid, STARTER_DD(), 'Starter dropdowns added'); ddLibModal(UI.ddBid); }),
   ddedit: el => ddEditor(el.dataset.id),
@@ -3290,7 +3307,7 @@ Object.assign(A, {
   fclear: el => { const g = gs(el.dataset.g); Object.keys(g).forEach(x => { if (['dr', 'st', 'pr', 'src', 'ow', 'shf', 'col', 'df', 'dt'].includes(x) || x.startsWith('cf:')) g[x] = ''; }); g.q = ''; softRender(); toast('Filters cleared'); },
   sortmenu: el => { const k = el.dataset.g, g = gs(k), sc = UI.scopes[k]; popMenu(el, `<div class="mh small muted">Sort by</div>` + (sc ? pi('sortpos', (g.sort === 'pos' ? '✓ ' : '') + 'Sheet order (as uploaded)', { g: k }) : '') + UI.dcols.filter(c => !['color', 'act'].includes(c.k)).map(c => pi('sortc', (g.sort === c.k ? '✓ ' : '') + esc(c.l) + (g.sort === c.k ? (g.dir > 0 ? ' ↑' : ' ↓') : ''), { g: k, v: c.k, d: g.sort === c.k ? -g.dir : 1 })).join('')); },
   viewmenu: el => { const k = el.dataset.g, sc = UI.scopes[k], sh = sc && sc.sid !== 'master' ? SH(sc.sid) : null;
-    popMenu(el, `<div class="mh small muted">View</div>` + pi('wrap', (UI.wrap ? '✓ ' : '') + 'Wrap long text') + pi('frz', (UI.frz ? '✓ ' : '') + 'Freeze name column') + pi('fs', (UI.fs ? 'Exit full screen' : 'Full screen') + ' <span class="kb">Esc</span>') + (sh && canWork(sh.businessId) ? '<hr>' + pi('cols', 'Columns: show, hide, rename, order…', { id: sh.id }) : '') + (sh && canManage(sh.businessId) ? pi('colperm', 'Column permissions…', { id: sh.id }) : '') + '<hr>' + pi('resetlayout', 'Restore default layout', { g: k })); },
+    popMenu(el, `<div class="mh small muted">View</div>` + pi('wrap', (UI.wrap ? '✓ ' : '') + 'Wrap long text') + pi('frz', (UI.frz ? '✓ ' : '') + 'Freeze name column') + (frzN() ? pi('frzoff', 'Unfreeze columns') : '') + pi('fs', (UI.fs ? 'Exit full screen' : 'Full screen') + ' <span class="kb">Esc</span>') + (sh && canWork(sh.businessId) ? '<hr>' + pi('cols', 'Columns: show, hide, rename, order…', { id: sh.id }) : '') + (sh && canManage(sh.businessId) ? pi('colperm', 'Column permissions…', { id: sh.id }) : '') + '<hr>' + pi('resetlayout', 'Restore default layout', { g: k })); },
 });
 Object.assign(A, {
   fuview: el => { UI.fuView = el.dataset.v; render(); },
@@ -4772,7 +4789,7 @@ A.colfilt = el => { if (el.closest && el.closest('.pop') && UI.cmAnchor) el = { 
   const on = v => !cur || cur.includes(v), shown = gfilter(sc).length;
   const opts = xfOptions(sc, c), editable = !['added', 'sheet', 'category', 'business', 'wa', 'waAt', 'act', 'color'].includes(k) && !V8K[k] && !isViewer();
   const setter = editable ? `<div class="xfset"><div class="small muted">Set all <b>${shown}</b> shown row${shown === 1 ? '' : 's'} to</div><div class="row" style="gap:6px">${opts.length ? `<select class="sel sm" id="xfV">${opts.map(o => `<option>${esc(o)}</option>`).join('')}</select>` : `<input class="inp sm" id="xfV" placeholder="Type a value">`}<button class="btn sm" data-act="xfset" data-keep="1" data-g="${esc(g)}" data-v="${esc(k)}">Set</button></div></div>` : '';
-  popMenu(el, `<div class="xf"><div class="xfh"><button class="mi" data-act="sortc" data-g="${esc(g)}" data-v="${esc(k)}" data-d="1">Sort A → Z</button><button class="mi" data-act="sortc" data-g="${esc(g)}" data-v="${esc(k)}" data-d="-1">Sort Z → A</button></div>
+  popMenu(el, `<div class="xf"><div class="xfh"><button class="mi" data-act="sortc" data-g="${esc(g)}" data-v="${esc(k)}" data-d="1">Sort A → Z</button><button class="mi" data-act="sortc" data-g="${esc(g)}" data-v="${esc(k)}" data-d="-1">Sort Z → A</button><button class="mi" data-act="frzto" data-v="${esc(k)}">Freeze up to this column</button>${frzN() ? '<button class="mi" data-act="frzoff">Unfreeze columns</button>' : ''}</div>
     <div class="xfb"><div class="mh small muted">Filter ${esc(c.l || '')}</div><input class="inp sm" id="xfQ" placeholder="Search values…" autocomplete="off">
     <label class="xfi xfall"><input type="checkbox" id="xfAll" ${!cur ? 'checked' : ''}><b>Select all</b><span>${base.length}</span></label>
     <div class="xfl">${vals.map(v => `<label class="xfi" data-t="${esc(String(v).toLowerCase())}"><input type="checkbox" class="xfc" value="${esc(v)}" ${on(v) ? 'checked' : ''}><span class="xn">${esc(v)}</span><span>${cnt.get(v)}</span></label>`).join('') || '<div class="small muted" style="padding:6px">No values</div>'}</div>
