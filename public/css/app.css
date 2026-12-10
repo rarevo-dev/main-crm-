@@ -1700,3 +1700,22 @@ td.editing{overflow:visible!important;position:relative}
 button.apjoin{border:0;width:calc(100% - 32px);text-align:left;cursor:pointer;font:inherit}
 .apjoin.fb{background:#dc2626;animation:apPulseR 1.6s infinite}
 @keyframes apPulseR{0%{box-shadow:0 0 0 0 #dc262688}70%{box-shadow:0 0 0 10px #dc262600}100%{box-shadow:0 0 0 0 #dc262600}}
+
+/* follow-up cards in the appointment-card style: coloured top, centred initials, 4px corners */
+.fc2{padding:0!important;gap:0!important;border-radius:4px!important;overflow:hidden;border:1px solid var(--line,#e5e7eb)!important;box-shadow:0 6px 22px -12px rgba(30,41,59,.35)!important;--fcc:#a7f3d0}
+.fc2:nth-child(8n+2){--fcc:#bfdbfe}.fc2:nth-child(8n+3){--fcc:#c7d2fe}.fc2:nth-child(8n+4){--fcc:#bae6fd}.fc2:nth-child(8n+5){--fcc:#fbcfe8}.fc2:nth-child(8n+6){--fcc:#fed7aa}.fc2:nth-child(8n+7){--fcc:#ddd6fe}.fc2:nth-child(8n+8){--fcc:#fde68a}
+.fc2.over{--fcc:#fecaca}
+.fc2h{position:relative;flex-direction:column;gap:4px!important;padding:34px 14px 6px;text-align:center;background:linear-gradient(var(--fcc) 0 58px,transparent 58px)}
+.fc2h .fav{width:52px!important;height:52px!important;font-size:18px!important;border:3px solid var(--surface,#fff);border-radius:50%;background:#111827!important;color:#fff!important;font-weight:700}
+.fc2h .fc2n{align-items:center;width:100%}
+.fc2n .lnk{font-size:17px!important;font-weight:700;text-align:center!important}
+.fc2n small{font-size:13px!important}
+.fc2h .fck2{position:absolute;top:10px;right:10px;width:16px;height:16px}
+.fc2due{margin:8px 14px 0;border-radius:4px!important;padding:8px 10px!important}
+.fc2t b{font-size:16px!important}
+.fc2 .fchips{justify-content:center;padding:8px 14px 0}
+.fc2 .fpill{border-radius:4px!important}
+.fc2note{margin:8px 14px 0;padding:6px 8px;border-radius:4px;background:var(--bg,#f8fafc);font-size:13px}
+.fc2sh{padding:6px 14px 0;text-align:center;font-size:12px;color:var(--mute)}
+.fc2a{padding:10px 14px 12px;margin-top:6px;border-top:1px solid var(--line,#e5e7eb)}
+.fc2a .btn.xs{border-radius:4px!important}
