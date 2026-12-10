@@ -108,7 +108,7 @@ function client() {
   ok((await S('PUT', '/rows/' + lead9.id, { notes: 'ok' })).j.notes === 'ok', 'editable column can be edited');
   await O('PUT', '/businesses/' + bid + '/employee-access', { uid: sam.id, perms: { 'lead.edit': false, 'lead.delete': true } });
   ok((await S('PUT', '/rows/' + lead9.id, { notes: 'nope' })).s === 403, 'edit permission off → edits refused');
-  ok((await S('DELETE', '/rows/' + lead9.id)).s === 200, 'delete permission on → can delete own lead');
+  ok((await S('DELETE', '/rows/' + lead9.id)).s === 403, 'only the business admin deletes: team member still cannot delete with the permission on');
   ok((await V('PUT', '/businesses/' + bid + '/employee-access', { uid: sam.id, perms: {} })).s === 403, 'only admins change employee access');
   await O('PUT', '/businesses/' + bid + '/employee-access', { uid: sam.id, perms: { 'fin.viewDeal': true }, sheets: {}, cols: { [sheet.id]: { phone: '', email: '' } } });
   // follow-up sync

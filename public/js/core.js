@@ -6,8 +6,9 @@
    handle(method, path, body, user) -> Promise<{status, body}> */
 (function (root) {
   'use strict';
-  const STATUSES = ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost'];
-  const PRIOS = ['High', 'Medium', 'Low'];
+  const STATUSES = ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk'];
+  const PRIOS = ['Hot', 'Warm', 'Cold'];
+  const PRIO_OLD = { high: 'Hot', medium: 'Warm', low: 'Cold' };   // older records used High / Medium / Low
   const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
   const ROLES = ['super', 'owner', 'manager', 'staff', 'viewer'];
   const BSTATUS = ['active', 'onboarding', 'paused', 'revoked'];
@@ -266,8 +267,10 @@
       if (kw) { let best = null, at = Infinity; for (const op of opts) for (const w of [op, ...String(kw[op] || '').split(',')].map(x => x.trim().toLowerCase()).filter(x => x.length > 1)) { const i = hasWord(lo, w); if (i >= 0 && i < at) { at = i; best = op; } } if (best) return best; }
       return null;
     }
-    const normStatus = v => matchOpt(v, STATUSES) || null;
-    const normPrio = v => matchOpt(v, PRIOS) || null;
+    // Status and Priority lists can be changed per business (Configuration → Lists); a value is valid if any list has it
+    const allOf = (k, def) => [...new Set([...def, ...(((db.cfg || {})[k]) || []), ...(db.businesses || []).flatMap(b => ((b.cfg || {})[k]) || [])])];
+    const normStatus = v => matchOpt(v, allOf('status', STATUSES)) || null;
+    const normPrio = v => { const o = PRIO_OLD[String(v || '').trim().toLowerCase()]; return matchOpt(o || v, allOf('prio', PRIOS)) || null; };
     function ownerFrom(v, bid) {
       if (!v) return '';
       const s = String(v).trim().toLowerCase();
@@ -284,7 +287,7 @@
       const r = {
         id: uid(), sheetId: sh.id, businessId: sh.businessId,
         name: String(d.name || '').trim(), phone: String(d.phone || '').trim(), email: String(d.email || '').trim(),
-        source: d.source || 'Manual', status: normStatus(d.status) || 'New', priority: normPrio(d.priority) || 'Medium',
+        source: d.source || 'Manual', status: normStatus(d.status) || 'New', priority: normPrio(d.priority) || 'Warm',
         color: okColor(d.color) ? d.color : '', owner: '',
         added: parseTime(d.added) || now(), followUp: parseTime(d.followUp), closed: parseTime(d.closed),
         price: num(d.price), budget: num(d.budget), notes: String(d.notes || ''), data: {}, ref: d.ref || '', log: [], updated: now(),
@@ -947,6 +950,7 @@
       const custom = key.startsWith('d:') ? sh.columns.find(c => c.id === key.slice(2)) : null;
       const label = custom ? custom.name : ((sh.labels || {})[key] || key);
       sh.bin = sh.bin || [];
+      if (b.action === 'clear' || b.action === 'delete') need(canManage(u, sh.businessId), 403, 'Only the business admin can clear or delete a column');
       if (b.action === 'clear') {
         need(custom || CLEARABLE.includes(key), 400, 'This column cannot be cleared');
         const values = {};
@@ -1290,7 +1294,7 @@
       db.rows = db.rows.filter(r => !del.has(r.id));
       const cut = at - 30 * DAY; db.trash = db.trash.filter(t => t.at > cut).slice(0, 8000);
     }
-    const canDel = (u, r) => can(u, r.businessId, 'lead.delete') && (canWork(u, r.businessId) || canRow(u, r));
+    const canDel = (u, r) => canManage(u, r.businessId);   // only the business admin (or RAREVO admin) deletes records
     on('DELETE', '/rows/:id', (u, p) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canDel(u, r), 403, 'You do not have permission to delete rows'); trashRows([r], u); return { ok: true }; });
     on('POST', '/rows/:id/duplicate', (u, p) => {
       const r = row(p.id); need(r, 404, 'Record not found'); const sh = sheet(r.sheetId); need(sh && (sheetPerm(u, sh) === 'edit' || canRow(u, r)), 403, 'You can only view this sheet');
@@ -1478,13 +1482,14 @@
        ===================================================================================== */
     // action permissions: [key, label, group, default for manager, team member, viewer]
     const ACTIONS = [
-      ['lead.add', 'Add leads', 'Leads', 1, 1, 0], ['lead.edit', 'Edit leads', 'Leads', 1, 1, 0], ['lead.delete', 'Delete leads', 'Leads', 1, 0, 0], ['lead.bulk', 'Bulk update', 'Leads', 1, 0, 0],
+      ['lead.add', 'Add leads', 'Leads', 1, 1, 0], ['lead.edit', 'Edit leads', 'Leads', 1, 1, 0], ['lead.delete', 'Delete leads', 'Leads', 0, 0, 0], ['lead.bulk', 'Bulk update', 'Leads', 1, 0, 0],
       ['lead.assign', 'Assign / reassign leads', 'Leads', 1, 0, 0], ['lead.import', 'Import Excel / CSV', 'Leads', 1, 0, 0], ['lead.export', 'Export', 'Leads', 1, 1, 0],
       ['appt.create', 'Arrange appointments', 'Appointments', 1, 1, 0], ['appt.edit', 'Edit appointments & outcomes', 'Appointments', 1, 1, 0], ['appt.changeBy', 'Change “Appointed by”', 'Appointments', 1, 0, 0],
       ['conv.create', 'Mark converted', 'Conversions', 1, 1, 0], ['conv.changeBy', 'Change “Converted by”', 'Conversions', 1, 0, 0], ['conv.reverse', 'Reverse a conversion', 'Conversions', 0, 0, 0],
       ['fin.viewBudget', 'View client budget', 'Finance', 1, 1, 0], ['fin.editBudget', 'Edit client budget', 'Finance', 1, 1, 0], ['fin.viewDeal', 'View final deal value', 'Finance', 1, 0, 0], ['fin.editDeal', 'Edit final deal value', 'Finance', 0, 0, 0],
       ['comm.viewOwn', 'View own commission', 'Commission', 1, 1, 0], ['comm.viewAll', 'View everyone’s commission', 'Commission', 0, 0, 0], ['comm.approve', 'Approve / reject commission', 'Commission', 0, 0, 0], ['comm.pay', 'Record commission payments', 'Commission', 0, 0, 0], ['comm.export', 'Export commission report', 'Commission', 0, 0, 0],
       ['fu.edit', 'Schedule / reschedule follow-ups', 'Follow-ups', 1, 1, 0], ['fu.delete', 'Cancel follow-ups', 'Follow-ups', 1, 0, 0],
+      ['lists.edit', 'Add / change Status & Priority options', 'Leads', 0, 0, 0],
       ['reports.view', 'View reports', 'Reports', 1, 1, 1], ['reports.export', 'Export reports', 'Reports', 1, 0, 0], ['perf.viewOwn', 'View own performance', 'Reports', 1, 1, 0], ['perf.viewAll', 'View all POC performance', 'Reports', 1, 0, 0],
     ];
     const ACT_KEYS = ACTIONS.map(a => a[0]);
@@ -1512,11 +1517,12 @@
       meetType: ['In person', 'Phone call', 'Video call', 'Site visit'],
       convType: ['New client', 'Repeat client', 'Upsell', 'Renewal'],
       lostReason: ['Budget too low', 'Chose a competitor', 'No response', 'Not interested', 'Timing', 'Other'],
+      status: STATUSES.slice(), prio: PRIOS.slice(),
       fuType: ['First call', 'Second call', 'WhatsApp', 'Email', 'Client meeting', 'Appointment reminder', 'Proposal follow-up', 'Payment follow-up', 'General follow-up'],
       commission: { rate: 10, apptShare: 10, fallback: 'conv', approval: true },
       notify: { fu: true, appt: true, overdue: true, conv: true, commApproval: true, payment: true },
     };
-    const LIST_KEYS = ['apptStatus', 'apptOutcome', 'meetType', 'convType', 'lostReason', 'fuType'];
+    const LIST_KEYS = ['status', 'prio', 'apptStatus', 'apptOutcome', 'meetType', 'convType', 'lostReason', 'fuType'];
     const cfgOf = bid => { const g = db.cfg || {}, b = biz(bid) || {}, bc = b.cfg || {}; const o = {}; for (const k of LIST_KEYS) o[k] = (bc[k] && bc[k].length ? bc[k] : g[k] && g[k].length ? g[k] : CFG_DEFAULT[k]).slice(); o.commission = { ...CFG_DEFAULT.commission, ...(g.commission || {}), ...(bc.commission || {}) }; o.notify = { ...CFG_DEFAULT.notify, ...(g.notify || {}), ...(bc.notify || {}) }; o.commSource = bc.commission ? 'business' : g.commission ? 'global' : 'default'; return o; };
     function cleanCfg(x, prev) {
       const o = { ...(prev || {}) };
@@ -1586,6 +1592,10 @@
     on('GET', '/cfg', u => { superOnly(u); return { cfg: { ...CFG_DEFAULT, ...(db.cfg || {}), commission: { ...CFG_DEFAULT.commission, ...((db.cfg || {}).commission || {}) } } }; });
     on('PUT', '/cfg', (u, p, b) => { superOnly(u); db.cfg = cleanCfg(b, db.cfg); audit8(u, '', 'Changed global CRM defaults' + (b.commission ? ` (commission ${b.commission.rate}% · appointment ${b.commission.apptShare}% / conversion ${100 - b.commission.apptShare}%)` : '')); return { ok: true }; });
     on('PUT', '/businesses/:id/cfg', (u, p, b) => {
+      if (!canManage(u, p.id) && biz(p.id) && can(u, p.id, 'lists.edit')) {
+        const x = biz(p.id), only = {}; for (const k of ['status', 'prio']) if (Array.isArray(b[k])) only[k] = b[k];
+        x.cfg = cleanCfg(only, x.cfg); audit8(u, x.id, 'Changed Status / Priority options'); return { cfg: cfgOf(x.id), business: pubBiz(x) };
+      }
       const x = manage(u, p.id);
       if (!isSuper(u)) { const oc = x.ownerCan || {}; if (b.commission) need(oc.commission === true, 403, 'Commission settings for this business are managed by RAREVO'); }
       if (b.reset) { delete x.cfg; } else x.cfg = cleanCfg(b, x.cfg);
@@ -2467,7 +2477,7 @@
       if (['added', 'followUp', 'closed'].includes(f)) { const t = v == null || v === '' ? null : typeof v === 'number' ? v : parseTime(v); if (f === 'added') { if (t) r.added = t; } else r[f] = t; return; }
       if (f === 'price' || f === 'budget') { r[f] = num(v); return; }
       if (f === 'status') { const x = normStatus(v); r.status = x || r.status || 'New'; return; }
-      if (f === 'priority') { const x = normPrio(v); r.priority = x || r.priority || 'Medium'; return; }
+      if (f === 'priority') { const x = normPrio(v); r.priority = x || r.priority || 'Warm'; return; }
       if (f === 'color') { const lb = (biz(bid) || {}).labels || {}; const k = COLORS.find(c => c === String(v || '').toLowerCase() || String(lb[c] || '').toLowerCase() === String(v || '').toLowerCase()); r.color = k || ''; return; }
       if (['name', 'phone', 'email', 'source', 'notes'].includes(f)) r[f] = String(v ?? '');
     };
@@ -2510,7 +2520,7 @@
         if (!Array.isArray(row)) continue; const v = cols.map((_, i) => String(row[i] ?? '').trim()); if (!v.some(Boolean)) continue;
         if (v.every((x, i) => !x || x.toLowerCase() === hl[i])) continue;   // repeated header row
         const data = {}; cols.forEach((c, i) => { if (v[i]) data[c.id] = v[i]; });
-        const r = { id: uid(), sheetId: sh.id, businessId: sh.businessId, name: '', phone: '', email: '', source: fromFile ? 'Excel / Sheets' : 'Import', status: 'New', priority: 'Medium', color: '', owner: canWork(u, sh.businessId) ? '' : u.id, added: now(), followUp: null, closed: null, price: null, budget: null, notes: '', data, ref: '', log: [], updated: now(), pos: ++pos };
+        const r = { id: uid(), sheetId: sh.id, businessId: sh.businessId, name: '', phone: '', email: '', source: fromFile ? 'Excel / Sheets' : 'Import', status: 'New', priority: 'Warm', color: '', owner: canWork(u, sh.businessId) ? '' : u.id, added: now(), followUp: null, closed: null, price: null, budget: null, notes: '', data, ref: '', log: [], updated: now(), pos: ++pos };
         if (u && u.name) { r.cBy = r.eBy = u.name; r.cAt = r.eAt = now(); } log(r, u, `Imported into “${sh.name}” (not in the master sheet until the sheet is connected)`); db.rows.push(r); added++;
       }
       sh.updated = now(); return added;
@@ -2790,6 +2800,13 @@
       const users = Object.entries(U2).map(([id, v]) => { const x = userById(id); return { id, name: x ? x.name : 'Removed user', role: x ? x.role : '', biz: x && x.businessId ? (biz(x.businessId) || {}).name || '' : '', n: v.n, out: v.out }; }).sort((a, c) => c.n - a.n).slice(0, 25);
       return { range: rg, daysIn: pick.length, tot, host: opt.host || 'server', sys: opt.sysInfo ? opt.sysInfo() : null, containers: opt.containers ? opt.containers() : null, days, top: Object.entries(R2).sort((a, c) => c[1] - a[1]).slice(0, 15), per, users, counts: { rows: db.rows.length, trash: (db.trash || []).length, sheets: db.sheets.length, businesses: db.businesses.length, users: db.users.length } };
     });
+    // one-time: priority High / Medium / Low → Hot / Warm / Cold (rows, automation rules)
+    if (!db.prioHWC && Array.isArray(db.rows)) {
+      const m = x => PRIO_OLD[String(x || '').toLowerCase()] || x;
+      db.rows.forEach(r => { if (r.priority) r.priority = m(r.priority); });
+      (db.businesses || []).forEach(b => (b.rules || []).forEach(q => { if (q && q.act && q.act.priority) q.act.priority = m(q.act.priority); }));
+      db.prioHWC = 1; if (opt && opt.save) try { opt.save(); } catch (e) {}
+    }
     return { handle, db, collect, publicForm, publicSubmit, liveHook, pushHook, msCallback, auth, countReq };
   }
 

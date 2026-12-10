@@ -49,7 +49,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   ok(db.rows.some(r => r.id === r1.id), 'team member could not delete');
   // admin gives delete to the team member → now allowed
   await O('PUT', `/businesses/${b.id}/perms`, { user: { [staff.id]: { 'lead.delete': true } } });
-  ok((await S('POST', '/rows/batch', { ids: [r1.id], action: 'delete' })).status === 200 && !db.rows.some(r => r.id === r1.id), 'after the admin allows it, the team member can delete');
+  ok((await S('POST', '/rows/batch', { ids: [r1.id], action: 'delete' })).status === 403 && db.rows.some(r => r.id === r1.id), 'only the business admin deletes: a team member cannot delete even with the permission');
   await S('POST', '/trash/restore', { rowIds: [r1.id] });
   // admin cannot give write rights to a viewer
   await O('PUT', `/businesses/${b.id}/perms`, { user: { [viewer.id]: { 'lead.delete': true, 'lead.edit': true } } });

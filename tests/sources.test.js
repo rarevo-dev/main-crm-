@@ -80,7 +80,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   ok(im.status === 200 && im.body.tx.counts.added === 1 && im.body.fails.length === 3, 'import: 1 added, 3 failed: ' + JSON.stringify(im.body.tx || im.body));
   const priya = db.rows.find(r => r.name === 'Priya');
   ok(priya && priya.phone === '09123456780' && priya.email === 'priya@x.com' && priya.data[sh.columns[0].id] === 'Pune' && priya.src && priya.src.c === s.id, 'values land in the right master fields + stable source link');
-  ok(priya.status === 'New' && priya.priority === 'Medium', 'missing fields use the configured CRM defaults only');
+  ok(priya.status === 'New' && priya.priority === 'Warm', 'missing fields use the configured CRM defaults only');
   ok(db.sheets.find(x => x.id === sh.id).columns.length === 1 && !(db.sheets.find(x => x.id === sh.id).hidden || []).length, 'master columns not added, renamed or hidden by the import');
   ok(ex.name === db.rows.find(r => r.id === ex.id).name, 'existing record untouched');
   // repeated import → no duplicates

@@ -269,6 +269,7 @@ const ini = n => String(n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2)
 function render() {
   if (!S) return;
   R = parse(); try { applyColors(); } catch (e) {}
+  try { const L = CFG(R.bid || homeBiz() || (S.businesses && S.businesses.length === 1 ? S.businesses[0].id : '')); if (L.status && L.status.length) STATUSES.splice(0, STATUSES.length, ...L.status); if (L.prio && L.prio.length) PRIOS.splice(0, PRIOS.length, ...L.prio); } catch (e) {}
   const hb = homeBiz();
   if (hb && (R.page !== 'biz' || R.bid !== hb)) { R = { page: 'biz', bid: hb, tab: R.page === 'biz' ? R.tab : 'overview', sub: '' }; try { history.replaceState(null, '', '#/b/' + hb + (R.tab !== 'overview' ? '/' + R.tab : '')); } catch (e) {} }
   if (['master', 'follow-ups'].includes(R.page) || (!isSuper() && R.page === 'team')) R = { page: 'home' };
@@ -305,7 +306,7 @@ function view() {
 }
 function bizTabs(b) {
   const m = canManage(b.id);
-  return [['overview', 'Overview', 'home'], ...(canMaster(b.id) ? [['master', 'Master sheet (everything)', 'master']] : []), ['sheets', 'Sheets', 'sheet'], ...(m ? [['live', 'Live sheet sync (Google / Excel)', 'link']] : []), ['appointments', 'Appointments', 'cal'], ['follow-ups', 'Follow-ups', 'cal'], ['clients', 'Clients & payments', 'chart'], ...(CAN(b.id, 'comm.viewOwn') || CAN(b.id, 'comm.viewAll') ? [['commissions', 'Commissions', 'chart']] : []), ...(CAN(b.id, 'perf.viewOwn') || CAN(b.id, 'perf.viewAll') ? [['performance', 'POC performance', 'chart']] : []), ...(m ? [['permissions', 'Permissions & access', 'lock'], ['config', 'Business configuration', 'gear']] : []), ...(canSources(b.id) ? [['sources', 'Connect to master', 'link']] : []), ['whatsapp', 'WhatsApp', 'wa'], ...(m ? [['web', 'Website & forms', 'globe'], ['meta', 'Meta ads', 'meta'], ['email', 'Email marketing', 'mail']] : []), ...(pperm('reports') ? [['reports', 'Reports', 'chart']] : []), ...(m ? [['auto', 'Automation', 'bolt'], ['syncs', 'Sync history & duplicates', 'sync'], ['team', 'Team & access', 'team'], ['activity', 'Activity log', 'log'], ['settings', 'Settings', 'gear']] : [])];
+  return [['overview', 'Overview', 'home'], ...(canMaster(b.id) ? [['master', 'Master sheet (everything)', 'master']] : []), ['sheets', 'Sheets', 'sheet'], ...(m ? [['live', 'Live sheet sync (Google / Excel)', 'link']] : []), ['appointments', 'Appointments', 'cal'], ['follow-ups', 'Follow-ups', 'cal'], ['clients', 'Clients & payments', 'chart'], ...(CAN(b.id, 'comm.viewOwn') || CAN(b.id, 'comm.viewAll') ? [['commissions', 'Commissions', 'chart']] : []), ...(CAN(b.id, 'perf.viewOwn') || CAN(b.id, 'perf.viewAll') ? [['performance', 'POC performance', 'chart']] : []), ...(m ? [['permissions', 'Permissions & access', 'lock']] : []), ...(m || CAN(b.id, 'lists.edit') ? [['config', m ? 'Business configuration' : 'Status & priority options', 'gear']] : []), ...(canSources(b.id) ? [['sources', 'Connect to master', 'link']] : []), ['whatsapp', 'WhatsApp', 'wa'], ...(m ? [['web', 'Website & forms', 'globe'], ['meta', 'Meta ads', 'meta'], ['email', 'Email marketing', 'mail']] : []), ...(pperm('reports') ? [['reports', 'Reports', 'chart']] : []), ...(m ? [['auto', 'Automation', 'bolt'], ['syncs', 'Sync history & duplicates', 'sync'], ['team', 'Team & access', 'team'], ['activity', 'Activity log', 'log'], ['settings', 'Settings', 'gear']] : [])];
 }
 // colour every filter that is switched on (dropdown not on its first "All…" choice, search box with text)
 function markFilters(root) {
@@ -883,11 +884,17 @@ function startEdit(td, init) {
   let h;
   if (t === 'select') h = `<select class="ed">${editorOpts(r, c).map(([x, l]) => `<option value="${esc(x)}" ${String(x) === String(raw ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   else if (t === 'datetime') h = `<input class="ed" type="datetime-local" value="${inDT(raw)}">`;
+  if (t === 'datetime') {   // quick follow-up picks under the cell: one click sets the date & time and saves
+    const at = (d, hh) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(hh, 0, 0, 0); return x.getTime(); };
+    const Q = [['In 1 hour', q15(Date.now() + 36e5)], ['Today 6 pm', at(0, 18)], ['Tomorrow 10 am', at(1, 10)], ['Tomorrow 4 pm', at(1, 16)], ['In 3 days', at(3, 10)], ['Next week', at(7, 10)]].filter(q => q[1] > Date.now());
+    h += `<div class="fuq">${Q.map(([l, ms]) => `<button type="button" data-ms="${ms}">${l}</button>`).join('')}${raw ? '<button type="button" data-ms="" class="x">Clear</button>' : ''}</div>`;
+  }
   else if (t === 'date') h = `<input class="ed" type="date" value="${esc(c.k === 'closed' ? inD(raw) : raw)}">`;
   else if (t === 'number') h = `<input class="ed num" type="text" inputmode="decimal" value="${esc(init != null ? init : raw ?? '')}">`;
   else h = `<textarea class="ed" rows="1">${esc(init != null ? init : raw ?? '')}</textarea>`;
   td.innerHTML = h;
   const el = td.querySelector('.ed'); el.focus();
+  td.querySelectorAll('.fuq button').forEach(btn => btn.addEventListener('mousedown', ev => { ev.preventDefault(); ev.stopPropagation(); el.value = btn.dataset.ms ? inDT(+btn.dataset.ms) : ''; commitEdit(); }));
   if (el.tagName === 'TEXTAREA') { const fit = () => { el.style.height = 'auto'; el.style.height = Math.max(td.clientHeight - 2, el.scrollHeight) + 'px'; }; fit(); el.addEventListener('input', fit); const n = el.value.length; el.setSelectionRange(n, n); }
   if (el.tagName === 'SELECT') { try { el.showPicker && el.showPicker(); } catch (e) {} }
 }
@@ -1362,6 +1369,9 @@ async function metaLeads(bid) {
 /* ---------------- reports ---------------- */
 function rRange() {
   const u = UI.rep, n = Date.now(), d = new Date(), w = sod(n) - ((d.getDay() + 6) % 7) * DAY;
+  if (u.range === 'today') return [sod(n), n, 'Today']; if (u.range === 'yesterday') return [sod(n) - DAY, sod(n) - 1, 'Yesterday'];
+  if (u.range === 'd7') return [sod(n) - 6 * DAY, n, 'Last 7 days']; if (u.range === 'd30') return [sod(n) - 29 * DAY, n, 'Last 30 days'];
+  if (u.range === 'year') return [new Date(d.getFullYear(), 0, 1).getTime(), n, 'This year'];
   if (u.range === 'week') return [w, n, 'This week']; if (u.range === 'lastweek') return [w - 7 * DAY, w - 1, 'Last week'];
   if (u.range === 'month') return [new Date(d.getFullYear(), d.getMonth(), 1).getTime(), n, 'This month'];
   if (u.range === 'lastmonth') return [new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime(), new Date(d.getFullYear(), d.getMonth(), 1).getTime() - 1, 'Last month'];
@@ -1385,6 +1395,7 @@ function report(b) {
   const srcList = [...new Set([...SOURCES, ...[...added, ...won, ...lost].map(SRCK)])].map(s => ({ id: s, name: s }));
   const rate = won.length + lost.length ? Math.round(won.length / (won.length + lost.length) * 100) + '%' : '—';
   return { from, to, label, added, won, lost, act, spend, ecost, rev, rate, emailAdded: added.filter(r => r.source === 'Email').length, metaAdded: added.filter(r => r.source === 'Meta Ads').length,
+    byPr: grp(PRIOS.map(x => ({ id: x, name: x, keep: 1 })), r => r.priority || ''), bySt: grp(STATUSES.map(x => ({ id: x, name: x })), r => r.status || 'New'),
     byP: grp(canWork(b.id) ? [...assignable(b.id).map(u => ({ id: u.id, name: u.name, keep: 1 })), { id: '', name: 'Unassigned', keep: 1 }] : [{ id: S.me.id, name: S.me.name, keep: 1 }], OWN), byS: grp(sheetsOf(b.id).map(s => ({ id: s.id, name: s.name, keep: 1 })), r => r.sheetId), bySrc: grp(srcList, SRCK) };
 }
 // report grouped by any column (Business by default): one row per value, counts follow the period and POC filter
@@ -1488,12 +1499,28 @@ function catRep(b, Rp) {
    <div class="row" style="margin-top:12px;gap:8px"><span class="sp"></span><button class="btn xs" data-act="mopts" data-id="${b.id}">Categories &amp; products…</button><button class="btn xs" data-act="modetect" data-id="${b.id}">Auto-detect empty rows</button></div><div class="g2" style="margin-top:8px">${catC ? `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(catC.name)}</h3><div class="scroll">${table(grpBy(catC), catC.name)}</div></div>` : ''}${bizC ? `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(bizC.name)}</h3><div class="scroll">${table(grpBy(bizC), bizC.name)}</div></div>` : ''}${prodC ? `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(prodC.name)}</h3><div class="scroll">${table(items, prodC.name)}</div></div>` : ''}${mc.filter(x => x.type === 'select' && !x.fx && x.auto !== undefined).map(x => `<div class="card p0"><h3 style="padding:10px 12px 2px">By ${esc(x.name)}</h3><div class="scroll">${table(grpBy(x), x.name)}</div></div>`).join('')}</div>
   </div><h2 style="margin:4px 0 8px">General report</h2>`;
 }
+// month by month for the last 12 months: leads in, won, deal value (revenue), money received and Meta spend (capital put in)
+function repMonths(b) {
+  const cur = b.currency, d = new Date(), out = [], u = UI.rep, own = r => !u.ow || (u.ow === '-' ? !r.owner : r.owner === u.ow);
+  const CV = V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active' && (!u.ow || (u.ow === '-' ? !c.by : c.by === u.ow))), cvR = new Set(CV.map(c => c.rid)), rows = rowsOf(b.id).filter(own);
+  for (let i = 11; i >= 0; i--) {
+    const f = new Date(d.getFullYear(), d.getMonth() - i, 1).getTime(), t = new Date(d.getFullYear(), d.getMonth() - i + 1, 1).getTime() - 1, inM = x => x && x >= f && x <= t;
+    const cv = CV.filter(c => inM(c.at)), wonOther = rows.filter(r => r.status === 'Won' && !cvR.has(r.id) && inM(r.closed));
+    const rev = sum(cv, c => c.value || 0) + sum(wonOther, r => +r.price || 0), got = sum(cv, c => c.paidFull ? (c.value || 0) : (c.payInit || 0)) + sum(wonOther, r => +r.price || 0);
+    const spend = sum(spendOf(b.id, ymd(f), ymd(t)), s => s.spend) + sum(emailsOf(b.id, ymd(f), ymd(t)), s => s.cost);
+    out.push({ m: new Date(f).toLocaleString('en-IN', { month: 'short', year: 'numeric' }), a: rows.filter(r => inM(r.added)).length, w: cv.length + wonOther.length, rev, got, spend });
+  }
+  const T = k => sum(out, x => x[k]);
+  return `<div class="card p0" style="margin-top:12px"><h2 style="padding:12px 14px 4px">Month by month · revenue &amp; capital <small class="muted">last 12 months</small></h2><div class="scroll"><table class="t stk"><thead><tr><th>Month</th><th class="num">Leads in</th><th class="num">Won</th><th class="num">Revenue (deal value)</th><th class="num">Received</th><th class="num" title="Meta ads spend + email marketing cost">Capital spent</th><th class="num">Net</th></tr></thead>
+   <tbody>${out.slice().reverse().map(x => `<tr><td>${esc(x.m)}</td><td class="num">${num(x.a)}</td><td class="num">${num(x.w)}</td><td class="num">${money(x.rev, cur)}</td><td class="num">${money(x.got, cur)}</td><td class="num">${money(x.spend, cur)}</td><td class="num ${x.got - x.spend < 0 ? 'err' : ''}">${money(x.got - x.spend, cur)}</td></tr>`).join('')}</tbody>
+   <tfoot><tr><th>Total</th><th class="num">${num(T('a'))}</th><th class="num">${num(T('w'))}</th><th class="num">${money(T('rev'), cur)}</th><th class="num">${money(T('got'), cur)}</th><th class="num">${money(T('spend'), cur)}</th><th class="num">${money(T('got') - T('spend'), cur)}</th></tr></tfoot></table></div></div>`;
+}
 function vRep(b) {
   const Rp = report(b), u = UI.rep, cur = b.currency;
   const sel = (f, list) => `<select class="sel" data-act="rf" data-v="${f}">${list.map(([x, l]) => `<option value="${esc(x)}" ${u[f] === x ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const tot = rows => ({ a: sum(rows, x => x.a), w: sum(rows, x => x.w), l: sum(rows, x => x.l), rev: sum(rows, x => x.rev) });
   const tbl = (rows, h) => { const T = tot(rows); return `<table class="t stk"><thead><tr><th>${h}</th><th class="num">Added</th><th class="num">Won</th><th class="num">Lost</th><th class="num" title="Won ÷ (won + lost), by closing date">Win rate</th><th class="num">Revenue</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${num(x.a)}</td><td class="num">${num(x.w)}</td><td class="num">${num(x.l)}</td><td class="num">${x.rate}</td><td class="num">${money(x.rev, cur)}</td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">Nothing in this period</div></td></tr>'}</tbody>${rows.length ? `<tfoot><tr><th>Total</th><th class="num">${num(T.a)}</th><th class="num">${num(T.w)}</th><th class="num">${num(T.l)}</th><th class="num">${T.w + T.l ? Math.round(T.w / (T.w + T.l) * 100) + '%' : '—'}</th><th class="num">${money(T.rev, cur)}</th></tr></tfoot>` : ''}</table>`; };
-  return `<div class="toolbar" style="padding-top:0">${sel('range', [['week', 'This week'], ['lastweek', 'Last week'], ['month', 'This month'], ['lastmonth', 'Last month'], ['all', 'All time'], ['custom', 'Custom dates']])}
+  return `<div class="toolbar" style="padding-top:0">${sel('range', [['today', 'Today'], ['yesterday', 'Yesterday'], ['d7', 'Last 7 days'], ['week', 'This week'], ['lastweek', 'Last week'], ['d30', 'Last 30 days'], ['month', 'This month'], ['lastmonth', 'Last month'], ['year', 'This year'], ['all', 'All time'], ['custom', 'Custom dates']])}
    ${u.range === 'custom' ? `<input class="inp" type="date" data-act="rf" data-v="from" value="${esc(u.from)}"><input class="inp" type="date" data-act="rf" data-v="to" value="${esc(u.to)}">` : ''}${canManage(b.id) ? sel('ow', [['', 'All POCs'], ['-', 'Unassigned'], ...assignable(b.id).map(x => [x.id, x.name])]) : ''}${['category', 'business'].map(f => { const x = mcolsOf(b.id).find(m => m.fx === f); if (!x) return ''; const vals = [...new Set([...(x.options || []), ...rowsOf(b.id).map(r => String((r.m || {})[x.id] || '').trim()).filter(Boolean)])].sort((a, c2) => a.localeCompare(c2)); return sel(f === 'category' ? 'fc' : 'fb', [['', 'All ' + x.name.toLowerCase()], ['-', '(not filled)'], ...vals.map(o => [o, o])]); }).join('')}
    <span class="sp"></span><button class="btn sm" data-act="repcopy" data-id="${b.id}">Copy</button><button class="btn sm pri" data-act="repcsv" data-id="${b.id}">${ic('down')}Download report</button></div>
   ${catRep(b, Rp)}  <div class="kpis"><div class="kpi"><small>${esc(Rp.label)} · records added</small><b>${num(Rp.added.length)}</b><span>${esc(fDs(Rp.from) || 'start')} – ${esc(fDs(Rp.to))}</span></div><div class="kpi"><small>Won · closed or converted</small><b>${num(Rp.won.length)}</b><span>${num(Rp.lost.length)} lost · win rate ${Rp.rate}</span></div><div class="kpi"><small>Revenue</small><b>${money(Rp.rev, cur)}</b><span>deal value of these wins</span></div>
@@ -1502,6 +1529,8 @@ function vRep(b) {
      const val = sum(C, c => c.value || 0), rec = sum(C, c => c.paidFull ? (c.value || 0) : (c.payInit || 0)), cm = V8L(S.comms).filter(x => ids.has(x.convId) && !['Rejected', 'Reversed'].includes(x.status)), wt = V8L(S.rows).filter(r => r.businessId === b.id && r.status === 'Won').length - V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active').length;
      return `<div class="ch" style="margin:4px 0 8px"><h3>Clients &amp; money · ${esc(Rp.label)}</h3><span class="sp"></span><button class="btn xs" data-act="gotab" data-v="clients">Open clients</button></div><div class="kpis"><div class="kpi"><small>New clients</small><b>${num(C.length)}</b><span>${wt > 0 ? num(wt) + ' won leads not converted yet' : 'converted in this period'}</span></div><div class="kpi"><small>Deal value</small><b>${money(val, cur)}</b><span>${C.length ? money(val / C.length, cur) + ' average deal' : '—'}</span></div><div class="kpi ok"><small>Received</small><b>${money(rec, cur)}</b><span>${val ? Math.round(rec / val * 100) + '% collected' : '—'}</span></div><div class="kpi ${val - rec > 0 ? 'warn' : ''}"><small>Still to receive</small><b>${money(Math.max(0, val - rec), cur)}</b><span>from these clients</span></div><div class="kpi"><small>Commission</small><b>${money(sum(cm, x => x.total || 0), cur)}</b><span>${num(cm.filter(x => ['Draft', 'Pending approval'].includes(x.status)).length)} waiting for approval</span></div></div>`; })()}
   <div class="g2"><div class="card p0"><h2 style="padding:12px 14px 4px">By person</h2><div class="scroll">${tbl(Rp.byP, 'Person')}</div></div><div class="card p0"><h2 style="padding:12px 14px 4px">By sheet</h2><div class="scroll">${tbl(Rp.byS, 'Sheet')}</div></div></div>
+  <div class="g2" style="margin-top:12px"><div class="card p0"><h2 style="padding:12px 14px 4px">By priority</h2><div class="scroll">${tbl(Rp.byPr, 'Priority')}</div></div><div class="card p0"><h2 style="padding:12px 14px 4px">By status</h2><div class="scroll">${tbl(Rp.bySt, 'Status')}</div></div></div>
+  ${repMonths(b)}
   ${repByCol(b, Rp, tbl)}
   <div class="g2" style="margin-top:12px"><div class="card p0"><h2 style="padding:12px 14px 4px">By source</h2><div class="scroll">${tbl(Rp.bySrc, 'Source')}</div></div>
    <div class="card p0"><h2 style="padding:12px 14px 4px">Records in this period <span class="muted">${Rp.act.length}</span></h2><div class="scroll" style="max-height:330px;overflow:auto"><table class="t stk"><thead><tr><th>Name</th><th>Status</th><th>POC</th><th>Added</th><th>Closed</th><th class="num">Price</th></tr></thead><tbody>${Rp.act.slice(0, 200).map(r => `<tr style="cursor:pointer" data-act="open" data-id="${r.id}"><td><b>${esc(r.name || rowPhone(r) || '(no name)')}</b></td><td class="st-${esc(r.status.split(' ')[0])} b">${esc(r.status)}</td><td>${esc(uname(r.owner))}</td><td class="nowrap">${esc(fD(r.added))}</td><td class="nowrap">${esc(fD(r.closed))}</td><td class="num">${r.price != null ? money(r.price, cur) : ''}</td></tr>`).join('') || '<tr><td colspan="6"><div class="empty">No activity</div></td></tr>'}</tbody></table></div></div></div>`;
@@ -2227,9 +2256,9 @@ const A = {
       if (k.startsWith('d:')) h += '<hr>' + pi('applydd', '▤ Use a dropdown from the library…', { id: sc.sid, v: k }) + pi('colhist', 'Column history…', { id: sc.sid, v: k });
       if (canManage(sc.bid)) h += pi('colperm', '🔒 Column permissions…', { id: sc.sid, v: k });
       if (!['name', 'status', 'priority', 'owner', 'source', 'added', 'followUp', 'closed', 'color', 'act'].includes(k)) h += '<hr><div class="mh small muted">Make this column</div>' + pi('settype', 'Dropdown…', { id: sc.sid, v: k, t: 'select' }) + pi('settype', 'Multi-select…', { id: sc.sid, v: k, t: 'multi' }) + pi('settype', 'Yes / No', { id: sc.sid, v: k, t: 'yesno' }) + pi('settype', 'Checkbox', { id: sc.sid, v: k, t: 'check' }) + pi('settype', 'Number', { id: sc.sid, v: k, t: 'number' }) + pi('settype', 'Text', { id: sc.sid, v: k, t: 'text' });
-      h += '<hr>' + ((c.def || ['name', 'phone', 'email', 'notes', 'price', 'followUp', 'closed'].includes(k)) ? pi('colclear', 'Clear column (keep it empty)', { id: sc.sid, v: k }) : '') + (k !== 'name' && (c.def || c.built) ? pi('coldel', 'Delete column', { id: sc.sid, v: k }, 'danger') : '') + pi('bin', 'Deleted columns…', { id: sc.sid });
+      if (canManage(sc.bid)) h += '<hr>' + ((c.def || ['name', 'phone', 'email', 'notes', 'price', 'followUp', 'closed'].includes(k)) ? pi('colclear', 'Clear column (keep it empty)', { id: sc.sid, v: k }) : '') + (k !== 'name' && (c.def || c.built) ? pi('coldel', 'Delete column', { id: sc.sid, v: k }, 'danger') : '') + pi('bin', 'Deleted columns…', { id: sc.sid });
     }
-    if (ddOptsOf(sc, c) && sc.bid && canWork(sc.bid) && !isViewer()) h += '<hr>' + pi('ddoptdel', '🗑 Delete dropdown options…', { g, v: k }, 'danger');
+    if (ddOptsOf(sc, c) && sc.bid && canManage(sc.bid)) h += '<hr>' + pi('ddoptdel', '🗑 Delete dropdown options…', { g, v: k }, 'danger');
     if (sc.bid && canManage(sc.bid)) h += cvMenu(sc, k);
     if (!single && k.startsWith('m:') && sc.bid && canManage(sc.bid)) h += '<hr>' + pi('mcmanage', 'Rename / delete master columns…', { id: sc.bid });
     if (!single) { const shs = scopeSheets(sc); h += '<hr>' + pi('mhide', 'Hide column (this view only)', { g, v: k }) + ((gs(g).hc || []).length ? pi('mshow', 'Show hidden columns (' + gs(g).hc.length + ')', { g }) : '') + '<hr><div class="mh small muted">To delete or empty a column, open its sheet:</div>' + shs.slice(0, 8).map(x => pi('golsheet', 'Open “' + esc(x.name) + '”', { id: x.id })).join(''); }
@@ -3358,7 +3387,7 @@ Object.assign(A, {
    browser only shows it (and can never grant itself a permission).
    ===================================================================================== */
 const CAN = (bid, k) => !!(((S && S.can) || {})[bid] || {})[k];
-const CFGD = { apptStatus: ['Scheduled', 'Confirmed', 'Completed', 'Cancelled', 'Rescheduled', 'No show'], apptOutcome: ['Interested', 'Not interested', 'Follow-up required', 'Converted', 'Reschedule required', 'Pending decision'], meetType: ['In person', 'Phone call', 'Video call', 'Site visit'], convType: ['New client'], lostReason: [], fuType: ['General follow-up'], commission: { rate: 10, apptShare: 30, fallback: 'conv', approval: true }, notify: {} };
+const CFGD = { status: ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk'], prio: ['Hot', 'Warm', 'Cold'], apptStatus: ['Scheduled', 'Confirmed', 'Completed', 'Cancelled', 'Rescheduled', 'No show'], apptOutcome: ['Interested', 'Not interested', 'Follow-up required', 'Converted', 'Reschedule required', 'Pending decision'], meetType: ['In person', 'Phone call', 'Video call', 'Site visit'], convType: ['New client'], lostReason: [], fuType: ['General follow-up'], commission: { rate: 10, apptShare: 30, fallback: 'conv', approval: true }, notify: {} };
 const CFG = bid => ((S && S.cfg) || {})[bid] || CFGD;
 const pct = (pair) => pair && pair[1] ? `${Math.round(pair[0] / pair[1] * 1000) / 10}% <small class="muted">(${pair[0]}/${pair[1]})</small>` : '<span class="muted">—</span>';
 const V8L = (arr) => arr || [];
@@ -3520,16 +3549,27 @@ function vAppts(b) {
   const f = UI.ap, now = Date.now(), t = sod(now), q = f.q.toLowerCase().trim(), all = apptsOf(b.id);
   const L = all.filter(a => (!f.st || a.status === f.st) && (!f.by || a.by === f.by) && (f.w === 'all' || (f.w === 'up' ? a.at >= t && !['Cancelled', 'Completed', 'No show'].includes(a.status) : f.w === 'today' ? a.at >= t && a.at < t + DAY : a.at < now)) && (!q || ((RW(a.rid) || {}).name + ' ' + uname(a.by) + ' ' + a.location + ' ' + a.notes).toLowerCase().includes(q))).sort((x, y) => f.w === 'past' ? y.at - x.at : x.at - y.at);
   const k = { today: all.filter(a => a.at >= t && a.at < t + DAY).length, up: all.filter(a => a.at >= t && !['Cancelled', 'Completed', 'No show'].includes(a.status)).length, done: all.filter(a => a.status === 'Completed').length, miss: all.filter(a => ['Cancelled', 'No show'].includes(a.status)).length };
-  const view = UI.apView || 'list';
+  const view = UI.apView || 'cards';
   return `<div class="kpis"><div class="kpi"><small>Today</small><b>${num(k.today)}</b></div><div class="kpi"><small>Upcoming</small><b>${num(k.up)}</b></div><div class="kpi ok"><small>Completed</small><b>${num(k.done)}</b><span>${all.length ? Math.round(k.done / all.length * 100) + '% of all' : ''}</span></div><div class="kpi ${k.miss ? 'warn' : ''}"><small>Cancelled / no-show</small><b>${num(k.miss)}</b></div></div>
    <div class="ph"><div class="t"><p>Every appointment, who arranged it and how it went. Open a lead to arrange a new one.</p></div><div class="row">
-    <div class="seg" role="group"><button class="${view === 'list' ? 'on' : ''}" data-act="apview" data-v="list">${ic('menu')}List</button><button class="${view === 'cal' ? 'on' : ''}" data-act="apview" data-v="cal">${ic('n_cal')}Calendar</button></div>
+    <div class="seg" role="group"><button class="${view === 'cards' ? 'on' : ''}" data-act="apview" data-v="cards">${ic('n_biz')}Cards</button><button class="${view === 'list' ? 'on' : ''}" data-act="apview" data-v="list">${ic('menu')}List</button><button class="${view === 'cal' ? 'on' : ''}" data-act="apview" data-v="cal">${ic('n_cal')}Calendar</button></div>
     <input class="inp sm search" type="search" placeholder="Search lead, person, place…" data-act="apq" value="${esc(f.q)}" aria-label="Search appointments">
     <select class="sel" data-act="apf" data-v="w">${[['up', 'Upcoming'], ['today', 'Today'], ['past', 'Past'], ['all', 'All dates']].map(([x, l]) => `<option value="${x}" ${f.w === x ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <select class="sel" data-act="apf" data-v="st"><option value="">Any status</option>${opts(CFG(b.id).apptStatus, f.st)}</select>
     <select class="sel" data-act="apf" data-v="by"><option value="">Anyone</option>${people(b.id).map(u => `<option value="${esc(u.id)}" ${f.by === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div>
-   ${view === 'cal' ? calMonth('ap' + b.id, all.map(a => ({ at: a.at, label: (RW(a.rid) || {}).name || 'Lead', id: a.rid, cls: APST[a.status] || '' }))) : `<div class="card tblc"><table class="t tbl"><thead><tr><th>When</th><th>Lead</th><th>Appointed by</th><th>Type</th><th>Status</th><th>Outcome</th><th></th></tr></thead><tbody>
+   ${view === 'cards' ? apCards(L) : view === 'cal' ? calMonth('ap' + b.id, all.map(a => ({ at: a.at, label: ((RW(a.rid) || {}).name || 'Lead') + ' · by ' + uname(a.by) + (a.type ? ' · ' + a.type : ''), id: a.rid, cls: APST[a.status] || '' }))) : `<div class="card tblc"><table class="t tbl"><thead><tr><th>When</th><th>Lead</th><th>Appointed by</th><th>Type</th><th>Status</th><th>Outcome</th><th></th></tr></thead><tbody>
    ${L.slice(0, 500).map(a => { const r = RW(a.rid) || {}; return `<tr><td class="nowrap"><b>${esc(fDT(a.at))}</b><br><small class="muted">${esc(rel(a.at))}</small></td><td><button class="lnk" data-act="open" data-id="${a.rid}">${esc(r.name || '(no name)')}</button><br><small class="muted">${esc(r.phone || '')}</small></td><td>${esc(uname(a.by))}</td><td>${esc(a.type || '')}${a.location ? `<br><small class="muted">${esc(a.location)}</small>` : ''}</td><td>${stp(a.status, APST)}</td><td>${esc(a.outcome || '—')}</td><td class="nowrap">${CAN(b.id, 'appt.edit') ? `<button class="btn xs" data-act="apedit" data-id="${a.id}" data-r="${a.rid}">Update</button> <button class="btn xs danger" data-act="apdel" data-id="${a.id}" title="Delete this appointment">Delete</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7"><div class="empty">No appointments here</div></td></tr>'}</tbody></table>${L.length > 500 ? `<p class="hint">Showing the first 500 of ${num(L.length)} — narrow the filters.</p>` : ''}</div>`}`;
+}
+// appointment cards: when, lead, who arranged it, type / link, status and outcome at a glance
+function apCards(L) {
+  if (!L.length) return '<div class="card empty muted" style="padding:28px;text-align:center">No appointments here. Open a lead to arrange one.</div>';
+  return `<div class="apc">${L.slice(0, 300).map(a => { const r = RW(a.rid) || {}, link = /^https?:\/\//.test(a.location || '');
+    return `<div class="apk"><div class="apt"><b>${esc(fDT(a.at))}</b><span class="pill ${APST[a.status] || ''}">${esc(a.status || '')}</span></div>
+     <small class="muted">${esc(rel(a.at))}</small>
+     <button class="lnk apn" data-act="open" data-id="${a.rid}">${esc(r.name || '(no name)')}</button><small class="muted">${esc(r.phone || '')}</small>
+     <div class="apm"><span>Appointed by</span><b>${esc(uname(a.by))}</b><span>Type</span><b>${esc(a.type || '—')}</b>${a.location ? `<span>${link ? 'Link' : 'Place'}</span><b class="ell">${link ? `<a href="${esc(a.location)}" target="_blank" rel="noopener">${esc(a.location.replace(/^https?:\/\//, ''))}</a>` : esc(a.location)}</b>` : ''}<span>Outcome</span><b>${esc(a.outcome || '—')}</b></div>
+     ${a.notes ? `<p class="small muted apno">${esc(a.notes)}</p>` : ''}
+     <div class="row"><button class="btn xs" data-act="apedit" data-r="${a.rid}" data-id="${a.id}">Update</button>${CAN(a.bid, 'appt.edit') && canManage(a.bid) ? `<button class="btn xs danger" data-act="apdel" data-id="${a.id}">Delete</button>` : ''}</div></div>`; }).join('')}</div>`;
 }
 function calMonth(key, items) {
   const base = UI.calM[key] || sod(Date.now()), d0 = new Date(base); d0.setDate(1); const y = d0.getFullYear(), m = d0.getMonth(), start = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), lead = (start.getDay() + 6) % 7, today = sod(Date.now());
@@ -3597,8 +3637,10 @@ function vPerms(b) {
    <div class="alert info" style="margin-bottom:10px">Business admins always have full access to their business${(b.ownerCan || {}).approve === false ? ', except commission approval (turned off by RAREVO)' : ''}. Viewers can never be given actions that change data.</div>
    ${tab === 'emp' ? vEmp(b) : `<div class="card tblc">${tab === 'roles' ? roles : tab === 'users' ? users : fields}</div>`}`;
 }
-const LISTN = { apptStatus: 'Appointment status', apptOutcome: 'Appointment outcome', meetType: 'Meeting type', convType: 'Conversion type', lostReason: 'Lost reason', fuType: 'Follow-up type' };
+const LISTN = { status: 'Lead status', prio: 'Priority', apptStatus: 'Appointment status', apptOutcome: 'Appointment outcome', meetType: 'Meeting type', convType: 'Conversion type', lostReason: 'Lost reason', fuType: 'Follow-up type' };
 function vCfg(b) {
+  if (!canManage(b.id)) { const C = CFG(b.id); return `<div class="ph"><div class="t"><p>Add, rename or reorder the Status and Priority options for this business. One option per line.</p></div><div class="row"><button class="btn pri" data-act="cfgsave" data-id="${b.id}">Save options</button></div></div>
+   <div class="card stack"><div class="cfl">${[['status', 'Lead status'], ['prio', 'Priority']].map(([k, l]) => `<label class="f">${l}<textarea class="inp" data-cl="${k}" rows="9">${esc((C[k] || []).join('\n'))}</textarea></label>`).join('')}</div></div>`; }
   const C = CFG(b.id), c = C.commission, sup = isSuper(), oc = b.ownerCan || {}, canComm = sup || oc.commission === true;
   return `<div class="ph"><div class="t"><p>${sup ? 'As RAREVO admin you also decide what the business admin may change.' : 'Changes apply to new records; existing commission keeps its snapshot.'}</p></div><div class="row"><button class="btn" data-act="cfgreset" data-id="${b.id}">Reset to defaults</button><button class="btn pri" data-act="cfgsave" data-id="${b.id}">Save configuration</button></div></div>
    <div class="g2"><div class="stack"><div class="card stack"><div class="ch"><h2>${ic('rupee')}Commission</h2><span class="sp"></span><span class="pill">${C.commSource === 'business' ? 'Business setting' : C.commSource === 'global' ? 'RAREVO default' : 'Default'}</span></div>
@@ -3660,8 +3702,8 @@ Object.assign(A, {
   pmreset: () => { UI.permDraft = null; render(); },
   pmsave: el => run(async () => { const r = await api('PUT', '/businesses/' + el.dataset.id + '/perms', UI.permDraft.P); putBiz(r.business); UI.permDraft = null; S = await api('GET', '/bootstrap'); render(); }, 'Permissions saved'),
   cfgsave: el => run(async () => {
-    const b = B(el.dataset.id), body = { notify: {} }; $$('[data-cl]').forEach(t => { body[t.dataset.cl] = t.value.split('\n').map(x => x.trim()).filter(Boolean); }); $$('[data-nt]').forEach(t => { body.notify[t.dataset.nt] = t.checked; });
-    if (!$('#cfRate').disabled) body.commission = { rate: +v('cfRate'), apptShare: +v('cfAp'), fallback: v('cfFb'), approval: v('cfApr') };
+    const b = B(el.dataset.id), body = canManage(el.dataset.id) ? { notify: {} } : {}; $$('[data-cl]').forEach(t => { body[t.dataset.cl] = t.value.split('\n').map(x => x.trim()).filter(Boolean); }); $$('[data-nt]').forEach(t => { body.notify[t.dataset.nt] = t.checked; });
+    if ($('#cfRate') && !$('#cfRate').disabled) body.commission = { rate: +v('cfRate'), apptShare: +v('cfAp'), fallback: v('cfFb'), approval: v('cfApr') };
     if ($('#ocComm')) body.ownerCan = { commission: v('ocComm'), approve: v('ocApr') };
     const r = await api('PUT', '/businesses/' + b.id + '/cfg', body); S.cfg[b.id] = r.cfg; putBiz(r.business); render();
   }, 'Configuration saved'),
@@ -4206,7 +4248,7 @@ UI.fuSel = UI.fuSel || new Set();
 const fuLeft = t => { const d = t - Date.now(), a = Math.abs(d), dd = Math.floor(a / DAY), h = Math.floor(a % DAY / HR), m = Math.floor(a % HR / MIN), sec = Math.floor(a % MIN / 1000);
   const txt = dd ? `${dd}d ${h}h ${m}m` : h ? `${h}h ${m}m ${String(sec).padStart(2, '0')}s` : `${m}m ${String(sec).padStart(2, '0')}s`; return d < 0 ? 'Overdue ' + txt : 'In ' + txt; };
 function fuBoard(groups, bid, now) {
-  const mode = UI.fu.mode || 'rows', all = groups.flatMap(([, g]) => g), sel = UI.fuSel; [...sel].forEach(id => { if (!all.some(r => r.id === id)) sel.delete(id); });
+  const mode = UI.fu.mode || 'cards', all = groups.flatMap(([, g]) => g), sel = UI.fuSel; [...sel].forEach(id => { if (!all.some(r => r.id === id)) sel.delete(id); });
   const canDelAny = all.some(r => canDelRow(r)), done = UI.fu.show === 'done';
   const bar = `<div class="fubar card"><label class="row small" style="gap:6px"><input type="checkbox" data-act="fuselall" ${all.length && sel.size === all.length ? 'checked' : ''} aria-label="Select all follow-ups">${sel.size ? `<b>${sel.size} selected</b>` : 'Select all'}</label>
     ${sel.size ? `<span class="sp0"></span>${done ? '' : `<button class="btn xs pri" data-act="fubulk" data-v="done">✓ Mark done</button><button class="btn xs" data-act="fubulk" data-v="snz:60">+1 hour</button><button class="btn xs" data-act="fubulk" data-v="snz:1440">+1 day</button><button class="btn xs" data-act="fubulk" data-v="resched">Reschedule…</button>`}<button class="btn xs pri" data-act="fuedit">✎ Edit selected…</button><button class="btn xs" data-act="fubulk" data-v="clear">Remove follow-up</button>${canDelAny ? `<button class="btn xs danger" data-act="fubulk" data-v="del">Delete leads</button>` : ''}<button class="btn xs ghost" data-act="fuselnone">Clear selection</button>` : ''}
@@ -4221,7 +4263,7 @@ function fuBoard(groups, bid, now) {
     return `<div class="fc2 ${over ? 'over' : soon ? 'soon' : ''} ${sel.has(r.id) ? 'picked' : ''} ${r.fuDone ? 'done' : ''}">
       <div class="fc2h"><span class="fav">${ini(r)}</span><div class="fc2n"><button class="lnk" data-act="open" data-id="${r.id}">${esc(r.name || '(no name)')}</button><small>${r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : 'No phone'}${bid ? '' : ' · ' + esc((B(r.businessId) || {}).name || '')}</small></div><input type="checkbox" class="fck2" data-act="fusel" data-id="${r.id}" ${sel.has(r.id) ? 'checked' : ''} aria-label="Select ${esc(r.name || 'lead')}"></div>
       <div class="fc2due">${ring(r)}<div class="fc2t"><b>${esc(fT(r.followUp))}</b><small>${esc(d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))}</small></div>${r.fuDone ? '<span class="fpill ok">Done</span>' : `<span class="fpill futimer" data-due="${r.followUp}">${esc(fuLeft(r.followUp))}</span>`}</div>
-      <div class="fchips"><span class="fpill st">${esc(r.status || 'New')}</span><span class="fpill pr-${esc(String(r.priority || 'Medium').toLowerCase())}">${esc(r.priority || 'Medium')}</span><span class="fpill">${esc(uname(r.owner))}</span></div>
+      <div class="fchips"><span class="fpill st">${esc(r.status || 'New')}</span><span class="fpill pr-${esc(String(r.priority || 'Warm').toLowerCase())}">${esc(r.priority || 'Warm')}</span><span class="fpill">${esc(uname(r.owner))}</span></div>
       ${r.notes ? `<div class="fc2note">${esc(r.notes.slice(0, 140))}</div>` : ''}<div class="fc2sh">${esc((SH(r.sheetId) || {}).name || '')}</div>
       ${r.fuDone ? `<div class="fc2a"><button class="btn xs" data-act="open" data-id="${r.id}" style="grid-column:1/-1">Open record</button></div>` : `<div class="fc2a"><button class="btn xs pri" data-act="done" data-id="${r.id}">✓ Done</button><button class="btn xs" data-act="snooze" data-id="${r.id}" data-v="30">+30 min</button><button class="btn xs" data-act="snooze" data-id="${r.id}" data-v="1440">+1 day</button><button class="btn xs" data-act="meet" data-id="${r.id}">Meeting</button><button class="btn xs" data-act="open" data-id="${r.id}">Open</button></div>`}</div>`; };
   const ownOpts = bid => assignable(bid).filter(u => u.role !== 'viewer');
@@ -4231,13 +4273,13 @@ function fuBoard(groups, bid, now) {
      <input type="checkbox" class="fck2" data-act="fusel" data-id="${r.id}" ${sel.has(r.id) ? 'checked' : ''} aria-label="Select ${esc(r.name || 'lead')}">
      <div class="fr2w">${tile(r.followUp)}<div class="fwhen"><b>${esc(fT(r.followUp))}</b>${r.fuDone ? '<span class="fpill ok">Done</span>' : `<span class="fpill futimer" data-due="${r.followUp}">${esc(fuLeft(r.followUp))}</span>`}</div></div>
      <div class="fr2l"><span class="fav">${ini(r)}</span><div class="fc2n"><button class="lnk" data-act="open" data-id="${r.id}">${esc(r.name || '(no name)')}</button><small>${r.phone ? `<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : 'No phone'} · ${esc((SH(r.sheetId) || {}).name || '')}${bid ? '' : ' · ' + esc((B(r.businessId) || {}).name || '')}</small></div></div>
-     <div class="fr2f">${ed ? `<select class="fsel" data-act="fuset" data-id="${r.id}" data-k="status" aria-label="Status">${opt(STATUSES.map(x => [x, x]), r.status)}</select><select class="fsel pr-${esc(String(r.priority || 'Medium').toLowerCase())}" data-act="fuset" data-id="${r.id}" data-k="priority" aria-label="Priority">${opt(PRIOS.map(x => [x, x]), r.priority)}</select>` : `<span class="fpill st">${esc(r.status)}</span><span class="fpill">${esc(r.priority)}</span>`}${ed && asg ? `<select class="fsel" data-act="fuset" data-id="${r.id}" data-k="owner" aria-label="POC"><option value="">Unassigned</option>${opt(ownOpts(r.businessId).map(u => [u.id, u.name]), r.owner)}</select>` : `<span class="fpill">${esc(uname(r.owner))}</span>`}</div>
+     <div class="fr2f">${ed ? `<select class="fsel" data-act="fuset" data-id="${r.id}" data-k="status" aria-label="Status">${opt(STATUSES.map(x => [x, x]), r.status)}</select><select class="fsel pr-${esc(String(r.priority || 'Warm').toLowerCase())}" data-act="fuset" data-id="${r.id}" data-k="priority" aria-label="Priority">${opt(PRIOS.map(x => [x, x]), r.priority)}</select>` : `<span class="fpill st">${esc(r.status)}</span><span class="fpill">${esc(r.priority)}</span>`}${ed && asg ? `<select class="fsel" data-act="fuset" data-id="${r.id}" data-k="owner" aria-label="POC"><option value="">Unassigned</option>${opt(ownOpts(r.businessId).map(u => [u.id, u.name]), r.owner)}</select>` : `<span class="fpill">${esc(uname(r.owner))}</span>`}</div>
      <div class="fr2n">${ed ? `<input class="fnote" data-act="fuset" data-id="${r.id}" data-k="notes" value="${esc(r.notes || '')}" placeholder="Add a note…" aria-label="Notes">` : esc((r.notes || '').slice(0, 80))}</div>
      <div class="fr2a">${r.fuDone || !ed ? '' : `<button class="btn xs pri" data-act="done" data-id="${r.id}" title="Mark done">✓ Done</button><button class="btn xs" data-act="snooze" data-id="${r.id}" data-v="1440" title="Move 1 day">+1 day</button><label class="btn xs fmv" title="Move to a date and time">Move<input type="datetime-local" data-act="fuset" data-id="${r.id}" data-k="followUp" value="${esc(dtl(r.followUp))}" aria-label="Move follow-up to"></label>`}<button class="btn xs" data-act="open" data-id="${r.id}">Open</button></div></div>`; };
   if (mode !== 'cards') return bar + `<div class="fr2list">${groups.map(([l, g]) => `<div class="fgrp2"><label><input type="checkbox" data-act="fuselgrp2" data-v="${esc(g.map(r => r.id).join(','))}" ${g.every(r => sel.has(r.id)) ? 'checked' : ''} aria-label="Select all ${esc(l)}"><b>${esc(l)}</b><span class="fpill">${g.length}</span></label></div>${g.map(row).join('')}`).join('')}</div>`;
   return bar + groups.map(([l, g]) => `<div class="fgrp2"><label><input type="checkbox" data-act="fuselgrp2" data-v="${esc(g.map(r => r.id).join(','))}" ${g.every(r => sel.has(r.id)) ? 'checked' : ''} aria-label="Select all ${esc(l)}"><b>${esc(l)}</b><span class="fpill">${g.length}</span></label></div><div class="fucards2">${g.map(card).join('')}</div>`).join('');
 }
-const canDelRow = r => canWork(r.businessId) ? CAN(r.businessId, 'lead.delete') || canManage(r.businessId) : CAN(r.businessId, 'lead.delete');
+const canDelRow = r => canManage(r.businessId);   // only the business admin deletes records
 setInterval(() => { const els = document.querySelectorAll('.futimer[data-due]'); els.forEach(e => { const t = +e.dataset.due; e.textContent = fuLeft(t); e.classList.toggle('over', t < Date.now()); }); }, 1000);
 document.addEventListener('change', e => { const d = e.target && e.target.dataset; if (d && (d.act === 'fusel' || d.act === 'fuselall')) A[d.act](e.target); });
 const dtl = t => { if (!t) return ''; const d = new Date(t), p2 = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
@@ -4516,7 +4558,7 @@ A.selallrows = el => { const sc = UI.scopes[el.dataset.g]; const ids = gfilter(s
 const selRows = () => S.rows.filter(r => UI.sel.has(r.id));
 function selPanel(sc) {
   const rows = selRows(), n = rows.length, bids = new Set(rows.map(r => r.businessId)), bid = bids.size === 1 ? [...bids][0] : '';
-  const ed = rows.some(r => canEdit(r)), asg = bid && (canManage(bid) || (canWork(bid) && CAN(bid, 'lead.assign'))), mv = bid && (canWork(bid) || CAN(bid, 'lead.bulk')), del = bid ? (canManage(bid) || CAN(bid, 'lead.delete')) : isSuper();
+  const ed = rows.some(r => canEdit(r)), asg = bid && (canManage(bid) || (canWork(bid) && CAN(bid, 'lead.assign'))), mv = bid && (canWork(bid) || CAN(bid, 'lead.bulk')), del = bid ? canManage(bid) : isSuper();
   const one = (k) => { const v = new Set(rows.map(r => r[k] || '')); return v.size === 1 ? [...v][0] : null; };
   const st = one('status'), pr = one('priority'), ow = one('owner'), col = one('color'), sh = one('sheetId');
   const total = gfilter(sc).length;
@@ -4557,7 +4599,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && UI.sel && 
 document.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey) || !$('.gs') || UI.editing || !$('#modal').hidden) return; const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return; if (UI.anchor && curTd()) return; const k = e.key.toLowerCase(); if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoRedo(false); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); undoRedo(true); } });
 // right-click on selected rows (or on a row number): the same actions in a pop-up
 function selMenu(x, y) {
-  const rows = selRows(), n = rows.length, bid = (rows[0] || {}).businessId, ed = rows.some(r => canEdit(r)), asg = bid && (canManage(bid) || (canWork(bid) && CAN(bid, 'lead.assign'))), del = bid ? (canManage(bid) || CAN(bid, 'lead.delete')) : isSuper();
+  const rows = selRows(), n = rows.length, bid = (rows[0] || {}).businessId, ed = rows.some(r => canEdit(r)), asg = bid && (canManage(bid) || (canWork(bid) && CAN(bid, 'lead.assign'))), del = bid ? canManage(bid) : isSuper();
   const sub = (title, items) => `<div class="mh small muted">${title}</div><div class="pmrow">${items}</div>`;
   const b = (act, v, label, k) => `<button class="mi pmc" data-act="${act}" data-v="${esc(v)}" ${k ? `data-k="${k}"` : ''}>${label}</button>`;
   UI.popAnchor = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y }) };
