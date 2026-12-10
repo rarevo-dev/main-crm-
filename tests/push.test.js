@@ -74,6 +74,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   ok(r.j.tabs[0].removed && !db.sources.some(x => x.ssId === 'SS1' && x.gid === '0'), 'push after delete does not recreate it');
   const t2 = db.sheets.find(x => x.id === src2.tab); await O('DELETE', `/sheets/${t2.id}`);
   ok(!db.sources.find(x => x.id === src2.id), 'deleting the sheet tab also deletes its connected Google Sheet');
+  ok(!db.rows.some(x => x.sheetId === t2.id) && !JSON.stringify(db.trash || []).includes(t2.id), 'Google Sheet tab rows are deleted for good, not kept in Deleted rows');
   r = push({ ssId: 'SS1', tabs: [{ gid: '55', name: 'Walk-ins', full: true, heads: ['Name', 'Phone', 'CRM ID'], rows: [['Ravi', '9000000001', 'b1']] }] });
   ok(r.j.tabs[0].removed, 'deleted tab stays deleted');
   // a sheet added by link and later pushed by the extension is one connection, not two; adding it twice is refused

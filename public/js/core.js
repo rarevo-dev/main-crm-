@@ -749,7 +749,7 @@
     on('POST', '/businesses/:id/sheets/delete', (u, p, b) => {
       see(u, p.id); manage(u, p.id); const ids = Array.isArray(b.ids) ? b.ids.slice(0, 500) : []; const done = [], missing = []; let trashed = 0;
       for (const id of ids) { const sh = sheet(id); if (!sh || sh.businessId !== p.id) { missing.push(id); continue; }
-        const rs = db.rows.filter(r => r.sheetId === sh.id); if (rs.length) { trashRows(rs, u); trashed += rs.length; }
+        const rs = db.rows.filter(r => r.sheetId === sh.id); if (sh.source === 'gsheet') db.rows = db.rows.filter(r => r.sheetId !== sh.id); else if (rs.length) { trashRows(rs, u); trashed += rs.length; }
         db.sheets = db.sheets.filter(s => s.id !== sh.id); if (db.snaps) delete db.snaps[sh.id];
         (db.sources || []).filter(x => x.tab === sh.id && x.type === 'gsheet' && sh.source === 'gsheet').forEach(x => killSource(x, false));
         (db.sources || []).forEach(x => { if (x.tab === sh.id) delete x.tab; if (x.sheetId === sh.id) x.sheetId = ''; });
@@ -759,12 +759,12 @@
     on('DELETE', '/sheets/:id', (u, p) => {
       const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); manage(u, sh.businessId);
       // any sheet can be deleted, even the last one (the master sheet is then simply empty). Its rows go to Deleted rows for 30 days.
-      const rs = db.rows.filter(r => r.sheetId === sh.id); if (rs.length) trashRows(rs, u);
+      const rs = db.rows.filter(r => r.sheetId === sh.id); const gs = sh.source === 'gsheet'; if (gs) db.rows = db.rows.filter(r => r.sheetId !== sh.id); else if (rs.length) trashRows(rs, u);
       db.sheets = db.sheets.filter(s => s.id !== sh.id); if (db.snaps) delete db.snaps[sh.id];
       (db.sources || []).filter(x => x.tab === sh.id && x.type === 'gsheet' && sh.source === 'gsheet').forEach(x => killSource(x, false));
         (db.sources || []).forEach(x => { if (x.tab === sh.id) delete x.tab; if (x.sheetId === sh.id) x.sheetId = ''; });
       const bb = biz(sh.businessId); if (bb && bb.web && bb.web.sheetId === sh.id) bb.web.sheetId = '';
-      return { ok: true, trashed: rs.length };
+      return { ok: true, trashed: gs ? 0 : rs.length, removed: gs ? rs.length : 0 };
     });
 
     // access: per-sheet view/edit + master sheet view
