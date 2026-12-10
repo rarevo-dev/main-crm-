@@ -2806,6 +2806,7 @@
         if (was && was !== r.owner) r.asg = { by: '', at: r.updated || r.asg.at, how: 'From Google Sheet' }; });
       db.asgFix1 = 1; if (opt && opt.save) try { opt.save(); } catch (e) {}
     }
+    if (!db.asgFix2 && Array.isArray(db.rows)) { db.rows.forEach(r => { if (r.asg && r.asg.how === 'Round-robin' && !r.owner) r.asg = { by: '', at: r.asg.at, how: 'Unassigned' }; }); db.asgFix2 = 1; if (opt && opt.save) try { opt.save(); } catch (e) {} }
     // one-time: priority High / Medium / Low → Hot / Warm / Cold (rows, automation rules)
     if (!db.prioHWC && Array.isArray(db.rows)) {
       const m = x => PRIO_OLD[String(x || '').toLowerCase()] || x;
