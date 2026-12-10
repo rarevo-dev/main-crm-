@@ -1697,3 +1697,6 @@ td.editing{overflow:visible!important;position:relative}
 .apic a,.apic button{width:30px;height:30px;border-radius:4px;font-size:13px}
 .apic svg{width:15px;height:15px}.apic .wa{color:#16a34a}.apic .wa:hover{background:#16a34a!important;border-color:#16a34a!important;color:#fff}
 .apjoin .apji svg{width:14px;height:14px}
+button.apjoin{border:0;width:calc(100% - 32px);text-align:left;cursor:pointer;font:inherit}
+.apjoin.fb{background:#dc2626;animation:apPulseR 1.6s infinite}
+@keyframes apPulseR{0%{box-shadow:0 0 0 0 #dc262688}70%{box-shadow:0 0 0 10px #dc262600}100%{box-shadow:0 0 0 0 #dc262600}}

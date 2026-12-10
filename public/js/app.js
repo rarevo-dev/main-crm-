@@ -3575,13 +3575,52 @@ const API_ = {
 const APCOL = ['#a7f3d0', '#bfdbfe', '#c7d2fe', '#bae6fd', '#fbcfe8', '#fed7aa', '#fecaca', '#ddd6fe'];
 // join button state: before start a countdown (still clickable), from start time green "Join now", finished red
 function apJoin(a) {
-  const now = Date.now(), done = ['Completed', 'Cancelled', 'No show'].includes(a.status), past = now > a.at + 2 * 36e5;
-  if (done || past) return { cls: 'end', txt: a.status === 'Completed' ? 'Completed' : done ? a.status : 'Meeting over' };
+  const now = Date.now(), done = ['Completed', 'Cancelled', 'No show'].includes(a.status), past = now > a.at + 30 * 6e4;
+  if (past && !a.outcome && !['Cancelled', 'No show'].includes(a.status)) return { cls: 'end fb', txt: 'Meeting ended · Give feedback' };
+  if (done || past) return { cls: 'end', txt: a.status === 'Completed' ? 'Completed' + (a.outcome ? ' · ' + a.outcome : '') : done ? a.status : 'Meeting over' };
   if (now >= a.at) return { cls: 'live', txt: 'Join now' };
   const s = Math.floor((a.at - now) / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60, p = n => String(n).padStart(2, '0');
   return { cls: 'wait', txt: 'Starts in ' + (d ? d + 'd ' + h + 'h' : h ? h + 'h ' + p(m) + 'm' : p(m) + ':' + p(x)) };
 }
 if (!window.__apTick) window.__apTick = setInterval(() => { document.querySelectorAll('.apjoin[data-i]').forEach(el => { const a = V8L(S && S.appts).find(z => z.id === el.dataset.i); if (!a) return; const j = apJoin(a); el.className = 'apjoin ' + j.cls; const t = el.querySelector('b'); if (t && t.textContent !== j.txt) t.textContent = j.txt; }); }, 1000);
+// feedback after a meeting: appointment status + outcome, and the lead's own columns (status, priority, budget, every master column, follow-up)
+function apFbModal(id) {
+  const a = V8L(S.appts).find(x => x.id === id); if (!a) return; const r = RW(a.rid) || {}, C = CFG(a.bid);
+  const o = (L, v) => L.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const mc = mcolsOf(a.bid).filter(c => c.fx !== 'temp').map(c => { const v = (r.m || {})[c.id] || '';
+    return `<label class="f">${esc(c.name)}${c.type === 'select' ? `<select class="sel" data-fbm="${c.id}"><option value="">—</option>${o(c.options || [], v)}</select>` : `<input class="inp" data-fbm="${c.id}" type="${c.type === 'date' ? 'date' : c.type === 'number' || c.type === 'price' ? 'number' : 'text'}" value="${esc(v)}">`}</label>`; }).join('');
+  modal('Meeting feedback — ' + (r.name || r.phone || 'lead'), `<p class="hint" style="margin-top:0">${esc(fDT(a.at))} · ${esc(a.type || '')} · appointed by ${esc(uname(a.by))}. Everything here updates the lead in the master sheet too.</p>
+   <div class="form">
+    <label class="f">Meeting status<select class="sel" id="fbSt">${o(C.apptStatus, ['Scheduled', 'Confirmed', 'Rescheduled', 'Not started'].includes(a.status) ? 'Completed' : a.status)}</select></label>
+    <label class="f">Outcome<select class="sel" id="fbOu"><option value="">—</option>${o(C.apptOutcome, a.outcome)}</select></label>
+    <label class="f">Lead status (Won / Lost …)<select class="sel" id="fbLs">${o(STATUSES, r.status)}</select></label>
+    <label class="f">Priority<select class="sel" id="fbPr">${o(PRIOS, r.priority)}</select></label>
+    ${CAN(a.bid, 'fin.editBudget') ? `<label class="f">Client budget<input class="inp" type="number" id="fbBu" value="${r.budget ?? ''}"></label>` : ''}
+    <label class="f">Next follow-up<input class="inp" type="datetime-local" id="fbFu" value="${r.followUp ? inDT(r.followUp) : ''}"></label>
+    ${mc}
+    <label class="f full">Meeting note<textarea class="inp" id="fbNo" rows="3" placeholder="What was discussed, what the client wants, next step">${esc(a.notes || '')}</textarea></label>
+   </div>`, `<button class="btn" data-act="close">Later</button><button class="btn pri" data-act="apfbsave" data-id="${a.id}">Save feedback</button>`);
+}
+Object.assign(A, {
+  apfb: el => apFbModal(el.dataset.id),
+  apfbsave: el => run(async () => {
+    const a = V8L(S.appts).find(x => x.id === el.dataset.id); if (!a) return; const r = RW(a.rid) || {};
+    const na = await api('PUT', '/appts/' + a.id, { status: v('fbSt'), outcome: v('fbOu'), notes: v('fbNo') }); putIn('appts', na);
+    const patch = { status: v('fbLs'), priority: v('fbPr'), m: {} }; const fu = pDT(v('fbFu')); if (fu !== (r.followUp || null)) patch.followUp = fu;
+    if ($('#fbBu') && v('fbBu') !== String(r.budget ?? '')) patch.budget = v('fbBu');
+    $$('[data-fbm]').forEach(x => { if (x.value !== String((r.m || {})[x.dataset.fbm] || '')) patch.m[x.dataset.fbm] = x.value; }); if (!Object.keys(patch.m).length) delete patch.m;
+    if (v('fbNo') && v('fbNo') !== (a.notes || '')) patch.note = 'Meeting feedback: ' + v('fbNo');
+    const nr = await api('PUT', '/rows/' + a.rid, patch); putRow(nr); closeModal(); delete UI.rv8[a.rid];
+    if (patch.status === 'Won' && r.status !== 'Won' && CAN(a.bid, 'conv.create')) { render(); return cvModal(a.rid); }   // won -> add the deal value straight away
+    render();
+  }, 'Feedback saved'),
+});
+// open the form once when a meeting you arranged / own ended 30 min ago without feedback (Appointments page only)
+if (!window.__apFbTick) window.__apFbTick = setInterval(() => { try {
+  if (!S || R.tab !== 'appointments' || [...document.querySelectorAll('.modal, .mbg, dialog[open]')].some(e => getComputedStyle(e).display !== 'none')) return; UI.fbAsked = UI.fbAsked || new Set();
+  const a = V8L(S.appts).find(x => x.bid === R.bid && !x.outcome && !['Cancelled', 'No show'].includes(x.status) && Date.now() > x.at + 30 * 6e4 && Date.now() < x.at + 12 * 36e5 && (x.by === S.me.id || (RW(x.rid) || {}).owner === S.me.id) && !UI.fbAsked.has(x.id));
+  if (a) { UI.fbAsked.add(a.id); apFbModal(a.id); }
+} catch (e) {} }, 15000);
 function apCards(L) {
   if (!L.length) return '<div class="card empty muted" style="padding:28px;text-align:center">No appointments here. Open a lead to arrange one.</div>';
   const mv = (r, f) => { const b = B(r.businessId) || {}, x = (b.masterCols || []).find(c => c.fx === f); return x ? String((r.m || {})[x.id] || '').trim() : ''; };
@@ -3600,7 +3639,7 @@ function apCards(L) {
       <div class="apnb"><i>Requested for</i><p>${req ? esc(req) : '<span class="muted">Not written yet — add it on the lead</span>'}</p></div>
       <div class="apnb"><i>Meeting note</i><p>${a.notes ? esc(a.notes) : '<span class="muted">No note — click Note to add one</span>'}</p></div>
      </div>
-     ${href ? `<a class="apjoin ${j.cls}" data-i="${a.id}" href="${esc(href)}" ${link ? 'target="_blank" rel="noopener"' : ''}><span class="apji">${link ? API_.video : API_.phone}</span><b>${esc(j.txt)}</b><small>${link ? esc(a.location.replace(/^https?:\/\//, '').slice(0, 34)) : '+' + esc(ph)}</small></a>` : `<div class="apjoin ${j.cls}" data-i="${a.id}"><span class="apji">${API_.dot}</span><b>${esc(j.txt)}</b><small>No link or number</small></div>`}
+     ${j.cls === 'end fb' ? `<button class="apjoin end fb" data-i="${a.id}" data-act="apfb" data-id="${a.id}"><span class="apji">${API_.edit}</span><b>${esc(j.txt)}</b><small>Won, lost, outcome, next step</small></button>` : href ? `<a class="apjoin ${j.cls}" data-i="${a.id}" href="${esc(href)}" ${link ? 'target="_blank" rel="noopener"' : ''}><span class="apji">${link ? API_.video : API_.phone}</span><b>${esc(j.txt)}</b><small>${link ? esc(a.location.replace(/^https?:\/\//, '').slice(0, 34)) : '+' + esc(ph)}</small></a>` : `<div class="apjoin ${j.cls}" data-i="${a.id}"><span class="apji">${API_.dot}</span><b>${esc(j.txt)}</b><small>No link or number</small></div>`}
      <div class="apic">${ph ? `<a href="tel:+${ph}" title="Call">${API_.phone}</a><a href="https://wa.me/${ph}" target="_blank" rel="noopener" title="WhatsApp" class="wa">${API_.wa}</a>` : ''}${r.email ? `<a href="mailto:${esc(r.email)}" title="Email">${API_.mail}</a>` : ''}<button data-act="open" data-id="${a.rid}" title="Open lead">${API_.open}</button><button data-act="apedit" data-r="${a.rid}" data-id="${a.id}" title="Update / add note">${API_.edit}</button>${canManage(a.bid) ? `<button class="del" data-act="apdel" data-id="${a.id}" title="Delete">${API_.del}</button>` : ''}</div>
     </div>`; }).join('')}</div>`;
 }
