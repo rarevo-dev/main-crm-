@@ -637,6 +637,7 @@
       for (const k of ['name', 'industry', 'color', 'currency', 'meetEmails', 'colorLabels', 'colorHex', 'assign', 'phone']) if (b[k] !== undefined) x[k] = b[k];
       if (b.status !== undefined && sp(u, 'businesses')) { need(BSTATUS.includes(b.status), 400, 'Unknown status'); x.status = b.status; if (b.status === 'revoked') db.users.forEach(t => { if (t.businessId === x.id) revokeSessions(t.id); }); }
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
+      if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
       return pubBiz(x);
     });
@@ -743,7 +744,7 @@
       if (Array.isArray(b.columns)) sh.columns = cleanCols(b.columns);
       if (b.labels && typeof b.labels === 'object') { sh.labels = {}; for (const k of BUILTIN) if (b.labels[k] && String(b.labels[k]).trim()) sh.labels[k] = String(b.labels[k]).trim(); }
       if (Array.isArray(b.hidden)) sh.hidden = b.hidden.filter(k => BUILTIN.includes(k) && k !== 'name');
-      if (Array.isArray(b.order)) sh.order = b.order.map(String).slice(0, 300);
+      if (Array.isArray(b.order)) { sh.order = b.order.map(String).slice(0, 300); sh.ordAt = now(); }
       if (b.cellv && typeof b.cellv === 'object') { sh.cellv = sh.cellv || {}; for (const k in b.cellv) { const x = b.cellv[k]; if (!x) { delete sh.cellv[k]; continue; } if (!['select', 'yesno', 'multi'].includes(x.type)) continue; sh.cellv[String(k).slice(0, 80)] = { type: x.type, options: Array.isArray(x.options) ? x.options.map(String).slice(0, 100) : [] }; } }
       if (b.widths && typeof b.widths === 'object') { sh.widths = sh.widths || {}; for (const k in b.widths) { const w = Math.round(+b.widths[k]); if (w >= 40 && w <= 900) sh.widths[k] = w; } }
       sh.updated = now(); return sh;
