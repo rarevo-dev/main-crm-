@@ -3563,13 +3563,18 @@ function vAppts(b) {
 // appointment cards: when, lead, who arranged it, type / link, status and outcome at a glance
 function apCards(L) {
   if (!L.length) return '<div class="card empty muted" style="padding:28px;text-align:center">No appointments here. Open a lead to arrange one.</div>';
-  return `<div class="apc">${L.slice(0, 300).map(a => { const r = RW(a.rid) || {}, link = /^https?:\/\//.test(a.location || '');
-    return `<div class="apk"><div class="apt"><b>${esc(fDT(a.at))}</b><span class="pill ${APST[a.status] || ''}">${esc(a.status || '')}</span></div>
-     <small class="muted">${esc(rel(a.at))}</small>
-     <button class="lnk apn" data-act="open" data-id="${a.rid}">${esc(r.name || '(no name)')}</button><small class="muted">${esc(r.phone || '')}</small>
-     <div class="apm"><span>Appointed by</span><b>${esc(uname(a.by))}</b><span>Type</span><b>${esc(a.type || '—')}</b>${a.location ? `<span>${link ? 'Link' : 'Place'}</span><b class="ell">${link ? `<a href="${esc(a.location)}" target="_blank" rel="noopener">${esc(a.location.replace(/^https?:\/\//, ''))}</a>` : esc(a.location)}</b>` : ''}<span>Outcome</span><b>${esc(a.outcome || '—')}</b></div>
-     ${a.notes ? `<p class="small muted apno">${esc(a.notes)}</p>` : ''}
-     <div class="row"><button class="btn xs" data-act="apedit" data-r="${a.rid}" data-id="${a.id}">Update</button>${CAN(a.bid, 'appt.edit') && canManage(a.bid) ? `<button class="btn xs danger" data-act="apdel" data-id="${a.id}">Delete</button>` : ''}</div></div>`; }).join('')}</div>`;
+  const mv = (r, f) => { const b = B(r.businessId) || {}, x = (b.masterCols || []).find(c => c.fx === f); return x ? String((r.m || {})[x.id] || '').trim() : ''; };
+  return `<div class="apc">${L.slice(0, 300).map(a => { const r = RW(a.rid) || {}, link = /^https?:\/\//.test(a.location || ''), nm = r.name || r.phone || '(no name)';
+    const cat = mv(r, 'category'), bz = mv(r, 'business'), pr = mv(r, 'product'), req = String(r.notes || '').trim(), stc = APST[a.status] || '';
+    const ini = nm.replace(/[^A-Za-z0-9 ]/g, '').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+    return `<div class="apk">
+     <div class="apt"><div class="apw"><b>${esc(fD(a.at))}</b><span>${esc(fT(a.at))} · ${esc(rel(a.at))}</span></div><span class="pill ${stc}">${esc(a.status || '')}</span></div>
+     <div class="aph"><span class="apav">${esc(ini)}</span><div class="apid"><button class="lnk apn" data-act="open" data-id="${a.rid}">${esc(nm)}</button><small class="muted">${esc(r.phone || '')}${r.email ? ' · ' + esc(r.email) : ''}</small></div></div>
+     ${cat || bz || pr ? `<div class="aptg">${cat ? `<span class="tg"><i>Category</i>${esc(cat)}</span>` : ''}${pr ? `<span class="tg"><i>Product</i>${esc(pr)}</span>` : ''}${bz ? `<span class="tg"><i>Business</i>${esc(bz)}</span>` : ''}</div>` : ''}
+     <div class="apm"><span>Appointed by</span><b>${esc(uname(a.by))}</b><span>Meeting</span><b>${esc(a.type || '—')}</b>${a.location ? `<span>${link ? 'Link' : 'Place'}</span><b class="ell">${link ? `<a href="${esc(a.location)}" target="_blank" rel="noopener">Join ${esc(a.type || 'meeting')} ↗</a>` : esc(a.location)}</b>` : ''}<span>POC</span><b>${esc(uname(r.owner) || '—')}</b><span>Outcome</span><b>${esc(a.outcome || 'Pending')}</b></div>
+     <div class="apnb"><i>Requested for</i><p>${req ? esc(req) : '<span class="muted">Not written yet — add it on the lead</span>'}</p></div>
+     <div class="apnb"><i>Meeting note</i><p>${a.notes ? esc(a.notes) : '<span class="muted">No note — click Update to add one</span>'}</p></div>
+     <div class="apf"><button class="btn xs pri" data-act="apedit" data-r="${a.rid}" data-id="${a.id}">Update / add note</button><button class="btn xs" data-act="open" data-id="${a.rid}">Open lead</button><span class="sp"></span>${canManage(a.bid) ? `<button class="btn xs danger" data-act="apdel" data-id="${a.id}">Delete</button>` : ''}</div></div>`; }).join('')}</div>`;
 }
 function calMonth(key, items) {
   const base = UI.calM[key] || sod(Date.now()), d0 = new Date(base); d0.setDate(1); const y = d0.getFullYear(), m = d0.getMonth(), start = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), lead = (start.getDay() + 6) % 7, today = sod(Date.now());

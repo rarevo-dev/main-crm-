@@ -1636,3 +1636,19 @@ td.editing{overflow:visible!important;position:relative}
 .apk .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .apk .apno{margin:0 0 6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .cal .cev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}
+/* appointment card v2 */
+.apc{grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.apk{padding:0;gap:0;overflow:hidden;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.apk>*{padding-left:16px;padding-right:16px}
+.apk .apt{padding-top:12px;padding-bottom:12px;background:var(--bg,#f8fafc);border-bottom:1px solid var(--line,#e5e7eb)}
+.apk .apw{display:flex;flex-direction:column}.apk .apw span{font-size:12px;color:var(--mute,#6b7280)}
+.apk .aph{display:flex;gap:12px;align-items:center;padding-top:14px}
+.apk .apav{flex:none;width:40px;height:40px;border-radius:50%;background:#111827;color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.apk .apid{display:flex;flex-direction:column;min-width:0}.apk .apn{margin:0;font-size:16px}
+.apk .aptg{display:flex;flex-wrap:wrap;gap:6px;padding-top:10px}
+.apk .tg{display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:3px 9px;border-radius:20px;background:#eef2ff;color:#3730a3}
+.apk .tg i{font-style:normal;color:#6366f1;font-size:11px}
+.apk .apm{margin:12px 0 4px}
+.apk .apnb{margin-top:8px}.apk .apnb i{font-style:normal;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute,#6b7280)}
+.apk .apnb p{margin:3px 0 0;font-size:13px;line-height:1.45;padding:8px 10px;border-radius:8px;background:var(--bg,#f8fafc);white-space:pre-wrap;max-height:90px;overflow:auto}
+.apk .apf{display:flex;gap:6px;align-items:center;margin-top:12px;padding-top:10px;padding-bottom:12px;border-top:1px solid var(--line,#e5e7eb)}
