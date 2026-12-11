@@ -538,7 +538,7 @@ function gcols(sc) {
   const lb = k => (one && one.labels && one.labels[k]) || BLABEL[k];
   const hid = new Set(one ? one.hidden || [] : []);
   const base = [['name', 170], ['phone', 130], ['email', 180], ['source', 115], ['status', 125], ['priority', 95], ['owner', 130], ['added', 165], ['followUp', 160], ['closed', 110], ['price', 100], ['budget', 110]];
-  let c = [{ k: 'color', w: 30, l: '' }, ...base.filter(([k]) => !hid.has(k)).map(([k, w]) => ({ k, l: lb(k), w: W(k, w), built: true }))];
+  let c = [{ k: 'color', w: 30, l: '' }, ...base.filter(([k]) => k === 'owner' || !hid.has(k)).map(([k, w]) => ({ k, l: lb(k), w: W(k, w), built: true }))];
   if (sc.sid === 'master') { if (!sc.bid) c.push({ k: 'business', l: 'Business', w: W('business', 125) }); c.push({ k: 'sheet', l: 'Sheet', w: W('sheet', 140) }, { k: 'category', l: 'Category', w: W('category', 115) }); Object.entries(V8K).forEach(([k, l]) => { if ((k === 'deal' && sc.bid && !CAN(sc.bid, 'fin.viewDeal') && !canManage(sc.bid)) || ((k === 'comm' || k === 'commSt') && sc.bid && !CAN(sc.bid, 'comm.viewOwn') && !CAN(sc.bid, 'comm.viewAll'))) return; c.push({ k, l, w: W(k, k === 'apptAt' ? 150 : 125), v8: true }); }); }
   if (!one && sc.bid) mcolsOf(sc.bid).forEach(x => c.push({ k: 'm:' + x.id, l: x.name, w: W('m:' + x.id, 150), mcol: x }));
   if (one) one.columns.forEach(x => c.push({ k: 'd:' + x.id, l: x.name, w: W('d:' + x.id, x.type === 'check' ? 90 : 150), def: x }));
@@ -550,6 +550,8 @@ function gcols(sc) {
   const srvAt = sc.sid === 'master' ? ((B(sc.bid) || {}).ordAt || 0) : ((one && one.ordAt) || 0);
   if (sc.sid === 'master' && sc.bid && ((B(sc.bid) || {}).masterOrder || []).length) { const fixed = c.filter(x => x.k === 'color'), rest = ordKeep(c.filter(x => x.k !== 'color'), B(sc.bid).masterOrder); c.length = 0; c.push(...fixed, ...rest); }
   { let po = colOrderGet(sc, srvAt); if (Array.isArray(po) && po.length) { const idx = k => { const i = po.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); } }
+  // the POC dropdown is always on the sheet; on sheets that had it hidden it sits first, where it is easy to find
+  if (hid.has('owner')) { const i = c.findIndex(x => x.k === 'owner'); if (i > 1) c.splice(1, 0, ...c.splice(i, 1)); }
   c.push({ k: 'asg', l: 'Assigned by', w: W('asg', 170) }, { k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Sheet, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
