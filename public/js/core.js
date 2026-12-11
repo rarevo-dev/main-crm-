@@ -916,6 +916,16 @@
         if (e) { const by = e.by && e.by !== 'System' ? (db.users.find(x => x.name === e.by) || {}).id || '' : ''; r.asg = { by, at: e.t, how: by ? 'By hand' : 'Automation' }; } }
       try { save(); } catch (e) {}
     }
+    // once: leads that were assigned automatically (round-robin, whole sheet, automation) go back to unassigned;
+    // leads a person assigned by hand keep their owner. The sheets (master / live sync) get the empty owner too.
+    function unasgUpgrade() {
+      if (db.unasgMig >= 1) return; db.unasgMig = 1; let n = 0;
+      for (const r of db.rows) { if (!r.owner || !r.asg || r.asg.how === 'By hand') continue;
+        const was = r.asg.how; r.owner = ''; delete r.asg; r.updated = now(); n++;
+        log(r, null, 'Unassigned (was auto-assigned · ' + was + ')'); syncBack(r, ['owner']); }
+      for (const sh of db.sheets) if (sh.assignTo) { sh.assignTo = ''; delete sh.assignBy; }
+      if (n) console.log('unassigned ' + n + ' auto-assigned leads'); try { save(); } catch (e) {}
+    }
     function selUpgrade() { if (db.selMig >= 1) return; db.selMig = 1; let n = 0; for (const r of db.rows) { const k = fixDates(r); if (k) { n += k; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m']); } catch (e) {} } } if (n) try { save(); } catch (e) {} }
     function noteUpgrade() { if (db.noteMig >= 1) return; db.noteMig = 1; let n = 0; for (const r of db.rows) { const k = fixDates(r); if (k) { n += k; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m', 'notes']); } catch (e) {} } } if (n) try { save(); } catch (e) {} }
     function dateUpgrade() { if (db.dateMig >= 1) return; db.dateMig = 1; let n = 0; for (const r of db.rows) n += fixDates(r); if (n) try { save(); } catch (e) {} }
@@ -2675,7 +2685,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
