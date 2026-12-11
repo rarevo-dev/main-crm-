@@ -109,7 +109,7 @@ async function dataSync(first) {
   } finally { liveBusy = false; if (first) try { mustChangeCheck(); } catch (e) {} }
 }
 async function refresh() { try { S = await api('GET', '/bootstrap'); UI.liveAt = S.now || Date.now(); UI.epoch = S.epoch || ''; cacheSave(); applyTheme(); render(); mustChangeCheck(); } catch (e) { if (MODE === 'server' && !S) renderLogin(); else toast(e.message, '', 1); } }
-async function run(fn, okMsg) { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, '', 1); render(); return null; } }
+async function run(fn, okMsg) { try { const t0 = UI.mTitle; const r = await fn(); mdSaved(t0); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, '', 1); render(); return null; } }
 
 const B = id => S.businesses.find(b => b.id === id), SH = id => S.sheets.find(s => s.id === id), U = id => S.users.find(u => u.id === id);
 const uname = id => (U(id) || {}).name || 'Unassigned';
@@ -170,10 +170,25 @@ function modal(title, body, foot, opt) {
   opt = opt || {};
   $('#box').className = 'box' + (opt.wide ? ' wide' : '');
   $('#box').innerHTML = `<header><div class="t"><h2>${esc(title)}</h2>${opt.sub ? `<p>${esc(opt.sub)}</p>` : ''}</div><button class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></header><div class="bd">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}`;
-  $('#modal').hidden = false;
+  $('#modal').hidden = false; mDraft(title, foot);
   setTimeout(() => { const f = $('#box .bd input:not([type=checkbox]):not([readonly]),#box .bd select,#box .bd textarea'); if (f && !opt.nofocus) f.focus(); }, 30);
 }
-const closeModal = () => { if ($('#modal').dataset.lock) return; $('#modal').hidden = true; $('#box').innerHTML = ''; UI.imp = null; };
+/* forms keep what was typed until it is saved: closing the box keeps a draft (red "Not saved"), a successful save clears it (green "Saved") */
+const MD_KEY = 'rarevo-drafts';
+const mdAll = () => { try { return JSON.parse(localStorage.getItem(MD_KEY) || '{}'); } catch (e) { return {}; } };
+const mdPut = o => { try { localStorage.setItem(MD_KEY, JSON.stringify(o)); } catch (e) {} };
+const mdFields = () => [...document.querySelectorAll('#box .bd input[id],#box .bd select[id],#box .bd textarea[id]')].filter(x => !['password', 'file', 'hidden', 'button'].includes(x.type));
+function mdTag(st) { const t = $('#mdst'); if (!t) return; t.className = 'mdst ' + st; t.textContent = st === 'bad' ? '● Not saved' : st === 'ok' ? '● Saved' : ''; }
+function mDraft(title, foot) {
+  UI.mTitle = null; if (!foot || !/btn pri/.test(foot)) return; UI.mTitle = title;
+  const ft = $('#box footer'); if (ft) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><span class="sp"></span>');
+  const d = mdAll()[title];
+  if (d && d.v) { mdFields().forEach(x => { if (!(x.id in d.v)) return; if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!d.v[x.id]; else x.value = d.v[x.id]; }); setTimeout(() => mdFields().forEach(x => x.dispatchEvent(new Event('input', { bubbles: true }))), 40); mdTag('bad'); }
+  const box = $('#box'), keep = () => { if (UI.mTitle !== title) return; const v = {}; mdFields().forEach(x => { v[x.id] = x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; }); const all = mdAll(); all[title] = { v, at: Date.now() }; const ks = Object.keys(all); if (ks.length > 40) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 40).forEach(k => { all[k] = undefined; }); mdPut(all); mdTag('bad'); };
+  box.oninput = keep; box.onchange = keep;
+}
+function mdSaved(t) { if (!t) return; const all = mdAll(); all[t] = undefined; mdPut(all); if (UI.mTitle === t) mdTag('ok'); }
+const closeModal = () => { if ($('#modal').dataset.lock) return; $('#modal').hidden = true; UI.mTitle = null; $('#box').innerHTML = ''; UI.imp = null; };
 const v = id => { const e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value) : ''; };
 function confirmBox(title, msg, act, data) { modal(title, `<p style="margin:0">${esc(msg)}</p>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="${act}" ${Object.entries(data || {}).map(([k, x]) => `data-${k}="${esc(x)}"`).join(' ')}>Confirm</button>`); }
 
