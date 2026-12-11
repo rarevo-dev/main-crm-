@@ -1727,3 +1727,8 @@ table.gs .fzl{box-shadow:3px 0 0 -1px var(--gline,#d1d5db)}
 button.apjoin{display:grid!important;height:auto!important;min-height:50px;line-height:1.3;overflow:visible;white-space:normal;align-content:center;box-sizing:border-box}
 button.apjoin b,button.apjoin small{display:block;grid-column:2;text-align:left;white-space:normal;overflow:visible}
 button.apjoin .apji{grid-column:1;grid-row:1/3}
+
+/* client card: payment countdown */
+.cldue{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:6px 10px;border-radius:8px;margin:6px 0;font-size:13px;background:rgba(127,127,127,.08)}
+.cldue span{opacity:.8}.cldue .btn{margin-left:auto}
+.cldue.warn{background:rgba(245,158,11,.14);color:#b45309}.cldue.bad{background:rgba(239,68,68,.13);color:#b91c1c}.cldue.ok{background:rgba(34,197,94,.13);color:#15803d}

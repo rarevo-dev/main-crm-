@@ -48,7 +48,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   const as1 = await O('POST', `/sheets/${sh.id}/assign`, { owner: kit.id, newRows: true });
   ok(as1.status === 200 && db.rows.filter(x => x.sheetId === sh.id).every(x => x.owner === kit.id) && as1.body.changed >= 1, 'whole sheet assigned: ' + JSON.stringify([as1.status, as1.body.changed, all]));
   const nr2 = (await O('POST', '/rows', { sheetId: sh.id, data: { [C('Customer Name')]: 'Later' } })).body;
-  ok(nr2.owner === kit.id, 'new rows in the sheet go to the assigned person');
+  ok(!nr2.owner, 'new rows stay unassigned (no auto-assign) until a manager or admin assigns them');
   ok((await O('POST', `/sheets/${sh.id}/assign`, { owner: 'no_such_user' })).status === 400, 'cannot assign to someone outside the business');
   const ks = as(db.users.find(x => x.id === kit.id)); ok((await ks('POST', `/sheets/${sh.id}/assign`, { owner: kit.id })).status === 403, 'team member cannot assign a whole sheet');
 

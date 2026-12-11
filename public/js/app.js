@@ -1433,6 +1433,21 @@ function repByCol(b, Rp, tbl) {
 const PROJ = ['Not started', 'In progress', 'On hold', 'Delivered'];
 // the real date a lead came in: the fixed Date master column (from the client's sheet) if filled, else when it was added to the CRM
 function leadDate(r) { const f = mcolsOf(r.businessId).find(x => x.fx === 'date'), v0 = f ? String((r.m || {})[f.id] || '').trim() : ''; if (v0) { const m = v0.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/) || v0.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/); if (m) { const d = m[1].length === 4 ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(+m[3], +m[2] - 1, +m[1]); if (!isNaN(d)) return d.getTime(); } } return r.added || null; }
+// monthly charge on a client: months from the start month, for N months or with no end; which months are received; the next one to collect
+const mKey = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+function mPlan(c, now) {
+  if (!c.monthly || !c.monthlyFrom) return null;
+  const st = new Date(c.monthlyFrom), day = st.getDate(), paid = new Set(c.monthlyPaid || []), N = c.monthlyMonths || null, cur = mKey(now);
+  const due = i => { const d = new Date(st.getFullYear(), st.getMonth() + i, 1), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return d.getTime(); };
+  let next = null;
+  for (let i = 0; N == null || i < N; i++) { const t = due(i), k = mKey(t); if (!paid.has(k)) { next = { t, k }; break; } if (k > cur && i > 600) break; if (i > 1200) break; }
+  return { amt: c.monthly, N, got: paid.size, next, total: N ? c.monthly * N : null, done: N != null && paid.size >= N };
+}
+function dueTag(t, now) { const d = Math.round((t - sod(now)) / DAY); return d < 0 ? ['bad', `Overdue by ${-d} day${d === -1 ? '' : 's'}`] : d === 0 ? ['bad', 'Collect today'] : d <= 5 ? ['warn', `Collect in ${d} day${d === 1 ? '' : 's'}`] : ['mute', `${d} days left to collect`]; }
+const mFields = c => `<div class="f full cvsec">Monthly charge (optional)</div>
+   <label class="f">Every month (₹)<input class="inp" type="number" min="0" id="cvM" value="${c && c.monthly != null ? c.monthly : ''}" placeholder="e.g. 5000"></label>
+   <label class="f">First month due on<input class="inp" type="date" id="cvMd" value="${c && c.monthlyFrom ? ymd(c.monthlyFrom) : ''}"></label>
+   <label class="f">For how long<select class="sel" id="cvMn">${[['', 'No end (until stopped)'], ['3', '3 months'], ['6', '6 months'], ['12', '1 year'], ['24', '2 years'], ['36', '3 years'], ['60', '5 years']].concat(c && c.monthlyMonths && ![3, 6, 12, 24, 36, 60].includes(c.monthlyMonths) ? [[String(c.monthlyMonths), c.monthlyMonths + ' months']] : []).map(([x, l]) => `<option value="${x}" ${String((c && c.monthlyMonths) || '') === x ? 'selected' : ''}>${l}</option>`).join('')}</select></label><span></span>`;
 function vClients(b) {
   const cu = cur(b.id), now = Date.now(), U2 = UI.cl2 = UI.cl2 || { q: '', f: '' }, mc = mcolsOf(b.id), fx = f => mc.find(x => x.fx === f);
   const fB = fx('business'), fC = fx('category');
@@ -1453,7 +1468,7 @@ function vClients(b) {
   const all = V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active'), tv = sum(all, c => c.value || 0), rc = sum(all, c => c.paidFull ? c.value : (c.payInit || 0));
   const k = (l, v2, s2, cls) => `<div class="kpi ${cls || ''}"><small>${l}</small><b>${v2}</b><span>${s2}</span></div>`;
   const remAll = Math.max(0, tv - rc), lateN = L.filter(x => x.late).length;
-  const mode = U2.mode || 'rows', dd = x => Math.max(0, Math.round(x / DAY));
+  const mode = U2.mode || 'cards', dd = x => Math.max(0, Math.round(x / DAY));
   const pr = c => (c.proj || 'Not started').replace(/ /g, '');
   const projSel = c => `<select class="sel sm clproj p-${pr(c)}" data-act="clproj" data-id="${esc(c.id)}" aria-label="Project status">${PROJ.map(x => `<option ${(c.proj || 'Not started') === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
   const bar = (paid, val) => { const pc = val ? Math.min(100, Math.round(paid / val * 100)) : 0; return `<div class="clbar" title="${pc}% received"><i style="width:${pc}%"></i></div>`; };
@@ -1462,6 +1477,12 @@ function vClients(b) {
     return `<div class="cltl">${S2.map(([l, t, bad]) => `<div class="st ${t ? 'on' : ''} ${bad ? 'bad' : ''}"><i></i><small>${l}</small><b>${t ? esc(fD(t)) : '—'}</b></div>`).join('')}</div>
      <div class="small muted cldays">${ld ? `${dd(c.at - ld)} days to close` : ''}${c.doneAt ? ` · ${dd(c.doneAt - c.at)} days to deliver${c.deadline ? (c.doneAt <= c.deadline + DAY ? ' · <span class="pill ok">on time</span>' : ' · <span class="pill warn">late</span>') : ''}` : ''}</div>`; };
   const acts = (c, rem) => `${rem > 0 ? `<button class="btn xs pri" data-act="clpaid" data-id="${esc(c.id)}" title="Mark the remaining payment as received">✓ Received</button>` : ''}<button class="btn xs" data-act="cvplan" data-id="${esc(c.id)}" data-r="${esc(c.rid)}">Edit</button><button class="btn xs" data-act="open" data-id="${esc(c.rid)}">Open</button>${canMaster(c.bid) ? `<button class="btn xs" data-act="clmaster" data-id="${esc(c.rid)}" title="Show this client's row in the master sheet">Master sheet</button>` : ''}`;
+  const clDue = (c, rem, cu) => { const mp = mPlan(c, now), out = [];
+    if (rem > 0) out.push(c.payRemAt ? [c.payRemAt, `Remaining ${money(rem, cu)}`, ''] : [null, `Remaining ${money(rem, cu)} · no date set`, '']);
+    if (mp && mp.next) out.push([mp.next.t, `Monthly ${money(mp.amt, cu)} · ${esc(new Date(mp.next.t).toLocaleString('en-IN', { month: 'short', year: 'numeric' }))}`, `<button class="btn xs pri" data-act="clmpaid" data-id="${esc(c.id)}" data-k="${mp.next.k}">✓ Month received</button>`]);
+    const mline = mp ? `<div class="small muted">Monthly ${money(mp.amt, cu)} · ${mp.got} of ${mp.N ? mp.N + ' months' : '∞ (no end)'} received${mp.N ? ` · final total ${money((c.value || 0) + mp.total, cu)}` : ` · deal ${money(c.value || 0, cu)} + ${money(mp.amt, cu)}/month`}</div>` : '';
+    if (!out.length) return `<div class="cldue ok">✓ All payments received</div>${mline}`;
+    return out.map(([t, l, btn]) => { const [cls, tx] = t ? dueTag(t, now) : ['warn', 'Set a due date']; return `<div class="cldue ${cls}"><b>⏱ ${tx}</b><span>${l}${t ? ' · due ' + esc(fD(t)) : ''}</span>${btn}</div>`; }).join('') + mline; };
   const money2 = (l, v2, cls) => `<div class="clm ${cls || ''}"><small>${l}</small><b>${v2}</b></div>`;
   const row = ({ c, r, paid, rem, late }) => `<div class="clr ${late ? 'late' : ''}">
      <div class="clh"><span class="fav">${esc(String(r.name || r.phone || '?').replace(/^[~\s]+/, '').slice(0, 1).toUpperCase())}</span><div class="fc2n"><button class="lnk" data-act="open" data-id="${esc(c.rid)}">${esc(r.name || r.phone || '(no name)')}</button><small>${esc(r.phone || '')}${fB && (r.m || {})[fB.id] ? ' · ' + esc(r.m[fB.id]) : ''}${fC && (r.m || {})[fC.id] ? ' · ' + esc(r.m[fC.id]) : ''}</small></div></div>
@@ -1472,7 +1493,7 @@ function vClients(b) {
      <div class="clh"><span class="fav">${esc(String(r.name || r.phone || '?').replace(/^[~\s]+/, '').slice(0, 1).toUpperCase())}</span><div class="fc2n"><button class="lnk" data-act="open" data-id="${esc(c.rid)}">${esc(r.name || r.phone || '(no name)')}</button><small>${esc(r.phone || '')}</small></div>${projSel(c)}</div>
      ${fB || fC ? `<div class="fchips">${fB && (r.m || {})[fB.id] ? `<span class="fpill">${esc(r.m[fB.id])}</span>` : ''}${fC && (r.m || {})[fC.id] ? `<span class="fpill st">${esc(r.m[fC.id])}</span>` : ''}</div>` : ''}
      <div class="clgrid">${money2('Budget', r.budget != null ? money(r.budget, cu) : '—', 'mute')}${money2('Deal value', c.value != null ? money(c.value, cu) : '—')}${money2('Received', money(paid, cu), 'ok')}${money2('Remaining', rem > 0 ? money(rem, cu) : 'Paid ✓', rem > 0 ? (late ? 'bad' : 'warn') : 'ok')}</div>
-     ${bar(paid, c.value)}${rem > 0 && c.payRemAt ? `<div class="small ${late ? 'odue' : 'muted'}">Remaining due ${esc(fD(c.payRemAt))}${late ? ' · overdue' : ''}</div>` : ''}
+     ${bar(paid, c.value)}${clDue(c, rem, cu)}
      ${steps(c, r)}
      <div class="small muted">Closed by <b>${esc(uname(c.by))}</b>${c.apptBy ? ` · booked by <b>${esc(uname(c.apptBy))}</b>` : ''}</div>
      <div class="clacts">${acts(c, rem)}</div></div>`;
@@ -3539,7 +3560,7 @@ function cvPreview(bid) {
   const L = !val ? [] : ab && ab === by ? [[by, 'Closure + booked incentive ' + c.rate + '%', tot]] : ab ? [[ab, 'Booked incentive ' + pb + '%', tot * c.apptShare / 100], [by, 'Closure incentive ' + pc + '%', tot - tot * c.apptShare / 100]] : [[by, c.fallback === 'conv' ? 'Closure incentive ' + c.rate + '% (nobody booked it)' : 'Closure incentive ' + pc + '%', c.fallback === 'conv' ? tot : tot * (100 - c.apptShare) / 100]];
   el.innerHTML = val ? `<b>Incentives · total ${c.rate}% = ${money(tot, cu)}</b><div class="small muted">Closure ${pc}% · Booked ${pb}%</div>${L.map(([u, l, x]) => `<div class="cml"><span>${esc(uname(u))}</span><span class="pill">${esc(l)}</span><span class="sp"></span><b>${money(x, cu)}</b></div>`).join('')}<small class="muted">The server calculates the final figures and keeps a snapshot of the rate.</small>` : '<small class="muted">Enter the deal value to preview the commission.</small>';
 }
-const cvPlan = () => ({ deadline: v('cvDl') ? pD(v('cvDl')) : null, payInit: v('cvP1') === '' ? null : +v('cvP1'), payInitAt: v('cvP1d') ? pD(v('cvP1d')) : null, payRem: v('cvP2') === '' ? null : +v('cvP2'), payRemAt: v('cvP2d') ? pD(v('cvP2d')) : null });
+const cvPlan = () => ({ deadline: v('cvDl') ? pD(v('cvDl')) : null, payInit: v('cvP1') === '' ? null : +v('cvP1'), payInitAt: v('cvP1d') ? pD(v('cvP1d')) : null, payRem: v('cvP2') === '' ? null : +v('cvP2'), payRemAt: v('cvP2d') ? pD(v('cvP2d')) : null, ...($('#cvM') ? { monthly: v('cvM') === '' ? null : +v('cvM'), monthlyFrom: v('cvMd') ? pD(v('cvMd')) : null, monthlyMonths: v('cvMn') ? +v('cvMn') : null } : {}) });
 function cvModal(rid, cid) {
   const r = RW(rid); if (!r) return; const bid = r.businessId, C = CFG(bid), X = UI.rv8[rid] || {}, c = cid ? (X.convs || V8L(S.convs)).find(x => x.id === cid) : null, la = lastAp(rid) || (X.appts || [])[0];
   const apBy = c ? c.apptBy : la ? la.by : '';
@@ -3554,6 +3575,7 @@ function cvModal(rid, cid) {
    <label class="f">Initial payment date<input class="inp" type="date" id="cvP1d" value="${c && c.payInitAt ? ymd(c.payInitAt) : ymd(Date.now())}"></label>
    <label class="f">Remaining payment (₹)<input class="inp" type="number" min="0" id="cvP2" value="${c && c.payRem != null ? c.payRem : ''}" placeholder="Auto: deal − initial"></label>
    <label class="f">Remaining payment date<input class="inp" type="date" id="cvP2d" value="${c && c.payRemAt ? ymd(c.payRemAt) : ''}"></label>
+   ${mFields(c)}
    <label class="f full">Notes<textarea class="inp" id="cvNo" style="min-height:48px">${esc(c ? c.notes : '')}</textarea></label>
    ${c ? '<label class="f full">Reason for the correction *<input class="inp" id="cvRe" placeholder="e.g. Deal value revised after final invoice"></label>' : ''}
    ${r.budget != null ? `<p class="hint full">Client budget on this lead: ${money(r.budget, cur(bid))} — kept separately, not used for commission.</p>` : ''}
@@ -3719,7 +3741,7 @@ function cmMonth(b, all, viewAll) {
   all.filter(c => !['Rejected', 'Reversed'].includes(c.status)).forEach(cm => {
     const cv = CV.get(cm.convId); if (!cv) return;
     const val = cv.value || cm.value || 0, init = cv.payInit || 0, rate = (cm.rate != null ? cm.rate : CFG(b.id).commission.rate) / 100;
-    const pays = []; if (init && (cv.payInitAt || cv.at)) pays.push([cv.payInitAt || cv.at, init]); if (cv.paidFull) pays.push([cv.paidFull, Math.max(0, val - init)]);
+    const pays = []; if (init && (cv.payInitAt || cv.at)) pays.push([cv.payInitAt || cv.at, init]); if (cv.paidFull) pays.push([cv.paidFull, Math.max(0, val - init)]); if (cv.monthly) (cv.monthlyPaid || []).forEach(k => pays.push([(cv.monthlyPaidAt || {})[k] || new Date(k + '-01T00:00').getTime(), cv.monthly]));
     cm.lines.forEach(l => { const sh = val && rate ? l.amount / (val * rate) : 0; if (cv.at && cv.by === l.uid) get(mk(cv.at), l.uid).conv++; if (sh) pays.forEach(([t, a]) => { const p = get(mk(t), l.uid); p.recv += a * sh; p.earn += a * rate * sh; }); });
   });
   const f = UI.cm, X = [...B.values()].filter(p => (!f.who || p.uid === f.who) && (!f.mo || p.k === f.mo));
@@ -3811,7 +3833,7 @@ Object.assign(A, {
      <label class="f">Completed on (when Delivered)<input class="inp" type="datetime-local" id="cvDone" value="${c.doneAt ? inDT(c.doneAt) : ''}"></label>
      <label class="f">Client budget (₹)<input class="inp" type="number" min="0" id="cvBud" value="${r && r.budget != null ? r.budget : ''}" placeholder="What the client planned to spend"></label>
      <label class="f">Initial payment (₹)<input class="inp" type="number" min="0" id="cvP1" value="${c.payInit ?? ''}"></label><label class="f">Initial payment date<input class="inp" type="date" id="cvP1d" value="${c.payInitAt ? ymd(c.payInitAt) : ''}"></label>
-     <label class="f">Remaining payment (₹)<input class="inp" type="number" min="0" id="cvP2" value="${c.payRem ?? ''}" placeholder="Auto: deal − initial"></label><label class="f">Remaining payment date<input class="inp" type="date" id="cvP2d" value="${c.payRemAt ? ymd(c.payRemAt) : ''}"></label></div>`,
+     <label class="f">Remaining payment (₹)<input class="inp" type="number" min="0" id="cvP2" value="${c.payRem ?? ''}" placeholder="Auto: deal − initial"></label><label class="f">Remaining payment date<input class="inp" type="date" id="cvP2d" value="${c.payRemAt ? ymd(c.payRemAt) : ''}"></label>${mFields(c)}</div>`,
      `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="cvplango" data-id="${c.id}" data-r="${el.dataset.r}">Save</button>`); },
   cvplango: el => run(async () => { const res = await api('PUT', '/convs/' + el.dataset.id + '/plan', { ...cvPlan(), ...($('#cvPj') ? { proj: v('cvPj'), doneAt: v('cvDone') ? pDT(v('cvDone')) : null } : {}) }); putIn('convs', res.conv); const rr = RW(el.dataset.r), bv = $('#cvBud') ? (v('cvBud') === '' ? null : +v('cvBud')) : undefined; if (rr && bv !== undefined && bv !== (rr.budget ?? null)) { try { putRow(await api('PUT', '/rows/' + rr.id, { budget: bv })); } catch (e) { toast(e.message, '', 1); } } closeModal(); delete UI.rv8[el.dataset.r]; if (R.tab === 'clients') render(); else detail(el.dataset.r); }, 'Payment plan saved'),
   cvrev: el => modal('Reverse conversion', `<p class="hint">The lead goes back to open and its commission is marked Reversed (kept in history). Paid amounts are not deleted.</p><label class="f">Reason *<input class="inp" id="rvRe" placeholder="e.g. Client cancelled the order"></label>`, `<button class="btn" data-act="close">Cancel</button><button class="btn danger" data-act="cvrevgo" data-id="${el.dataset.id}" data-r="${el.dataset.r}">Reverse</button>`),
@@ -4866,6 +4888,7 @@ document.addEventListener('input', e => { if (e.target.id !== 'xfQ') return; con
 document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.pop .xfl .xfi:not([hidden]) .xfc').forEach(x => { x.checked = e.target.checked; }); } else if (e.target.classList && e.target.classList.contains('xfc')) { const a = $$('.pop .xfc'); const all = $('#xfAll'); if (all) all.checked = a.every(x => x.checked); } });
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
+A.clmpaid = el => run(async () => { const c = V8L(S.convs).find(x => x.id === el.dataset.id); if (!c) return; const k = el.dataset.k, mp = [...new Set([...(c.monthlyPaid || []), k])], at = { ...(c.monthlyPaidAt || {}), [k]: Date.now() }; const res = await api('PUT', '/convs/' + c.id + '/plan', { monthlyPaid: mp, monthlyPaidAt: at }); putIn('convs', res.conv); UI.fin = {}; render(); }, 'Monthly payment received');
 A.clpaid = el => run(async () => { const res = await api('PUT', '/convs/' + el.dataset.id + '/plan', { paidFull: true }); putIn('convs', res.conv); render(); }, 'Payment received — marked paid in full');
 document.addEventListener('change', e => { const d = e.target.dataset || {}; if (d.act === 'clproj') run(async () => { const res = await api('PUT', '/convs/' + d.id + '/plan', { proj: e.target.value }); putIn('convs', res.conv); render(); }, 'Project: ' + e.target.value); if (d.act === 'clf') { UI.cl2.f = e.target.value; render(); } if (d.act === 'clf2') { UI.cl2[d.v] = e.target.value; render(); } });
 A.clf2 = () => {}; A.clmaster = el => { const r = RW(el.dataset.id); if (r) jumpTo(`/b/${r.businessId}/master`, r.id); }; A.clclear = () => { UI.cl2 = { q: '', f: '' }; render(); };

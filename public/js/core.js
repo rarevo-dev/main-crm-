@@ -296,7 +296,8 @@
       if (d.wa && typeof d.wa === 'object') r.wa = { msg: String(d.wa.msg || ''), at: d.wa.at || null, auto: String(d.wa.auto || '') };
       if (d.fmt && typeof d.fmt === 'object') { r.fmt = {}; for (const ck in d.fmt) { const o = cleanFmt(d.fmt[ck]); if (o) r.fmt[ck] = o; } }
       if (canWork(u, sh.businessId)) { const own = ownerFrom(d.owner, sh.businessId), viaSh = !own && (d.owner === undefined || d.owner === '') && sh.assignTo && sh.assignTo !== 'round' && canAssignTo(sh.businessId, sh.assignTo);
-        r.owner = own || (d.owner === undefined || d.owner === '' ? (viaSh ? sh.assignTo : autoOwner(b)) : '');
+        // new leads (WhatsApp, sheets, forms, imports) are never auto-assigned: they stay unassigned until a manager or admin assigns them
+        r.owner = own || '';
         if (r.owner) r.asg = own ? { by: u.id, at: now(), how: 'By hand' } : viaSh ? { by: sh.assignBy || u.id, at: now(), how: 'Whole sheet' } : { by: '', at: now(), how: 'Round-robin' }; }
       else r.owner = u.id;
       if (d.data && typeof d.data === 'object') for (const k in d.data) if (sh.columns.some(c => c.id === k)) r.data[k] = d.data[k];
@@ -1569,7 +1570,7 @@
       hpush(cm, u, 'calculated', { total: cm.total }); db.comms.push(cm); return cm;
     }
     // ---------- what each person may see of appointments / conversions / commission ----------
-    function maskConv(u, c) { const o = { ...c }; if (!can(u, c.bid, 'fin.viewDeal') && c.by !== u.id) { o.value = null; o.payInit = null; o.payRem = null; } return o; }
+    function maskConv(u, c) { const o = { ...c }; if (!can(u, c.bid, 'fin.viewDeal') && c.by !== u.id) { o.value = null; o.payInit = null; o.payRem = null; o.monthly = null; } return o; }
     function maskComm(u, c) {
       if (can(u, c.bid, 'comm.viewAll')) return { ...c };
       if (!can(u, c.bid, 'comm.viewOwn') || !c.lines.some(l => l.uid === u.id)) return null;
@@ -1677,6 +1678,12 @@
       if ('payInit' in b) o.payInit = n2(b.payInit); if ('payInitAt' in b) o.payInitAt = t(b.payInitAt);
       if ('payRem' in b || 'payInit' in b) { const r0 = n2(b.payRem); o.payRem = r0 != null ? r0 : (value != null && o.payInit != null ? Math.max(0, value - o.payInit) : null); }
       if ('payRemAt' in b) o.payRemAt = t(b.payRemAt);
+      // monthly charge: amount every month from a start date, for N months (null = no end), and the months received ('2027-01')
+      if ('monthly' in b) o.monthly = n2(b.monthly) || null;
+      if ('monthlyFrom' in b) o.monthlyFrom = t(b.monthlyFrom);
+      if ('monthlyMonths' in b) { const m = num(b.monthlyMonths); o.monthlyMonths = m && m > 0 ? Math.round(m) : null; }
+      if ('monthlyPaid' in b) o.monthlyPaid = Array.isArray(b.monthlyPaid) ? [...new Set(b.monthlyPaid.filter(k => /^\d{4}-\d{2}$/.test(String(k))).map(String))].sort() : [];
+      if ('monthlyPaid' in b) { o.monthlyPaidAt = {}; o.monthlyPaid.forEach(k => { const x = num((b.monthlyPaidAt || {})[k]); o.monthlyPaidAt[k] = x || now(); }); }
       if ('proj' in b) o.proj = ['Not started', 'In progress', 'On hold', 'Delivered'].includes(b.proj) ? b.proj : 'Not started';
       if ('proj' in b) o.doneAt = o.proj === 'Delivered' ? (t(b.doneAt) || now()) : null;
       else if ('doneAt' in b) o.doneAt = t(b.doneAt);
