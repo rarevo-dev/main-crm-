@@ -183,14 +183,14 @@ const MD_KEY = 'rarevo-drafts';
 const mdAll = () => { try { return JSON.parse(localStorage.getItem(MD_KEY) || '{}'); } catch (e) { return {}; } };
 const mdPut = o => { try { localStorage.setItem(MD_KEY, JSON.stringify(o)); } catch (e) {} };
 const mdFields = () => [...document.querySelectorAll('#box .bd input[id],#box .bd select[id],#box .bd textarea[id]')].filter(x => !['password', 'file', 'hidden', 'button'].includes(x.type));
-function mdTag(st) { const t = $('#mdst'); if (!t) return; t.className = 'mdst ' + st; t.textContent = st === 'bad' ? '● Not saved' : st === 'ok' ? '● Saved' : ''; }
+function mdTag(st) { const t = $('#mdst'); if (!t) return; t.className = 'mdst ' + st; t.textContent = st === 'bad' ? '● Not saved' : st === 'ok' ? '● Saved' : st === 'draft' ? '● Draft saved' : ''; }
 function mDraft(title, foot) {
   UI.mTitle = null; if (!foot || !/btn pri/.test(foot)) return; UI.mTitle = title;
-  const ft = $('#box footer'); if (ft) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><button class="btn ghost" type="button" data-act="mdclear" title="Empty this form and forget the draft">Clear all</button><span class="sp"></span>');
+  const ft = $('#box footer'); if (ft) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><button class="btn ghost" type="button" data-act="mdclear" title="Empty this form and forget the draft">Clear all</button><button class="btn" type="button" data-act="mddraft" title="Keep what is typed here for later, without submitting">Save draft</button><span class="sp"></span>');
   UI.mDef = {}; mdFields().forEach(x => { UI.mDef[x.id] = x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; });
   const d = mdAll()[title];
   if (d && d.v) { mdFields().forEach(x => { if (!(x.id in d.v)) return; if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!d.v[x.id]; else x.value = d.v[x.id]; }); setTimeout(() => mdFields().forEach(x => x.dispatchEvent(new Event('input', { bubbles: true }))), 40); mdTag('bad'); }
-  const box = $('#box'), keep = () => { if (UI.mTitle !== title) return; const v = {}; mdFields().forEach(x => { v[x.id] = x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; }); const all = mdAll(); all[title] = { v, at: Date.now() }; const ks = Object.keys(all); if (ks.length > 40) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 40).forEach(k => { all[k] = undefined; }); mdPut(all); mdTag('bad'); };
+  UI.mKeep = () => keep(); const box = $('#box'), keep = () => { if (UI.mTitle !== title) return; const v = {}; mdFields().forEach(x => { v[x.id] = x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; }); const all = mdAll(); all[title] = { v, at: Date.now() }; const ks = Object.keys(all); if (ks.length > 40) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 40).forEach(k => { all[k] = undefined; }); mdPut(all); mdTag('bad'); };
   box.oninput = keep; box.onchange = keep;
 }
 // Clear all: back to how the form looked when it opened (dates default to today, amounts empty) and the draft is forgotten
@@ -4932,6 +4932,7 @@ document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.p
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
 A.mdclear = mdClear;
+A.mddraft = () => { if (!UI.mKeep) return; UI.mKeep(); mdTag('draft'); toast('Draft saved', 'It comes back when you open this form again'); };
 // open a lead in the master sheet (its row is scrolled to and highlighted); without master access, the record opens as before
 A.opm = el => { const r = RW(el.dataset.id); if (r && canMaster(r.businessId)) jumpTo(`/b/${r.businessId}/master`, r.id); else A.open(el); };
 A.watoday = el => { const g = gs(el.dataset.g); g.dr = g.dr === 'today' ? '' : 'today'; render(); };

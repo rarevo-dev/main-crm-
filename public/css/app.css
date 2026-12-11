@@ -1736,3 +1736,4 @@ button.apjoin .apji{grid-column:1;grid-row:1/3}
 .cmnow{margin:6px 0 8px;padding:6px 10px;border-radius:8px;background:rgba(34,197,94,.1)}
 
 .mdst{font-size:12.5px;font-weight:600;align-self:center}.mdst.bad{color:#dc2626}.mdst.ok{color:#16a34a}
+.mdst.draft{color:#16a34a}
