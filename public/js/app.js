@@ -194,7 +194,7 @@ function mDraft(title, foot) {
   box.oninput = keep; box.onchange = keep;
 }
 // Clear all: back to how the form looked when it opened (dates default to today, amounts empty) and the draft is forgotten
-function mdClear() { const t = UI.mTitle, D = UI.mDef || {}; mdFields().forEach(x => { if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!D[x.id]; else x.value = D[x.id] ?? ''; delete x.dataset.typed; x.dispatchEvent(new Event('input', { bubbles: true })); }); if (t) { const all = mdAll(); all[t] = undefined; mdPut(all); } mdTag(''); }
+function mdClear() { const t = UI.mTitle, D = UI.mDef || {}; mdFields().forEach(x => { if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!D[x.id]; else x.value = x.tagName === 'SELECT' ? (D[x.id] ?? x.value) : ''; /* typed fields emptied, dropdowns as opened */ delete x.dataset.typed; x.dispatchEvent(new Event('input', { bubbles: true })); }); if (t) { const all = mdAll(); all[t] = undefined; mdPut(all); } mdTag(''); }
 function mdSaved(t) { if (!t) return; const all = mdAll(); all[t] = undefined; mdPut(all); if (UI.mTitle === t) mdTag('ok'); }
 const closeModal = () => { if ($('#modal').dataset.lock) return; $('#modal').hidden = true; UI.mTitle = null; $('#box').innerHTML = ''; UI.imp = null; };
 const v = id => { const e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value) : ''; };
