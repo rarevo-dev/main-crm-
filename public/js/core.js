@@ -1752,16 +1752,6 @@
       audit8(u, c.bid, 'Conversion reversed — ' + reason, c.rid); return { conv: maskConv(u, c) };
     });
     const commOf = (u, id) => { const cm = db.comms.find(x => x.id === id); need(cm, 404, 'Commission not found'); need(canSeeBiz(u, cm.bid), 403, 'Not allowed'); return cm; };
-    // business admin (or RAREVO admin) only: remove commission entries; a copy is kept in commTrash and in the audit log
-    on('POST', '/comms/delete', (u, p, b) => {
-      const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 500) : []; need(ids.length, 400, 'Choose the commission to delete');
-      const list = db.comms.filter(x => ids.includes(x.id)); need(list.length, 404, 'Commission not found');
-      list.forEach(cm => need(canManage(u, cm.bid), 403, 'Only the business admin can delete commission'));
-      db.commTrash = db.commTrash || []; const gone = new Set(list.map(x => x.id));
-      list.forEach(cm => { db.commTrash.unshift({ at: now(), by: u.name, comm: clone(cm) }); audit8(u, cm.bid, `Commission deleted: ${(row(cm.rid) || {}).name || 'lead'} · ${cm.total} (${cm.status})`, cm.rid); });
-      db.comms = db.comms.filter(x => !gone.has(x.id)); save();
-      return { ok: true, deleted: [...gone] };
-    });
     on('POST', '/comms/:id/approve', (u, p) => { const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.approve'); need(['Draft', 'Pending approval', 'Rejected'].includes(cm.status), 400, 'Only pending commission can be approved'); hpush(cm, u, 'approved', { from: cm.status }); cm.status = 'Approved'; cm.approvedAt = now(); cm.approvedBy = u.name; audit8(u, cm.bid, `Commission approved (${cm.total})`, cm.rid); return maskComm(u, cm); });
     on('POST', '/comms/:id/reject', (u, p, b) => { const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.approve'); need(['Draft', 'Pending approval', 'Approved'].includes(cm.status) && !paidOf(cm), 400, 'Paid or reversed commission cannot be rejected'); const reason = String(b.reason || '').trim(); need(reason, 400, 'Give a reason'); hpush(cm, u, 'rejected', { from: cm.status, reason }); cm.status = 'Rejected'; audit8(u, cm.bid, `Commission rejected — ${reason}`, cm.rid); return maskComm(u, cm); });
     on('POST', '/comms/:id/pay', (u, p, b) => {
