@@ -83,15 +83,18 @@ function cacheSave() { if (MODE !== 'server' || !S || !S.me || !UI.liveAt) retur
 function cacheClear() { try { localStorage.removeItem('rarevo-last-user'); idbDo('readwrite', st => st.clear()).catch(() => {}); } catch (e) {} UI.liveAt = 0; UI.epoch = ''; }
 const LIST_KEYS = ['me', 'users', 'businesses', 'forms', 'sheets', 'requests', 'spend', 'emails', 'srcAlerts', 'appts', 'convs', 'comms', 'fus', 'can', 'cfg', 'brand'];
 let liveBusy = false;
+// fields that change all the time in the background (sync logs, counters, last-seen times, health): not a reason to redraw
+const LIVE_NOISE = new Set(['updated', 'syncedAt', 'lastAt', 'at', 'syncs', 'count', 'waFailed', 'reqStats', 'lastSeen', 'seen', 'health', 'stats', 'lastErr', 'lastOk', 'lastRun', 'nextRun', 'idx', 'myCols']);
+const onSheetTab = () => ['sheets', 'master'].includes(R.tab);
 async function dataSync(first) {
   if (MODE !== 'server' || !S || !UI.liveAt || liveBusy) return;
-  if (UI.stale && !UI.editing && $('#modal').hidden && !typing() && !UI.popEl) { UI.stale = false; try { render(); } catch (e) {} }   // a change that waited for you to finish typing
+  if (UI.stale && !UI.editing && $('#modal').hidden && !typing() && !UI.popEl) { UI.stale = false; try { (onSheetTab() ? softRender : render)(); } catch (e) {} }   // a change that waited for you to finish typing
   liveBusy = true;
   try {
     let d; try { d = await api('GET', '/changes?since=' + UI.liveAt); } catch (e) { if (!S) cacheClear(); return; }
     if (d.epoch !== UI.epoch || (d.me && S.me && d.me.id !== S.me.id)) { await refresh(); return; }
     UI.liveAt = d.now; if (d.same) { if (first) mustChangeCheck(); return; }
-    const sig = k => JSON.stringify(S[k] ?? null, (x, v) => ['updated', 'syncedAt', 'lastAt', 'at'].includes(x) ? undefined : v), before = Object.fromEntries(LIST_KEYS.map(k => [k, sig(k)]));
+    const sig = k => JSON.stringify(S[k] ?? null, (x, v) => LIVE_NOISE.has(x) ? undefined : v), before = Object.fromEntries(LIST_KEYS.map(k => [k, sig(k)]));
     for (const k of Object.keys(d)) if (!['rows', 'ids', 'delta', 'now', 'epoch', 'rev'].includes(k)) S[k] = d[k];
     const listChanged = LIST_KEYS.some(k => before[k] !== sig(k));
     const keep = new Set(d.ids || []), gone = S.rows.filter(r => !keep.has(r.id)).map(r => r.id), have = new Set(S.rows.map(r => r.id));
@@ -103,7 +106,7 @@ async function dataSync(first) {
     if (!listChanged && !gone.length && !changed.length) return;
     UI.rev = d.rev;
     const quiet = !UI.editing && $('#modal').hidden && !typing() && !UI.popEl;
-    if (listChanged || gone.length || changed.some(r => !have.has(r.id))) { if (quiet) render(); else UI.stale = true; }
+    if (listChanged || gone.length || changed.some(r => !have.has(r.id))) { if (quiet) (onSheetTab() ? softRender : render)(); else UI.stale = true; }
     else changed.forEach(r => { try { redrawRow(r.id); } catch (e) {} });
     cacheSave();
   } finally { liveBusy = false; if (first) try { mustChangeCheck(); } catch (e) {} }
@@ -687,7 +690,7 @@ function grid(sc) {
 /* ---------- virtual rows: only the rows in view (+ a small buffer) are in the page, so 100,000 rows scroll like 50 ---------- */
 const VBUF = 10;
 // sheets up to VSMALL rows are drawn whole: smoother scrolling than adding/removing rows while scrolling
-const VSMALL = 1500;
+const VSMALL = 6000;   // cells (rows x columns)
 const vOn = () => !UI.wrap && !UI.vSmall;
 function vMeasure() { const tr = document.querySelector('.gs tbody tr[data-rid]'); if (tr && tr.offsetHeight > 10 && !tr.style.height) UI.rh = tr.offsetHeight; return UI.rh || 27; }
 function vOffsets(rows) { if (!rows.some(r => r.h)) return null; const rh = UI.rh || 27, off = new Float64Array(rows.length + 1); for (let i = 0; i < rows.length; i++) off[i + 1] = off[i] + (rows[i].h ? rows[i].h + 1 : rh); return off; }
@@ -733,7 +736,7 @@ function gbody(sc, rows, cols) {
   const g = gs(sk(sc)), extra = UI.extra = sc.sid !== 'master' && (sc.bid ? canWork(sc.bid) : isSuper()) ? 1 : 0;
   UI.vpos = new Map(); UI.vlist = null; UI.vwin = null;
   if (!rows.length) { UI.vrows = []; } if (!rows.length) return `<tr><td colspan="${cols.length + 1 + extra}"><div class="empty">${scopeRows(sc).length ? 'No rows match these filters' : 'No records yet — add a row or upload a sheet'}</div></td></tr>`;
-  UI.vSmall = rows.length <= VSMALL;
+  UI.vSmall = rows.length * Math.max(1, cols.length) <= VSMALL;
   if (vOn()) {
     UI.vlist = rows; UI.vcols = cols; UI.vrows = rows.map(r => r.id); rows.forEach((r, i) => UI.vpos.set(r.id, i)); UI.voff = vOffsets(rows);
     const w = $('.sheetwrap'), keep = w ? w.scrollTop : 0, head = 54, vis = Math.ceil(((w && w.clientHeight) || innerHeight) / (UI.rh || 27));
