@@ -544,14 +544,14 @@ function gcols(sc) {
   if (one) one.columns.forEach(x => c.push({ k: 'd:' + x.id, l: x.name, w: W('d:' + x.id, x.type === 'check' ? 90 : 150), def: x }));
   if (one && inMasterSh(one) && one.businessId) { const fed = new Set(Object.values((one.master || {}).map || {})); const at = c.findIndex(x => x.k === 'phone') + 1 || c.length; c.splice(at, 0, ...mcolsOf(one.businessId).filter(x => !fed.has('m:' + x.id)).map(x => ({ k: 'm:' + x.id, l: x.name, w: W('m:' + x.id, 150), mcol: x, mlink: true }))); }
   else if (gs(sk(sc)).allCols) { const m = new Map(); shs.forEach(s => s.columns.forEach(x => { const n = x.name.trim().toLowerCase(); if (!m.has(n)) m.set(n, { k: 'x:' + n, l: x.name, w: W('x:' + n, 150), def: x }); })); c.push(...m.values()); }
+  // the POC dropdown is always on the sheet; where it was hidden it starts first, and the admin can drag it anywhere (saved order wins)
+  if (hid.has('owner')) { const i = c.findIndex(x => x.k === 'owner'); if (i > 1) c.splice(1, 0, ...c.splice(i, 1)); }
   if (!hid.has('notes')) c.push({ k: 'notes', l: lb('notes'), w: W('notes', 260), built: true });
   if (sc.sid === 'master' || (one && one.source === 'whatsapp')) c.push({ k: 'wa', l: 'Last WhatsApp', w: W('wa', 220) }, { k: 'waAt', l: 'Last chat', w: W('waAt', 140) });
   if (one && one.order && one.order.length) { const fixed = c.filter(x => x.k === 'color'), rest = ordKeep(c.filter(x => x.k !== 'color'), one.order); c.length = 0; c.push(...fixed, ...rest); }
   const srvAt = sc.sid === 'master' ? ((B(sc.bid) || {}).ordAt || 0) : ((one && one.ordAt) || 0);
   if (sc.sid === 'master' && sc.bid && ((B(sc.bid) || {}).masterOrder || []).length) { const fixed = c.filter(x => x.k === 'color'), rest = ordKeep(c.filter(x => x.k !== 'color'), B(sc.bid).masterOrder); c.length = 0; c.push(...fixed, ...rest); }
   { let po = colOrderGet(sc, srvAt); if (Array.isArray(po) && po.length) { const idx = k => { const i = po.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); } }
-  // the POC dropdown is always on the sheet; on sheets that had it hidden it sits first, where it is easy to find
-  if (hid.has('owner')) { const i = c.findIndex(x => x.k === 'owner'); if (i > 1) c.splice(1, 0, ...c.splice(i, 1)); }
   c.push({ k: 'asg', l: 'Assigned by', w: W('asg', 170) }, { k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Sheet, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
