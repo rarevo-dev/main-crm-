@@ -181,12 +181,15 @@ const mdFields = () => [...document.querySelectorAll('#box .bd input[id],#box .b
 function mdTag(st) { const t = $('#mdst'); if (!t) return; t.className = 'mdst ' + st; t.textContent = st === 'bad' ? '● Not saved' : st === 'ok' ? '● Saved' : ''; }
 function mDraft(title, foot) {
   UI.mTitle = null; if (!foot || !/btn pri/.test(foot)) return; UI.mTitle = title;
-  const ft = $('#box footer'); if (ft) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><span class="sp"></span>');
+  const ft = $('#box footer'); if (ft) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><button class="btn ghost" type="button" data-act="mdclear" title="Empty this form and forget the draft">Clear all</button><span class="sp"></span>');
+  UI.mDef = {}; mdFields().forEach(x => { UI.mDef[x.id] = x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; });
   const d = mdAll()[title];
   if (d && d.v) { mdFields().forEach(x => { if (!(x.id in d.v)) return; if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!d.v[x.id]; else x.value = d.v[x.id]; }); setTimeout(() => mdFields().forEach(x => x.dispatchEvent(new Event('input', { bubbles: true }))), 40); mdTag('bad'); }
   const box = $('#box'), keep = () => { if (UI.mTitle !== title) return; const v = {}; mdFields().forEach(x => { v[x.id] = x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; }); const all = mdAll(); all[title] = { v, at: Date.now() }; const ks = Object.keys(all); if (ks.length > 40) ks.sort((a, b) => all[a].at - all[b].at).slice(0, ks.length - 40).forEach(k => { all[k] = undefined; }); mdPut(all); mdTag('bad'); };
   box.oninput = keep; box.onchange = keep;
 }
+// Clear all: back to how the form looked when it opened (dates default to today, amounts empty) and the draft is forgotten
+function mdClear() { const t = UI.mTitle, D = UI.mDef || {}; mdFields().forEach(x => { if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!D[x.id]; else x.value = D[x.id] ?? ''; delete x.dataset.typed; x.dispatchEvent(new Event('input', { bubbles: true })); }); if (t) { const all = mdAll(); all[t] = undefined; mdPut(all); } mdTag(''); }
 function mdSaved(t) { if (!t) return; const all = mdAll(); all[t] = undefined; mdPut(all); if (UI.mTitle === t) mdTag('ok'); }
 const closeModal = () => { if ($('#modal').dataset.lock) return; $('#modal').hidden = true; UI.mTitle = null; $('#box').innerHTML = ''; UI.imp = null; };
 const v = id => { const e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value) : ''; };
@@ -4911,6 +4914,7 @@ document.addEventListener('input', e => { if (e.target.id !== 'xfQ') return; con
 document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.pop .xfl .xfi:not([hidden]) .xfc').forEach(x => { x.checked = e.target.checked; }); } else if (e.target.classList && e.target.classList.contains('xfc')) { const a = $$('.pop .xfc'); const all = $('#xfAll'); if (all) all.checked = a.every(x => x.checked); } });
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
+A.mdclear = mdClear;
 A.clmpaid = el => run(async () => { const c = V8L(S.convs).find(x => x.id === el.dataset.id); if (!c) return; const k = el.dataset.k, mp = [...new Set([...(c.monthlyPaid || []), k])], at = { ...(c.monthlyPaidAt || {}), [k]: Date.now() }; const res = await api('PUT', '/convs/' + c.id + '/plan', { monthlyPaid: mp, monthlyPaidAt: at }); putIn('convs', res.conv); UI.fin = {}; render(); }, 'Monthly payment received');
 A.clpaid = el => run(async () => { const res = await api('PUT', '/convs/' + el.dataset.id + '/plan', { paidFull: true }); putIn('convs', res.conv); render(); }, 'Payment received — marked paid in full');
 document.addEventListener('change', e => { const d = e.target.dataset || {}; if (d.act === 'clproj') run(async () => { const res = await api('PUT', '/convs/' + d.id + '/plan', { proj: e.target.value }); putIn('convs', res.conv); render(); }, 'Project: ' + e.target.value); if (d.act === 'clf') { UI.cl2.f = e.target.value; render(); } if (d.act === 'clf2') { UI.cl2[d.v] = e.target.value; render(); } });
