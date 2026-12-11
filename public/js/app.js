@@ -3700,6 +3700,7 @@ function wonTodo(b) {
      ${F.deal != null ? `<div><small>Final deal value (revenue)</small><b>${money(F.deal, cu)}</b><span>${F.conversions} active conversions</span></div>` : ''}
      ${F.budget != null ? `<div><small>Client budget (pipeline — not revenue)</small><b>${money(F.budget, cu)}</b><span>${F.leads} leads, added-date basis</span></div>` : ''}
      ${F.comm ? `<div><small>Appointment commission</small><b>${money(F.comm.appt, cu)}</b></div><div><small>Conversion commission</small><b>${money(F.comm.conv, cu)}</b><span>incl. combined appointment + conversion</span></div><div><small>Outstanding</small><b>${money(F.comm.outstanding, cu)}</b></div><div><small>Rejected / reversed</small><b>${money(F.comm.rejected + F.comm.reversed, cu)}</b></div>` : ''}</div></div>` : ''}
+   ${cmMonth(b, all, viewAll)}
    ${wonTodo(b)}<div class="ph"><div class="t"><p>Commission = deal value × <b>${CFG(b.id).commission.rate}%</b>, split ${CFG(b.id).commission.apptShare}% to whoever booked the appointment and ${100 - CFG(b.id).commission.apptShare}% to whoever closed it. Each deal keeps the rate from its conversion day.${canManage(b.id) ? ` <button class="lnk" data-act="gotab" data-v="config">Change rate</button>` : ''}</p></div><div class="row">
     <input class="inp sm search" type="search" placeholder="Search lead or person…" data-act="cmq" value="${esc(f.q)}" aria-label="Search commission">
     <select class="sel" data-act="cmf" data-v="st"><option value="">Any status</option>${opts(Object.keys(CMST), f.st)}</select>
@@ -3707,6 +3708,32 @@ function wonTodo(b) {
     ${CAN(b.id, 'comm.export') ? `<button class="btn sm" data-act="cmexp" data-id="${b.id}">${ic('down')}Export</button>` : ''}</div></div>
    <div class="card tblc"><table class="t tbl"><thead><tr><th>Lead</th><th>Converted</th>${viewAll ? '<th class="r">Deal value</th><th>Split</th>' : ''}<th>People</th><th class="r">Commission</th><th class="r">Paid</th><th class="r">Remaining</th><th>Status</th><th></th></tr></thead><tbody>
    ${L.slice(0, 500).map(c => { const r = RW(c.rid) || {}, cv = V8L(S.convs).find(x => x.id === c.convId) || {}; return `<tr><td><button class="lnk" data-act="open" data-id="${c.rid}">${esc(r.name || '(no name)')}</button></td><td class="nowrap">${esc(fD(cv.at || c.createdAt))}</td>${viewAll ? `<td class="r">${money(c.value, cu)}</td><td class="small">${c.rate}% · ${c.apptShare}/${c.convShare}</td>` : ''}<td class="small">${c.lines.map(l => `${esc(uname(l.uid))} <span class="muted">${l.role === 'both' ? 'appt + conv' : l.role === 'appointment' ? 'appt' : 'conv'}</span> ${money(l.amount, cu)}`).join('<br>')}</td><td class="r"><b>${money(c.total, cu)}</b></td><td class="r">${c.payments ? money(paid(c), cu) : c.status === 'Paid' ? money(c.total, cu) : '—'}</td>${(() => { const pd = c.payments ? paid(c) : c.status === 'Paid' ? c.total : 0, rm = ['Rejected', 'Reversed'].includes(c.status) ? 0 : Math.max(0, (c.total || 0) - pd); return `<td class="r">${['Rejected', 'Reversed'].includes(c.status) ? '<span class="muted">—</span>' : rm > 0 ? `<b class="warn-t">${money(rm, cu)}</b>` : '<span class="ok-t">Paid ✓</span>'}</td>`; })()}<td>${stp(c.status, CMST)}</td><td class="nowrap">${cmActs(c, b.id)}</td></tr>`; }).join('') || `<tr><td colspan="10"><div class="empty">No commission yet — it appears here when a lead is marked converted.</div></td></tr>`}</tbody></table></div>`;
+}
+/* Monthly commission: earned on money actually received in that month (advance in its month, the rest in the month it is received) */
+function cmMonth(b, all, viewAll) {
+  const cu = b.currency, mk = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const mName = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleString('en-IN', { month: 'long', year: 'numeric' }); };
+  const B = new Map(), get = (k, uid) => { const id = k + '|' + uid; if (!B.has(id)) B.set(id, { k, uid, leads: 0, conv: 0, recv: 0, earn: 0 }); return B.get(id); };
+  if (viewAll) rowsOf(b.id).forEach(r => { if (r.owner && r.added) get(mk(r.added), r.owner).leads++; });
+  const CV = new Map(V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active').map(c => [c.id, c]));
+  all.filter(c => !['Rejected', 'Reversed'].includes(c.status)).forEach(cm => {
+    const cv = CV.get(cm.convId); if (!cv) return;
+    const val = cv.value || cm.value || 0, init = cv.payInit || 0, rate = (cm.rate != null ? cm.rate : CFG(b.id).commission.rate) / 100;
+    const pays = []; if (init && (cv.payInitAt || cv.at)) pays.push([cv.payInitAt || cv.at, init]); if (cv.paidFull) pays.push([cv.paidFull, Math.max(0, val - init)]);
+    cm.lines.forEach(l => { const sh = val && rate ? l.amount / (val * rate) : 0; if (cv.at && cv.by === l.uid) get(mk(cv.at), l.uid).conv++; if (sh) pays.forEach(([t, a]) => { const p = get(mk(t), l.uid); p.recv += a * sh; p.earn += a * rate * sh; }); });
+  });
+  const f = UI.cm, X = [...B.values()].filter(p => (!f.who || p.uid === f.who) && (!f.mo || p.k === f.mo));
+  const months = [...new Set([...B.values()].map(p => p.k))].sort().reverse(), T = (L, k) => sum(L, p => p[k]);
+  const cell = L => `${viewAll ? `<td class="num">${num(T(L, 'leads'))}</td>` : ''}<td class="num">${num(T(L, 'conv'))}</td><td class="num">${money(Math.round(T(L, 'recv')), cu)}</td><td class="num"><b>${money(Math.round(T(L, 'earn')), cu)}</b></td>`;
+  const byMo = !f.mo, groups = byMo ? months.map(k => [mName(k), X.filter(p => p.k === k)]) : [...new Set(X.map(p => p.uid))].map(u => [uname(u), X.filter(p => p.uid === u)]);
+  const G = groups.filter(([, L]) => L.length).sort((a, c) => byMo ? 0 : T(c[1], 'earn') - T(a[1], 'earn'));
+  return `<div class="card"><div class="ch"><h2>${ic('rupee')}Commission by month</h2><span class="sp"></span>
+    <select class="sel sm" data-act="cmf" data-v="mo" aria-label="Month"><option value="">All months</option>${months.map(k => `<option value="${k}" ${f.mo === k ? 'selected' : ''}>${esc(mName(k))}</option>`).join('')}</select>
+    ${viewAll ? `<select class="sel sm" data-act="cmf" data-v="who" aria-label="Person"><option value="">Everyone</option>${people(b.id).map(u => `<option value="${esc(u.id)}" ${f.who === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}</div>
+   <p class="hint" style="margin:0 12px 8px">Commission counts in the month the client's money is received. Half paid now → commission on that half this month; the rest counts in the month it is received.</p>
+   <div class="scroll"><table class="t"><thead><tr><th>${byMo ? 'Month' : 'Person'}</th>${viewAll ? '<th class="num">Leads assigned</th>' : ''}<th class="num">Converted</th><th class="num">Received from clients</th><th class="num">Commission earned</th></tr></thead><tbody>
+   ${G.length ? G.map(([n, L]) => `<tr><td>${esc(n)}</td>${cell(L)}</tr>`).join('') : `<tr><td colspan="5" class="muted">Nothing yet.</td></tr>`}
+   </tbody>${G.length ? `<tfoot><tr><th>Total</th>${cell(X)}</tr></tfoot>` : ''}</table></div></div>`;
 }
 function loadFin(bid) { const x = UI.fin[bid]; if (x && (x.loading || Date.now() - x.at < 30000)) return; UI.fin[bid] = { ...(x || {}), loading: true, at: Date.now() }; api('GET', '/businesses/' + bid + '/finance').then(d => { UI.fin[bid] = { d, at: Date.now() }; if (['commissions', 'performance'].includes(R.tab)) render(); }).catch(() => { UI.fin[bid] = { at: Date.now() }; }); }
 const PFR = [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['year', 'This year'], ['all', 'All time']];
