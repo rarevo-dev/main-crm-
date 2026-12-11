@@ -90,6 +90,7 @@
 
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
   const digits = p => String(p || '').replace(/\D/g, '').slice(-10);
+  const fixPhone = p => { const t = String(p ?? '').trim(); if (!t || /[a-z@]/i.test(t)) return t; const d = t.replace(/\D/g, ''); return d.length === 12 && d.startsWith('91') ? d.slice(2) : t; };
   const slugify = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'biz';
   const clone = o => JSON.parse(JSON.stringify(o));
   const DAY = 864e5;
@@ -286,7 +287,7 @@
       const b = biz(sh.businessId);
       const r = {
         id: uid(), sheetId: sh.id, businessId: sh.businessId,
-        name: String(d.name || '').trim(), phone: String(d.phone || '').trim(), email: String(d.email || '').trim(),
+        name: String(d.name || '').trim(), phone: fixPhone(d.phone), email: String(d.email || '').trim(),
         source: d.source || 'Manual', status: normStatus(d.status) || 'New', priority: normPrio(d.priority) || 'Warm',
         color: okColor(d.color) ? d.color : '', owner: '',
         added: parseTime(d.added) || now(), followUp: parseTime(d.followUp), closed: parseTime(d.closed),
@@ -384,7 +385,8 @@
     const mChanged = (r, before) => M_KEYS.filter((k, i) => String(before[i] ?? '') !== String(r[k] ?? ''));
     function syncBack(r, keys) { try { const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.raw && sh.master.map) masterBack(sh, r, keys || M_KEYS.concat('m')); } catch (e) {} }
     function patchRow(r, p, u, o) {
-      o = o || {};
+      o = o || {}; if (p && p.phone !== undefined) p = { ...p, phone: fixPhone(p.phone) };
+      if (p && p.data) { const shp = sheet(r.sheetId); const pd = { ...p.data }; let ch = false; for (const c of (shp && shp.columns) || []) if (pd[c.id] != null && /phone|mobile|whats ?app|contact (no|number)|^number$|^tel|cell/i.test(c.name)) { const v = fixPhone(pd[c.id]); if (v !== pd[c.id]) { pd[c.id] = v; ch = true; } } if (ch) p = { ...p, data: pd }; }
       const sh0 = sheet(r.sheetId);
       const den = deniedKeys(r, p, u);
       if (den.length) {
@@ -925,6 +927,14 @@
         log(r, null, 'Unassigned (was auto-assigned · ' + was + ')'); syncBack(r, ['owner']); }
       for (const sh of db.sheets) if (sh.assignTo) { sh.assignTo = ''; delete sh.assignBy; }
       if (n) console.log('unassigned ' + n + ' auto-assigned leads'); try { save(); } catch (e) {}
+    }
+    function phoneUpgrade() {
+      if (db.phoneMig >= 1) return; db.phoneMig = 1; let n = 0;
+      const isPh = name => /phone|mobile|whats ?app|contact (no|number)|^number$|^tel|cell/i.test(String(name || ''));
+      for (const r of db.rows) { let ch = false; const f = fixPhone(r.phone); if (f !== r.phone && r.phone != null) { r.phone = f; ch = true; }
+        const sh = sheet(r.sheetId); if (sh && r.data) for (const c of sh.columns || []) if (isPh(c.name) && r.data[c.id] != null) { const v = fixPhone(r.data[c.id]); if (v !== r.data[c.id]) { r.data[c.id] = v; ch = true; } }
+        if (ch) { n++; try { syncBack(r, ['phone', 'm']); } catch (e) {} } }
+      if (n) console.log('phone numbers cleaned: ' + n); try { save(); } catch (e) {}
     }
     function selUpgrade() { if (db.selMig >= 1) return; db.selMig = 1; let n = 0; for (const r of db.rows) { const k = fixDates(r); if (k) { n += k; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m']); } catch (e) {} } } if (n) try { save(); } catch (e) {} }
     function noteUpgrade() { if (db.noteMig >= 1) return; db.noteMig = 1; let n = 0; for (const r of db.rows) { const k = fixDates(r); if (k) { n += k; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m', 'notes']); } catch (e) {} } } if (n) try { save(); } catch (e) {} }
@@ -2685,7 +2695,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
