@@ -190,6 +190,9 @@ async function autosync() {
   for (const sh of db.sheets) if (sh.ms && sh.ms.item && sh.ms.auto !== false) await core.handle('POST', `/sheets/${sh.id}/ms/sync`, {}, system).catch(() => {});
 }
 if (SYNC_MIN > 0) setInterval(autosync, SYNC_MIN * 60000);
+// WhatsApp chats come in close to live: every WA_SYNC_SECONDS (default 60), separate from the slower Meta / sheet syncs
+const WA_SEC = process.env.WA_SYNC_SECONDS != null ? +process.env.WA_SYNC_SECONDS : 60; let waBusy = false;
+if (WA_SEC > 0) setInterval(async () => { if (waBusy) return; waBusy = true; try { for (const b of db.businesses) if (b.status !== 'paused' && b.rarevo && b.rarevo.key) await core.handle('POST', `/businesses/${b.id}/rarevo/sync`, {}, system).catch(() => {}); } finally { waBusy = false; } }, Math.max(20, WA_SEC) * 1000);
 // Google Sheet links: each link has its own interval (Connect to master → Auto-update every …). Checked once a minute.
 let gsBusy = false;
 async function gsheetTick() {

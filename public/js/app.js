@@ -85,7 +85,7 @@ const LIST_KEYS = ['me', 'users', 'businesses', 'forms', 'sheets', 'requests', '
 let liveBusy = false;
 // fields that change all the time in the background (sync logs, counters, last-seen times, health): not a reason to redraw
 const LIVE_NOISE = new Set(['updated', 'syncedAt', 'lastAt', 'at', 'syncs', 'count', 'waFailed', 'reqStats', 'lastSeen', 'seen', 'health', 'stats', 'lastErr', 'lastOk', 'lastRun', 'nextRun', 'idx', 'myCols']);
-const onSheetTab = () => ['sheets', 'master'].includes(R.tab);
+const onSheetTab = () => ['sheets', 'master', 'whatsapp'].includes(R.tab);
 async function dataSync(first) {
   if (MODE !== 'server' || !S || !UI.liveAt || liveBusy) return;
   if (UI.stale && !UI.editing && $('#modal').hidden && !typing() && !UI.popEl) { UI.stale = false; try { (onSheetTab() ? softRender : render)(); } catch (e) {} }   // a change that waited for you to finish typing
