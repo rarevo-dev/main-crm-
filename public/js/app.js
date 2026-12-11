@@ -3601,19 +3601,21 @@ function cvPreview(bid) {
 const cvPlan = () => ({ deadline: v('cvDl') ? pD(v('cvDl')) : null, payInit: v('cvP1') === '' ? null : +v('cvP1'), payInitAt: v('cvP1d') ? pD(v('cvP1d')) : null, payRem: v('cvP2') === '' ? null : +v('cvP2'), payRemAt: v('cvP2d') ? pD(v('cvP2d')) : null, ...($('#cvM') ? { monthly: v('cvM') === '' ? null : +v('cvM'), monthlyFrom: v('cvMd') ? pD(v('cvMd')) : null, monthlyMonths: v('cvMn') ? +v('cvMn') : null } : {}) });
 function cvModal(rid, cid) {
   const r = RW(rid); if (!r) return; const bid = r.businessId, C = CFG(bid), X = UI.rv8[rid] || {}, c = cid ? (X.convs || V8L(S.convs)).find(x => x.id === cid) : null, la = lastAp(rid) || (X.appts || [])[0];
-  const apBy = c ? c.apptBy : la ? la.by : '';
+  // a new conversion starts from the lead's last one (e.g. after a reversal): deal, people and payments are filled in
+  const pv = c || (X.convs || V8L(S.convs)).filter(x => x.rid === rid).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null;
+  const apBy = c ? c.apptBy : pv && pv.apptBy ? pv.apptBy : la ? la.by : '';
   modal((c ? 'Correct conversion — ' : 'Mark converted — ') + (r.name || ''), `<div class="form">
-   <label class="f">Final deal value (₹) *<input class="inp" type="number" min="0" id="cvVal" value="${c ? c.value ?? '' : ''}" ${c && !CAN(bid, 'fin.editDeal') ? 'disabled' : ''} placeholder="Amount the client agreed to pay"></label>
-   <label class="f">Closure POC — from our team *${!c || CAN(bid, 'conv.changeBy') ? (CAN(bid, 'conv.changeBy') ? ppl(bid, c ? c.by : (r.owner || S.me.id), 'cvBy') : `<select class="sel" id="cvBy"><option value="${esc(S.me.id)}">${esc(S.me.name)}</option></select>`) : `<select class="sel" id="cvBy" disabled><option value="${esc(c.by)}">${esc(uname(c.by))}</option></select>`}</label>
+   <label class="f">Final deal value (₹) *<input class="inp" type="number" min="0" id="cvVal" value="${pv ? pv.value ?? '' : ''}" ${c && !CAN(bid, 'fin.editDeal') ? 'disabled' : ''} placeholder="Amount the client agreed to pay"></label>
+   <label class="f">Closure POC — from our team *${!c || CAN(bid, 'conv.changeBy') ? (CAN(bid, 'conv.changeBy') ? ppl(bid, c ? c.by : (pv && pv.by) || r.owner || S.me.id, 'cvBy') : `<select class="sel" id="cvBy"><option value="${esc(S.me.id)}">${esc(S.me.name)}</option></select>`) : `<select class="sel" id="cvBy" disabled><option value="${esc(c.by)}">${esc(uname(c.by))}</option></select>`}</label>
    <label class="f">Appointment booker — from our team${CAN(bid, 'appt.changeBy') || !c ? ppl(bid, apBy, 'cvAp', 'None — nobody booked it') : `<select class="sel" id="cvAp" disabled><option value="${esc(apBy)}">${esc(uname(apBy) || 'None')}</option></select>`}</label>
    ${c ? '' : `<label class="f">Closed date<input class="inp" type="date" id="cvAt" value="${ymd(Date.now())}"></label><label class="f">Conversion type<select class="sel" id="cvTy">${opts(C.convType)}</select></label>`}
    <div class="f full cvsec">Payment plan</div>
-   <label class="f">Deadline (delivery)<input class="inp" type="date" id="cvDl" value="${c && c.deadline ? ymd(c.deadline) : ''}"></label><span></span>
-   <label class="f">Initial payment (₹)<input class="inp" type="number" min="0" id="cvP1" value="${c && c.payInit != null ? c.payInit : ''}" placeholder="Advance received"></label>
-   <label class="f">Initial payment date<input class="inp" type="date" id="cvP1d" value="${c && c.payInitAt ? ymd(c.payInitAt) : ymd(Date.now())}"></label>
-   <label class="f">Remaining payment (₹)<input class="inp" type="number" min="0" id="cvP2" value="${c && c.payRem != null ? c.payRem : ''}" placeholder="Auto: deal − initial"></label>
-   <label class="f">Remaining payment date<input class="inp" type="date" id="cvP2d" value="${c && c.payRemAt ? ymd(c.payRemAt) : ''}"></label>
-   ${mFields(c)}
+   <label class="f">Deadline (delivery)<input class="inp" type="date" id="cvDl" value="${pv && pv.deadline ? ymd(pv.deadline) : ''}"></label><span></span>
+   <label class="f">Initial payment (₹)<input class="inp" type="number" min="0" id="cvP1" value="${pv && pv.payInit != null ? pv.payInit : ''}" placeholder="Advance received"></label>
+   <label class="f">Initial payment date<input class="inp" type="date" id="cvP1d" value="${pv && pv.payInitAt ? ymd(pv.payInitAt) : ymd(Date.now())}"></label>
+   <label class="f">Remaining payment (₹)<input class="inp" type="number" min="0" id="cvP2" value="${pv && pv.payRem != null ? pv.payRem : ''}" placeholder="Auto: deal − initial"></label>
+   <label class="f">Remaining payment date<input class="inp" type="date" id="cvP2d" value="${pv && pv.payRemAt ? ymd(pv.payRemAt) : ''}"></label>
+   ${mFields(pv)}
    <label class="f full">Notes<textarea class="inp" id="cvNo" style="min-height:48px">${esc(c ? c.notes : '')}</textarea></label>
    ${c ? '<label class="f full">Reason for the correction *<input class="inp" id="cvRe" placeholder="e.g. Deal value revised after final invoice"></label>' : ''}
    ${r.budget != null ? `<p class="hint full">Client budget on this lead: ${money(r.budget, cur(bid))} — kept separately, not used for commission.</p>` : ''}
