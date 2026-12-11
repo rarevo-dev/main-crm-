@@ -492,7 +492,7 @@ function vSheets(b, mode) {
   }
   return `<div class="xl ${UI.fs ? 'fs' : ''}">${UI.fs ? '' : cats2}${body}${tabs}</div>`;
 }
-function rowsInfo(sc) { const k = sk(sc), g = gs(k), n = gfilter(sc).length, t = scopeRows(sc).length, sh = vOn() ? n : Math.min(n, g.limit); return `${n < t ? '⛃ ' : ''}${sh < n ? `${sh} of ` : ''}${n}${n < t ? ' of ' + t : ''} rows${sh < n ? ` · <button class="lnk" data-act="showall" data-g="${esc(k)}">Show all</button>` : ''}`; }
+function rowsInfo(sc) { const k = sk(sc), g = gs(k), n = gfilter(sc).length, t = scopeRows(sc).length, sh = vOn() || UI.vSmall ? n : Math.min(n, g.limit); return `${n < t ? '⛃ ' : ''}${sh < n ? `${sh} of ` : ''}${n}${n < t ? ' of ' + t : ''} rows${sh < n ? ` · <button class="lnk" data-act="showall" data-g="${esc(k)}">Show all</button>` : ''}`; }
 function vMasterAll() {
   const sc = { bid: '', sid: 'master', cat: '' };
   return `<div class="ph"><div class="t"><h1 class="row">${ic('sheet')} Master sheet</h1><p>Every record from every business and sheet. Filter, edit, assign and export from one place.</p></div></div>${grid(sc)}`;
@@ -628,7 +628,7 @@ function grid(sc) {
   UI.cols = {}; cols.forEach(c => { UI.cols[c.k] = c; }); UI.curScope = k; UI.dcols = cols.filter(c => c.letter); UI.domIdx = UI.dcols.map(c => 1 + cols.indexOf(c));
   const lab = sc.bid ? labelsOf(sc.bid) : LABELS, single = sc.sid !== 'master', m = sc.bid ? canWork(sc.bid) : isSuper();
   const sel = (f, list, ph) => `<select class="sel sm" data-act="gf" data-g="${esc(k)}" data-v="${f}" aria-label="${ph}"><option value="">${ph}</option>${list.map(([x, l]) => `<option value="${esc(x)}" ${g[f] === x ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-  const allSel = rows.length && rows.slice(0, vOn() ? rows.length : g.limit).every(r => UI.sel.has(r.id));
+  const allSel = rows.length && rows.slice(0, vOn() || UI.vSmall ? rows.length : g.limit).every(r => UI.sel.has(r.id));
   const canAdd = single && !isViewer() && sheetPerm(SH(sc.sid)) === 'edit';
   const tw = 46 + cols.reduce((a, c) => a + c.w, 0) + 0;
   // organised toolbar: search · filters · sort | add row · add column · import · export · view · more
@@ -668,7 +668,9 @@ function grid(sc) {
 }
 /* ---------- virtual rows: only the rows in view (+ a small buffer) are in the page, so 100,000 rows scroll like 50 ---------- */
 const VBUF = 10;
-const vOn = () => !UI.wrap;
+// sheets up to VSMALL rows are drawn whole: smoother scrolling than adding/removing rows while scrolling
+const VSMALL = 1500;
+const vOn = () => !UI.wrap && !UI.vSmall;
 function vMeasure() { const tr = document.querySelector('.gs tbody tr[data-rid]'); if (tr && tr.offsetHeight > 10 && !tr.style.height) UI.rh = tr.offsetHeight; return UI.rh || 27; }
 function vOffsets(rows) { if (!rows.some(r => r.h)) return null; const rh = UI.rh || 27, off = new Float64Array(rows.length + 1); for (let i = 0; i < rows.length; i++) off[i + 1] = off[i] + (rows[i].h ? rows[i].h + 1 : rh); return off; }
 const vTop = i => UI.voff ? UI.voff[i] : i * (UI.rh || 27);
@@ -713,13 +715,14 @@ function gbody(sc, rows, cols) {
   const g = gs(sk(sc)), extra = UI.extra = sc.sid !== 'master' && (sc.bid ? canWork(sc.bid) : isSuper()) ? 1 : 0;
   UI.vpos = new Map(); UI.vlist = null; UI.vwin = null;
   if (!rows.length) { UI.vrows = []; } if (!rows.length) return `<tr><td colspan="${cols.length + 1 + extra}"><div class="empty">${scopeRows(sc).length ? 'No rows match these filters' : 'No records yet — add a row or upload a sheet'}</div></td></tr>`;
+  UI.vSmall = rows.length <= VSMALL;
   if (vOn()) {
     UI.vlist = rows; UI.vcols = cols; UI.vrows = rows.map(r => r.id); rows.forEach((r, i) => UI.vpos.set(r.id, i)); UI.voff = vOffsets(rows);
     const w = $('.sheetwrap'), keep = w ? w.scrollTop : 0, head = 54, vis = Math.ceil(((w && w.clientHeight) || innerHeight) / (UI.rh || 27));
     const a = Math.max(0, vAt(Math.max(0, keep - head)) - VBUF * 2), b = Math.min(rows.length, a + vis + VBUF * 4);
     UI.vwin = [a, b]; return vHtml(a, b);
   }
-  const shown = rows.slice(0, g.limit); UI.vrows = shown.map(r => r.id); shown.forEach((r, i) => UI.vpos.set(r.id, i));
+  UI.vlist = null; const shown = UI.vSmall ? rows : rows.slice(0, g.limit); UI.vrows = shown.map(r => r.id); shown.forEach((r, i) => UI.vpos.set(r.id, i));
   return shown.map((r, i) => rowHtml(r, i, cols, extra)).join('');
 }
 function rowHtml(r, i, cols, extra) {
@@ -2012,7 +2015,7 @@ const A = {
   more: el => { gs(el.dataset.g).limit += 500; softRender(); },
   color: el => { const r = RW(el.dataset.id), L = colorsOf(r.businessId), i = L.indexOf(r.color); updateRow(r.id, { color: i === L.length - 1 ? '' : L[i + 1] }, true); },
   selrow: el => { el.checked ? UI.sel.add(el.dataset.id) : UI.sel.delete(el.dataset.id); softRender(); },
-  selall: el => { const sc = UI.scopes[el.dataset.g], g = gs(el.dataset.g), ids = gfilter(sc).slice(0, vOn() ? 1e9 : g.limit).map(r => r.id); if (el.checked) ids.forEach(i => UI.sel.add(i)); else ids.forEach(i => UI.sel.delete(i)); softRender(); },
+  selall: el => { const sc = UI.scopes[el.dataset.g], g = gs(el.dataset.g), ids = gfilter(sc).slice(0, vOn() || UI.vSmall ? 1e9 : g.limit).map(r => r.id); if (el.checked) ids.forEach(i => UI.sel.add(i)); else ids.forEach(i => UI.sel.delete(i)); softRender(); },
   bulk: el => {
     const ids = [...UI.sel], w = el.dataset.v;
     if (w === 'clear') { UI.sel.clear(); return softRender(); }
