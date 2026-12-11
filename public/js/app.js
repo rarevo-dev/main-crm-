@@ -106,8 +106,10 @@ async function dataSync(first) {
     if (!listChanged && !gone.length && !changed.length) return;
     UI.rev = d.rev;
     const quiet = !UI.editing && $('#modal').hidden && !typing() && !UI.popEl;
-    if (listChanged || gone.length || changed.some(r => !have.has(r.id))) { if (quiet) (onSheetTab() ? softRender : render)(); else UI.stale = true; }
-    else changed.forEach(r => { try { redrawRow(r.id); } catch (e) {} });
+    if (!listChanged && (gone.length || changed.some(r => !have.has(r.id))) && onSheetTab() && !UI.editing) { let ok = false; try { ok = liveBody(); } catch (e) {} if (!ok) { if (quiet) softRender(); else UI.stale = true; } }
+    else if (listChanged || gone.length || changed.some(r => !have.has(r.id))) { if (quiet) (onSheetTab() ? softRender : render)(); else UI.stale = true; }
+    else if (onSheetTab()) changed.forEach(r => { try { redrawRow(r.id); } catch (e) {} });
+    else if (quiet) render(); else UI.stale = true;   // other pages (clients, commissions, reports…) show the change right away too
     cacheSave();
   } finally { liveBusy = false; if (first) try { mustChangeCheck(); } catch (e) {} }
 }
@@ -1113,6 +1115,13 @@ async function moveRow(from, to) {
   const np = before == null ? (after ?? 1) - 1 : after == null ? before + 1 : (before + after) / 2;
   const r = RW(id); if (!canEdit(r)) return toast('You can only view this record');
   try { const res = await api('POST', '/rows/cells', { changes: [{ id, patch: { pos: np } }] }); res.rows.forEach(putRow); softRender(); } catch (e) { toast(e.message, '', 1); }
+}
+function liveBody() {
+  const k = UI.curScope, sc = k && UI.scopes[k], tb = k && document.getElementById('tb-' + k), w = $('.sheetwrap'); if (!sc || !tb || !w) return false;
+  const x = w.scrollLeft, y = w.scrollTop, cur = UI.cur, cols = Object.values(UI.cols), rows = gfilter(sc);
+  UI.vpos = new Map(); tb.innerHTML = gbody(sc, rows, cols); w.scrollLeft = x; w.scrollTop = y; if (vOn()) vRender(true);
+  if (cur) { const td = document.querySelector(`.gs tr[data-rid="${CSS.escape(cur.rid)}"] td[data-k="${CSS.escape(cur.k)}"]`); if (td) selCell(td, true); }
+  const cn = document.getElementById('cnt-' + k); if (cn) cn.innerHTML = rowsInfo(sc); return true;
 }
 function redrawRow(id) {
   const tr = document.querySelector(`.gs tr[data-rid="${CSS.escape(id)}"]`), r = RW(id); if (!tr || !r) return;
