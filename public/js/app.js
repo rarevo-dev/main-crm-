@@ -1,6 +1,11 @@
 /* RAREVO CRM — front end (vanilla JS, no build step) */
 (function () {
 'use strict';
+// reload / refresh always opens at the top of the page (the browser must not jump back down to where it was)
+try { history.scrollRestoration = 'manual'; } catch (e) {}
+const toTop = () => { const e = document.scrollingElement; if (e) e.scrollTop = 0; const m = document.querySelector('main'); if (m) m.scrollTop = 0; document.querySelectorAll('.sheetwrap').forEach(w => { w.scrollTop = 0; }); };
+window.addEventListener('load', () => { toTop(); setTimeout(toTop, 300); setTimeout(toTop, 1200); });
+window.addEventListener('pageshow', toTop);
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MIN = 6e4, HR = 36e5, DAY = 864e5;
