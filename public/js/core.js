@@ -50,6 +50,18 @@
       cats: { Schools: 'school,admission,nursery,kg,class,cbse,icse', Coaching: 'coaching,tuition,neet,jee,upsc,exam,classes', Training: 'training,course,certification,workshop,skill,internship,python,digital marketing course' },
       prods: ['School admission', 'NEET coaching', 'JEE coaching', 'Spoken English', 'Computer course'],
       cols: [T('Fee', 'price'), T('Counselling', 'select', ['Not done', 'Scheduled', 'Done', 'Admission confirmed'])], rep: { unit: 'Enquiries', val: 'Fee', pipe: 'Counselling' } },
+    // Study abroad consulting (Indian students going to study in other countries): Category = destination country, Product = course / service
+    { k: 'studyabroad', n: 'Study Abroad Consulting', subs: ['Study Abroad', 'Student Visa', 'IELTS / PTE Coaching', 'Education Loans'], src: ['Education fair', 'Seminar / webinar', 'Shiksha', 'Yocket', 'College tie-up', 'Agent / sub-agent'],
+      cats: { UK: 'uk,united kingdom,england,london,scotland,wales', Canada: 'canada,toronto,vancouver,ontario', USA: 'usa,america,united states,new york,california', Australia: 'australia,sydney,melbourne,brisbane', 'New Zealand': 'new zealand,auckland', Ireland: 'ireland,dublin', Germany: 'germany,german,berlin,munich', 'France / Europe': 'france,paris,italy,netherlands,poland,spain,europe,schengen,latvia,lithuania,malta', Dubai: 'dubai,uae,abu dhabi', 'Russia / Georgia (MBBS)': 'russia,georgia,kazakhstan,kyrgyzstan,uzbekistan,philippines' },
+      prods: ['Bachelors (UG)', 'Masters (PG)', 'MBA', 'MBBS abroad', 'Diploma / PG Diploma', 'PhD', 'IELTS / PTE coaching', 'Student visa', 'Education loan', 'Accommodation'],
+      pkw: { 'Bachelors (UG)': 'bachelors,bachelor,undergraduate,ug course,after 12th,bsc,bba,btech,b.tech', 'Masters (PG)': 'masters,master,postgraduate,post graduate,msc,m.sc,mtech,m.tech', MBA: 'mba,business administration', 'MBBS abroad': 'mbbs,medical,neet,medicine', 'Diploma / PG Diploma': 'diploma,pg diploma,pgdm,certificate course', PhD: 'phd,doctorate,research', 'IELTS / PTE coaching': 'ielts,pte,toefl,duolingo,gre,gmat,english test', 'Student visa': 'visa,student visa,dependent visa,spouse visa,visa interview,visa refusal', 'Education loan': 'loan,education loan,bank loan,collateral', Accommodation: 'accommodation,hostel,housing,stay abroad' },
+      cols: [T('Application stage', 'select', ['Enquiry', 'Counselling done', 'Documents collected', 'Applied', 'Offer received', 'Deposit / fee paid', 'Visa applied', 'Visa approved', 'Visa refused', 'Flew / enrolled', 'Deferred']),
+        T('Intake', 'select', ['January', 'May / June', 'September', 'Not decided']), T('Intake year', 'number'),
+        T('Highest qualification', 'select', ['12th', 'Diploma', 'Bachelors', 'Masters', 'Working professional']), T('Marks / CGPA', 'text'),
+        T('English test', 'select', ['Not taken', 'Planning', 'IELTS', 'PTE', 'TOEFL', 'Duolingo', 'Waiver / MOI']), T('Test score', 'text'),
+        T('Passport', 'select', ['Yes', 'No', 'Applied']), T('Funding', 'select', ['Self / family', 'Education loan', 'Scholarship', 'Not sure']),
+        T('Preferred university', 'text'), T('Counselling date', 'date'), T('Parent name', 'text'), T('Parent phone', 'text'), T('Service fee', 'price')],
+      rep: { unit: 'Students', val: 'Service fee', pipe: 'Application stage' } },
     { k: 'healthcare', n: 'Healthcare', subs: ['Clinics', 'Hospitals', 'Diagnostics'], src: ['Practo', 'Justdial', 'Google Maps'],
       cats: { Clinics: 'clinic,consultation,doctor,dental,dentist,skin clinic,physio', Hospitals: 'hospital,surgery,admission,operation,icu,delivery', Diagnostics: 'test,lab,blood test,scan,mri,ct scan,x-ray,xray,checkup,diagnostic' },
       prods: ['Consultation', 'Full body checkup', 'Blood test', 'MRI scan', 'Dental treatment', 'Surgery'],
@@ -86,7 +98,7 @@
   const TEMP_OPTS = ['Hot', 'Warm', 'Cold'];
   const IND_OPTS = BIZ_CATS.map(c => c.n);
   // Business (the lead's industry): specific business words only — generic words (sale, service, phone, job) gave wrong matches on real leads
-  const IND_KW = {"Fashion & Lifestyle": "fashion,boutique,clothing,garments shop,saree,sarees,kurti,dresses,handbag,handbags,footwear,jewellery,jewelry,silver jewellery", "Beauty & Cosmetics": "salon,beauty parlour,parlour,beauty clinic,skincare,cosmetics,makeup artist,perfume,perfumes,pefumes", "Electronics": "electronics,mobile shop,mobile store,laptop,laptops,gadgets,computer shop", "Food & Beverage": "restaurant,restaurants,cafe,bakery,cake shop,cakes,food business,catering,herbal tea,tea,coffee,sweets,cloud kitchen,farms", "Marketing & Advertising": "marketing agency,advertising agency,digital agency,media agency", "Real Estate": "real estate,realty,realtor,property,properties,plots,villas,apartments,builder,builders,construction,flats", "Education": "school,college,coaching,academy,tuition,tuitions,institute,education,courses,skill development", "Healthcare": "clinic,hospital,doctor,dental,diagnostic,diagnostics,pharmacy,physiotherapy,healthcare", "Automotive": "car dealer,cars,bike showroom,automobile,automobiles,garage,car rental,car wash,two wheeler", "Travel & Tourism": "travel,travels,tours,tourism,holiday packages,visa,hotel,hotels,resort,bus rentals,tempo travels", "Logistics": "logistics,courier,transport,transportation,packers,movers,cargo", "Manufacturing": "manufacturing,manufacturer,factory,industries,industrial,machines,machinery,chemicals,chem,cabins,sterilization", "Retail & Wholesale": "kirana,supermarket,wholesale,distributor,distributors,trading,stationery,xerox,general store", "Professional Services": "consultancy,consulting,chartered accountant,lawyer,advocate,legal,gst,accounting,recruitment,event planning,events,franchise,franchises", "Home & Interior": "interior,interiors,furniture,sofa,decor,modular kitchen,home decor,recliners"};   // lead temperature, every business
+  const IND_KW = {"Fashion & Lifestyle": "fashion,boutique,clothing,garments shop,saree,sarees,kurti,dresses,handbag,handbags,footwear,jewellery,jewelry,silver jewellery", "Beauty & Cosmetics": "salon,beauty parlour,parlour,beauty clinic,skincare,cosmetics,makeup artist,perfume,perfumes,pefumes", "Electronics": "electronics,mobile shop,mobile store,laptop,laptops,gadgets,computer shop", "Food & Beverage": "restaurant,restaurants,cafe,bakery,cake shop,cakes,food business,catering,herbal tea,tea,coffee,sweets,cloud kitchen,farms", "Marketing & Advertising": "marketing agency,advertising agency,digital agency,media agency", "Real Estate": "real estate,realty,realtor,property,properties,plots,villas,apartments,builder,builders,construction,flats", "Study Abroad Consulting": "study abroad,overseas education,abroad education,overseas consultant,overseas consultants,visa consultant,visa consultants,immigration,ielts coaching", "Education": "school,college,coaching,academy,tuition,tuitions,institute,education,courses,skill development", "Healthcare": "clinic,hospital,doctor,dental,diagnostic,diagnostics,pharmacy,physiotherapy,healthcare", "Automotive": "car dealer,cars,bike showroom,automobile,automobiles,garage,car rental,car wash,two wheeler", "Travel & Tourism": "travel,travels,tours,tourism,holiday packages,visa,hotel,hotels,resort,bus rentals,tempo travels", "Logistics": "logistics,courier,transport,transportation,packers,movers,cargo", "Manufacturing": "manufacturing,manufacturer,factory,industries,industrial,machines,machinery,chemicals,chem,cabins,sterilization", "Retail & Wholesale": "kirana,supermarket,wholesale,distributor,distributors,trading,stationery,xerox,general store", "Professional Services": "consultancy,consulting,chartered accountant,lawyer,advocate,legal,gst,accounting,recruitment,event planning,events,franchise,franchises", "Home & Interior": "interior,interiors,furniture,sofa,decor,modular kitchen,home decor,recliners"};   // lead temperature, every business
 
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
   const digits = p => String(p || '').replace(/\D/g, '').slice(-10);
@@ -397,7 +409,7 @@
       }
       const hist = o.hist !== false && u && u.id !== 'system';
       const before = hist ? HIST_KEYS.reduce((m, k) => { m[k] = r[k]; return m; }, {}) : null, bdata = hist ? { ...(r.data || {}) } : null;
-      const sh = sh0, mBefore = mSnap(r);
+      const sh = sh0, mBefore = mSnap(r), wSt0 = r.status;
       for (const k of Object.keys(p)) {
         const v = p[k];
         if (k === 'data') { for (const c in v) if (sh && sh.columns.some(x => x.id === c)) r.data[c] = v[c]; continue; }
@@ -429,7 +441,7 @@
       try { fixDates(r); } catch (e) {}
       r.updated = now();
       // "Edited" column: who last changed this row (layout-only changes such as row height / order / formatting do not count)
-      if (u && u.id !== 'system' && u.name && Object.keys(p).some(k => !['pos', 'h', 'fmt'].includes(k))) { if (!r.cBy) { const f = (r.log || [])[(r.log || []).length - 1]; r.cBy = (f && f.by) || u.name; r.cAt = (f && f.t) || r.added || now(); } r.eBy = u.name; r.eAt = now(); }
+      if (u && u.id !== 'system' && u.name && Object.keys(p).some(k => !['pos', 'h', 'fmt'].includes(k))) { if (!r.cBy) { const f = (r.log || [])[(r.log || []).length - 1]; r.cBy = (f && f.by) || u.name; r.cAt = (f && f.t) || r.added || now(); } r.eBy = u.name; r.eAt = now(); try { workHit(u, r, p, wSt0); } catch (e) {} }
       if (hist) {
         const base = { at: r.updated, bid: r.businessId, sid: r.sheetId, rid: r.id, uid: u.id, by: u.name };
         for (const k of HIST_KEYS) if (String(before[k] ?? '') !== String(r[k] ?? '')) histPush({ ...base, k, o: before[k] ?? null, n: r[k] ?? null });
@@ -639,6 +651,7 @@
       const x = manage(u, p.id);
       for (const k of ['name', 'industry', 'color', 'currency', 'meetEmails', 'colorLabels', 'colorHex', 'assign', 'phone']) if (b[k] !== undefined) x[k] = b[k];
       if (b.status !== undefined && sp(u, 'businesses')) { need(BSTATUS.includes(b.status), 400, 'Unknown status'); x.status = b.status; if (b.status === 'revoked') db.users.forEach(t => { if (t.businessId === x.id) revokeSessions(t.id); }); }
+      if (b.work && typeof b.work === 'object') { const n = (v, lo, hi, df) => { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : df; }; const c = workCfg(x); x.work = { newH: n(b.work.newH, 0.25, 72, c.newH), idleH: n(b.work.idleH, 0.5, 12, c.idleH), targetAll: n(b.work.targetAll, 0, 1000, c.targetAll), fuTarget: n(b.work.fuTarget, 0, 1000, c.fuTarget) }; }
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
       if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
@@ -1775,7 +1788,49 @@
     const fuOf = (u, id) => { const f = db.fus.find(x => x.id === id); need(f, 404, 'Follow-up not found'); const r = apptRow(u, f.rid); return [f, r]; };
     on('POST', '/fus', (u, p, b) => { const r = apptRow(u, b.rid); needCan(u, r.businessId, 'fu.edit'); need(canRow(u, r), 403, 'You cannot change this lead'); const at = parseTime(b.at); need(at, 400, 'Choose the date and time'); patchRow(r, { followUp: at }, u); const f = db.fus.find(x => x.rid === r.id && x.status === 'pending'); if (f) { if (b.type) f.type = String(b.type).slice(0, 60); if (b.notes) f.notes = String(b.notes).slice(0, 1000); } audit8(u, r.businessId, 'Follow-up scheduled — ' + (r.name || ''), r.id); return { fu: f, row: r }; });
     on('PUT', '/fus/:id', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Only pending follow-ups can be changed'); if (b.at !== undefined) { const at = parseTime(b.at); need(at, 400, 'Invalid date'); patchRow(r, { followUp: at }, u); } if (b.type !== undefined) f.type = String(b.type).slice(0, 60); if (b.notes !== undefined) { f.notes = String(b.notes).slice(0, 1000); hpush(f, u, 'note'); } f.updated = now(); return { fu: f, row: r }; });
-    on('POST', '/fus/:id/complete', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Already closed'); if (b.notes) f.notes = (f.notes ? f.notes + ' · ' : '') + String(b.notes).slice(0, 1000); f.status = 'done'; f.doneAt = now(); f.doneBy = u.name; f.updated = now(); hpush(f, u, 'completed'); r.fuDone = now(); r.fuDoneBy = u.name; r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); log(r, u, 'Follow-up completed'); audit8(u, f.bid, 'Follow-up completed — ' + (r.name || ''), r.id); if (b.next) { const at = parseTime(b.next); if (at) { patchRow(r, { followUp: at }, u); delete r.fuDone; } } return { fu: f, row: r }; });
+    // ---------- daily work: what each person did per day (counted as it happens), pending work, end-of-day snapshot ----------
+    // days follow India time (IST); a day record is never recalculated once the day is over
+    const dayKey = t => new Date(t + 330 * 60000).toISOString().slice(0, 10);
+    const dayStart = d => Date.parse(d + 'T00:00:00+05:30');
+    const workCfg = x => { const w = (x && x.work) || {}; return { newH: w.newH > 0 ? +w.newH : 1, idleH: w.idleH > 0 ? +w.idleH : 2, targetAll: w.targetAll >= 0 ? +w.targetAll : 30, fuTarget: w.fuTarget >= 0 ? +w.fuTarget : 0 }; };
+    // a lead nobody has worked on yet: status still New and no person has updated it since it came in
+    const untouched = r => !r.touch && (!r.status || r.status === 'New');
+    function pendOf(rows, cfg, at) {
+      const open = rows.filter(r => !['Won', 'Lost'].includes(r.status)), un = rows.filter(untouched), eod = dayStart(dayKey(at)) + 864e5;
+      return { open: open.length, untouched: un.length, late: un.filter(r => at - ((r.asg && r.asg.at) || r.added || at) > cfg.newH * 3600e3).length,
+        overdue: rows.filter(r => r.followUp && !r.fuDone && r.followUp < at).length, dueToday: rows.filter(r => r.followUp && !r.fuDone && r.followUp >= at && r.followUp < eod).length };
+    }
+    const workMembers = bid => db.users.filter(t => t.businessId === bid && ['owner', 'manager', 'staff'].includes(t.role) && !t.disabled);
+    function snapDay(bid, d) {
+      const x = biz(bid); if (!x) return; db.work = db.work || {}; const B = db.work[bid] = db.work[bid] || {}, D = B[d] = B[d] || {}; if (D._snap) return;
+      const cfg = workCfg(x), at = dayStart(d) + 864e5 - 1, rows = db.rows.filter(r => r.businessId === bid), per = {};
+      for (const t of workMembers(bid)) per[t.id] = pendOf(rows.filter(r => r.owner === t.id), cfg, at);
+      D._snap = { at: now(), per, unassigned: rows.filter(r => !r.owner && !['Won', 'Lost'].includes(r.status)).length };
+    }
+    // first activity of a new day closes the day before: its pending work is saved and never changes again
+    function rollover() { const today = dayKey(now()); if (db.workDay && db.workDay !== today) { for (const x of db.businesses) { try { snapDay(x.id, db.workDay); } catch (e) {} } for (const bid in db.work || {}) { const ks = Object.keys(db.work[bid]).sort(); while (ks.length > 400) delete db.work[bid][ks.shift()]; } } db.workDay = today; }
+    function workRec(bid, id, t) { db.work = db.work || {}; const B = db.work[bid] = db.work[bid] || {}, D = B[dayKey(t)] = B[dayKey(t)] || {}; return D[id] = D[id] || { first: t, last: t, upd: 0, leads: [], contacted: 0, fuDone: 0, won: 0, lost: 0, notes: 0 }; }
+    function workHit(u, r, p, st0) {
+      if (!u || u.id === 'system' || !r || !r.businessId || !biz(r.businessId)) return; rollover();
+      const t = now(), w = workRec(r.businessId, u.id, t); w.last = t; w.upd++; if (!w.leads.includes(r.id) && w.leads.length < 3000) w.leads.push(r.id);
+      if (!r.touch && (!r.owner || r.owner === u.id) && !(Object.keys(p || {}).length === 1 && p.owner !== undefined)) { r.touch = { at: t, by: u.id }; w.contacted++; }
+      if (p && p.fuDone) w.fuDone++; if (p && p.note) w.notes++;
+      if (r.status !== st0) { if (r.status === 'Won') w.won++; else if (r.status === 'Lost') w.lost++; }
+    }
+    on('GET', '/businesses/:id/work', (u, p, b, q) => {
+      see(u, p.id); rollover(); const x = biz(p.id), cfg = workCfg(x), td = dayKey(now());
+      let d = String((q && q.get('date')) || td); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > td) d = td;
+      const all = canManage(u, p.id) || can(u, p.id, 'perf.viewAll'), W = ((db.work || {})[p.id] || {})[d] || {}, today = d === td, ds = dayStart(d), de = ds + 864e5;
+      const rows = db.rows.filter(r => r.businessId === p.id);
+      const people = workMembers(p.id).filter(t => all || t.id === u.id).map(t => { const w = W[t.id] || {}, mine = rows.filter(r => r.owner === t.id);
+        return { id: t.id, name: t.name, role: t.role, first: w.first || null, last: w.last || null, upd: w.upd || 0, worked: (w.leads || []).length, contacted: w.contacted || 0, fuDone: w.fuDone || 0, won: w.won || 0, lost: w.lost || 0, notes: w.notes || 0,
+          assigned: mine.filter(r => { const a = (r.asg && r.asg.at) || r.added || 0; return a >= ds && a < de; }).length,
+          pend: today ? pendOf(mine, cfg, now()) : (W._snap && W._snap.per[t.id]) || null };
+      });
+      return { date: d, today, all, cfg, people, unassigned: today ? rows.filter(r => !r.owner && !['Won', 'Lost'].includes(r.status)).length : (W._snap ? W._snap.unassigned : null), snap: !!W._snap,
+        days: Object.keys((db.work || {})[p.id] || {}).sort().slice(-60) };
+    });
+    on('POST', '/fus/:id/complete', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Already closed'); if (b.notes) f.notes = (f.notes ? f.notes + ' · ' : '') + String(b.notes).slice(0, 1000); f.status = 'done'; f.doneAt = now(); f.doneBy = u.name; f.updated = now(); hpush(f, u, 'completed'); r.fuDone = now(); r.fuDoneBy = u.name; r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); log(r, u, 'Follow-up completed'); try { workHit(u, r, { fuDone: 1 }, r.status); } catch (e) {} audit8(u, f.bid, 'Follow-up completed — ' + (r.name || ''), r.id); if (b.next) { const at = parseTime(b.next); if (at) { patchRow(r, { followUp: at }, u); delete r.fuDone; } } return { fu: f, row: r }; });
     on('POST', '/fus/:id/cancel', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.delete'); need(f.status === 'pending', 400, 'Already closed'); r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); f.status = 'cancelled'; f.updated = now(); hpush(f, u, 'cancelled', { reason: String(b.reason || '') }); log(r, u, 'Follow-up cancelled'); return { fu: f, row: r }; });
     on('GET', '/businesses/:id/fus', (u, p, b, q) => { see(u, p.id); const st = (q && q.get('status')) || ''; return { fus: db.fus.filter(f => f.bid === p.id && (!st || f.status === st) && canSeeRow(u, row(f.rid) || {})).slice(-2000) }; });
     // ---------- saved views ----------

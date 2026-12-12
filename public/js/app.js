@@ -240,7 +240,7 @@ function navGroups() {
   const T = (k, label, icon, badge) => tabs.includes(k) ? it(k, label, icon, `/b/${cb}/${k}`, { on: onBiz && R.bid === cb && R.tab === k, badge }) : null;
   const G = [
     ['CRM', b ? [T('master', 'Master sheet', 'n_master'), T('sheets', 'Sheets', 'n_sheet'), T('appointments', 'Appointments', 'n_appt', V8L(S.appts).filter(a => a.bid === cb && a.at >= sod(Date.now()) && a.at < sod(Date.now()) + DAY && !['Cancelled', 'Completed', 'No show'].includes(a.status)).length), T('follow-ups', 'Follow-ups', 'n_cal', due.filter(r => r.businessId === cb).length)] : []],
-    ['Workspace', [b ? T('overview', 'Overview', 'n_overview') : null, isSuper() ? it('home', 'Businesses', 'n_biz', '/', { on: R.page === 'home' }) : null]],
+    ['Workspace', [b ? T('today', canManage(cb) || CAN(cb, 'perf.viewAll') ? 'Team today' : 'My day', 'n_perf') : null, b ? T('overview', 'Overview', 'n_overview') : null, isSuper() ? it('home', 'Businesses', 'n_biz', '/', { on: R.page === 'home' }) : null]],
     ['Performance', b ? [T('reports', 'Reports', 'n_report'), T('performance', 'POC performance', 'n_perf')] : []],
     ['Finance', b ? [T('clients', 'Clients', 'n_conv'), T('commissions', 'Commissions', 'n_comm', CAN(cb, 'comm.approve') ? V8L(S.comms).filter(c => c.bid === cb && c.status === 'Pending approval').length : 0)] : []],
     ['Integrations', b ? [T('sources', 'Connect to master', 'n_link', canWork(cb) ? sheetsOf(cb).filter(x => !inMasterSh(x)).length + (S.srcAlerts || []).filter(x => x.bid === cb).length : 0), T('whatsapp', 'WhatsApp', 'n_chat'), T('web', 'Website & forms', 'n_globe'), T('meta', 'Meta ads', 'n_meta'), T('email', 'Email marketing', 'n_mail'), T('live', 'Live sheet sync', 'n_link')] : []],
@@ -339,7 +339,7 @@ function view() {
   if (!b) return `<div class="empty">Business not found. ${isSuper() ? '<button class="btn sm" data-go="/">Back to businesses</button>' : ''}</div>`;
   const tabs = bizTabs(b);
   if (!tabs.some(t => t[0] === R.tab)) R.tab = 'overview';
-  const f = { overview: vOver, sheets: x => vSheets(x, 'sheets'), master: x => vSheets(x, 'master'), live: vLive, activity: x => vAct(x.id), auto: vAuto, syncs: vSyncs, 'follow-ups': x => vFollow(x.id), web: vWeb, whatsapp: vWA, meta: vMeta, email: vEmail, reports: vRep, team: x => vTeam(x.id), settings: vSet, appointments: vAppts, commissions: vComm, clients: vClients, performance: vPerf, permissions: vPerms, config: vCfg, sources: vSources }[R.tab] || vOver;
+  const f = { overview: vOver, today: vToday, sheets: x => vSheets(x, 'sheets'), master: x => vSheets(x, 'master'), live: vLive, activity: x => vAct(x.id), auto: vAuto, syncs: vSyncs, 'follow-ups': x => vFollow(x.id), web: vWeb, whatsapp: vWA, meta: vMeta, email: vEmail, reports: vRep, team: x => vTeam(x.id), settings: vSet, appointments: vAppts, commissions: vComm, clients: vClients, performance: vPerf, permissions: vPerms, config: vCfg, sources: vSources }[R.tab] || vOver;
   const reqN = pendingReqs(b.id).length;
   const on = k => R.tab === k;
   void on; void reqN;
@@ -347,7 +347,7 @@ function view() {
 }
 function bizTabs(b) {
   const m = canManage(b.id);
-  return [['overview', 'Overview', 'home'], ...(canMaster(b.id) ? [['master', 'Master sheet (everything)', 'master']] : []), ['sheets', 'Sheets', 'sheet'], ...(m ? [['live', 'Live sheet sync (Google / Excel)', 'link']] : []), ['appointments', 'Appointments', 'cal'], ['follow-ups', 'Follow-ups', 'cal'], ['clients', 'Clients & payments', 'chart'], ...(CAN(b.id, 'comm.viewOwn') || CAN(b.id, 'comm.viewAll') ? [['commissions', 'Commissions', 'chart']] : []), ...(CAN(b.id, 'perf.viewOwn') || CAN(b.id, 'perf.viewAll') ? [['performance', 'POC performance', 'chart']] : []), ...(m ? [['permissions', 'Permissions & access', 'lock']] : []), ...(m || CAN(b.id, 'lists.edit') ? [['config', m ? 'Business configuration' : 'Status & priority options', 'gear']] : []), ...(canSources(b.id) ? [['sources', 'Connect to master', 'link']] : []), ['whatsapp', 'WhatsApp', 'wa'], ...(m ? [['web', 'Website & forms', 'globe'], ['meta', 'Meta ads', 'meta'], ['email', 'Email marketing', 'mail']] : []), ...(pperm('reports') ? [['reports', 'Reports', 'chart']] : []), ...(m ? [['auto', 'Automation', 'bolt'], ['syncs', 'Sync history & duplicates', 'sync'], ['team', 'Team & access', 'team'], ['activity', 'Activity log', 'log'], ['settings', 'Settings', 'gear']] : [])];
+  return [['overview', 'Overview', 'home'], ["today", m || CAN(b.id, 'perf.viewAll') ? 'Team today' : 'My day', 'cal'], ...(canMaster(b.id) ? [['master', 'Master sheet (everything)', 'master']] : []), ['sheets', 'Sheets', 'sheet'], ...(m ? [['live', 'Live sheet sync (Google / Excel)', 'link']] : []), ['appointments', 'Appointments', 'cal'], ['follow-ups', 'Follow-ups', 'cal'], ['clients', 'Clients & payments', 'chart'], ...(CAN(b.id, 'comm.viewOwn') || CAN(b.id, 'comm.viewAll') ? [['commissions', 'Commissions', 'chart']] : []), ...(CAN(b.id, 'perf.viewOwn') || CAN(b.id, 'perf.viewAll') ? [['performance', 'POC performance', 'chart']] : []), ...(m ? [['permissions', 'Permissions & access', 'lock']] : []), ...(m || CAN(b.id, 'lists.edit') ? [['config', m ? 'Business configuration' : 'Status & priority options', 'gear']] : []), ...(canSources(b.id) ? [['sources', 'Connect to master', 'link']] : []), ['whatsapp', 'WhatsApp', 'wa'], ...(m ? [['web', 'Website & forms', 'globe'], ['meta', 'Meta ads', 'meta'], ['email', 'Email marketing', 'mail']] : []), ...(pperm('reports') ? [['reports', 'Reports', 'chart']] : []), ...(m ? [['auto', 'Automation', 'bolt'], ['syncs', 'Sync history & duplicates', 'sync'], ['team', 'Team & access', 'team'], ['activity', 'Activity log', 'log'], ['settings', 'Settings', 'gear']] : [])];
 }
 // colour every filter that is switched on (dropdown not on its first "All…" choice, search box with text)
 function markFilters(root) {
@@ -5059,6 +5059,98 @@ function contHtml(L) {
 A.copytxt = el => { const v = el.dataset.v; Promise.resolve().then(() => navigator.clipboard.writeText(v)).then(() => toast('Copied'), () => toast('Select the command and copy it', 'Your browser blocked automatic copying')); };
 A.sysrange = el => { UI.sysR = el.dataset.v; render(); };
 A.sysrefresh = () => { UI.sysAt = 0; render(); };
+/* ---------------- daily work: "My day" for team members, "Team today" + day records for admins ---------------- */
+const IST_DAY = t => new Date(t + 330 * 60000).toISOString().slice(0, 10);
+const hhmm = t => t ? new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '—';
+const wkBar = (n, of) => { const p = of ? Math.min(100, Math.round(n / of * 100)) : 0, c = p >= 100 ? '#059669' : p >= 60 ? '#d97706' : '#dc2626'; return `<div class="clbar" title="${num(n)} of ${num(of)}"><i style="width:${p}%;background:${c}"></i></div>`; };
+// a lead nobody has worked on yet (same rule as the server)
+const wkUntouched = r => !r.touch && (!r.status || r.status === 'New');
+const wkAsg = r => (r.asg && r.asg.at) || r.added || 0;
+function wkLoad(b, d) {
+  const k = b.id + '|' + d, C = UI.wkc = UI.wkc || {}, c = C[k];
+  if ((!c || (!c.loading && c.data && c.data.today && Date.now() - c.at > 60000)) && !(c && c.loading)) {
+    C[k] = { ...(c || {}), loading: true };
+    api('GET', `/businesses/${b.id}/work?date=${d}`).then(r => { C[k] = { data: r, at: Date.now() }; if (R.tab === 'today') render(); }).catch(e => { C[k] = { err: e.message, at: Date.now() }; if (R.tab === 'today') render(); });
+  }
+  return c || {};
+}
+function vToday(b) {
+  const td = IST_DAY(Date.now()), d = (UI.wk || {})[b.id] || td, c = wkLoad(b, d);
+  if (c.err) return `<div class="alert err">${esc(c.err)}</div>`;
+  if (!c.data) return '<div class="empty">Loading…</div>';
+  return c.data.all ? wkAdmin(b, c.data, d, td) : wkMine(b, c.data);
+}
+function wkItem(r, tag, cls) {
+  const ph = String(r.phone || '').replace(/\D/g, ''), full = ph.length === 10 ? '91' + ph : ph;
+  return `<div class="li"><div class="tx"><b>${esc(r.name || r.phone || 'Lead')}</b><small>${esc(r.phone || '')}${r.source ? ' · ' + esc(r.source) : ''}${r.status ? ' · ' + esc(r.status) : ''}</small></div><span class="pill ${cls || ''}">${esc(tag)}</span>
+   ${ph ? `<a class="btn xs" href="tel:+${full}" title="Call ${esc(r.phone)}">📞 Call</a><a class="btn xs" href="https://wa.me/${full}" target="_blank" rel="noopener" title="WhatsApp">💬</a>` : ''}<button class="btn xs" data-act="open" data-id="${esc(r.id)}">Open</button></div>`;
+}
+// team member: own work for today, most urgent first
+function wkMine(b, D) {
+  const me = D.people[0] || {}, now = Date.now(), cfg = D.cfg, t = sod(now), mine = rowsOf(b.id).filter(r => r.owner === S.me.id);
+  const over = mine.filter(r => r.followUp && !r.fuDone && r.followUp < now).sort((a, c) => a.followUp - c.followUp);
+  const fresh = mine.filter(wkUntouched).sort((a, c) => wkAsg(a) - wkAsg(c)), late = fresh.filter(r => now - wkAsg(r) > cfg.newH * HR);
+  const due = mine.filter(r => r.followUp && !r.fuDone && r.followUp >= now && r.followUp < t + DAY).sort((a, c) => a.followUp - c.followUp);
+  const hrs = h => h + ' hour' + (h == 1 ? '' : 's');
+  const list = [...over.map(r => wkItem(r, 'Overdue · ' + rel(r.followUp), 'err')), ...fresh.map(r => wkItem(r, 'New · ' + rel(wkAsg(r)), late.includes(r) ? 'err' : 'info')), ...due.map(r => wkItem(r, 'Today ' + hhmm(r.followUp), 'warn'))];
+  return `<div class="ph"><div class="t"><h2>My day</h2><p>Your work for today, most urgent first. Every update you make on a lead counts here.</p></div></div>
+   <div class="kpis"><div class="kpi ${late.length ? 'warn' : ''}"><small>New leads to call</small><b>${num(fresh.length)}</b><span>${num(late.length)} waiting over ${hrs(cfg.newH)}</span></div>
+    <div class="kpi ${over.length ? 'warn' : ''}"><small>Overdue follow-ups</small><b>${num(over.length)}</b></div>
+    <div class="kpi"><small>Follow-ups later today</small><b>${num(due.length)}</b></div>
+    <div class="kpi ok"><small>Leads worked today</small><b>${num(me.worked)}</b><span>${num(me.upd)} updates · started ${hhmm(me.first)}</span></div>
+    <div class="kpi"><small>Follow-ups done today</small><b>${num(me.fuDone)}</b></div>
+    <div class="kpi"><small>Won / lost today</small><b>${num(me.won)} / ${num(me.lost)}</b></div></div>
+   <div class="card" style="margin-bottom:12px"><div class="ch"><h2>Today's target</h2></div><div class="stack" style="gap:8px">
+    <div><div class="row small"><span>Leads worked</span><span class="sp"></span><b>${num(me.worked)} / ${num(cfg.targetAll)}</b></div>${wkBar(me.worked, cfg.targetAll)}</div>
+    ${cfg.fuTarget ? `<div><div class="row small"><span>Follow-ups done</span><span class="sp"></span><b>${num(me.fuDone)} / ${num(cfg.fuTarget)}</b></div>${wkBar(me.fuDone, cfg.fuTarget)}</div>` : ''}</div></div>
+   ${late.length ? `<div class="alert err">${num(late.length)} new lead${late.length > 1 ? 's have' : ' has'} been waiting more than ${hrs(cfg.newH)}. Call ${late.length > 1 ? 'them' : 'it'} first.</div>` : ''}
+   ${over.length ? `<div class="alert warn">${num(over.length)} follow-up${over.length > 1 ? 's are' : ' is'} overdue.</div>` : ''}
+   <div class="card"><div class="ch"><h2>Work list</h2><span class="sp"></span><span class="small muted">overdue → new leads → later today</span></div><div class="list">${list.join('') || '<div class="empty">All done for now 🎉</div>'}</div></div>`;
+}
+// business admin / manager: whole team for one day, alerts, day records
+function wkAdmin(b, D, d, td) {
+  const P = D.people, cfg = D.cfg, now = Date.now(), tot = k => sum(P, p => p[k] || 0), pt = k => sum(P, p => (p.pend || {})[k] || 0);
+  const hr = new Date().getHours(), work = hr >= 10 && hr < 19, idle = D.today && work ? P.filter(p => p.role !== 'owner' && (!p.last || now - p.last > cfg.idleH * HR)) : [];
+  const hrs = h => h + ' hour' + (h == 1 ? '' : 's'), who = (k, f) => P.filter(p => (f ? f(p) : (p.pend || {})[k])).map(p => `${esc(p.name)} ${num((p.pend || {})[k] || 0)}`).join(' · ');
+  const al = D.today ? [
+    pt('late') ? `<div class="alert err"><b>${num(pt('late'))} new lead${pt('late') > 1 ? 's' : ''} not called for over ${hrs(cfg.newH)}</b><br><small>${who('late')}</small></div>` : '',
+    pt('overdue') ? `<div class="alert warn"><b>${num(pt('overdue'))} overdue follow-up${pt('overdue') > 1 ? 's' : ''}</b><br><small>${who('overdue')}</small></div>` : '',
+    D.unassigned ? `<div class="alert warn"><b>${num(D.unassigned)} open lead${D.unassigned > 1 ? 's' : ''} not assigned to anyone</b> <button class="btn xs" data-go="/b/${b.id}/master">Open master sheet</button></div>` : '',
+    idle.length ? `<div class="alert info"><b>No activity for over ${hrs(cfg.idleH)}:</b> ${idle.map(p => esc(p.name) + (p.last ? ' (last ' + hhmm(p.last) + ')' : ' (nothing today)')).join(' · ')}</div>` : ''].join('') : '';
+  const st = p => !D.today ? '' : p.last && now - p.last <= cfg.idleH * HR ? '<span class="pill ok">Active</span>' : p.last ? '<span class="pill">Idle</span>' : '<span class="pill">Not started</span>';
+  const pc = (p, k, bad) => { const v = (p.pend || {})[k]; return v == null ? '<span class="muted">—</span>' : v ? `<b style="color:${bad ? 'var(--red,#dc2626)' : 'inherit'}">${num(v)}</b>` : '0'; };
+  const prev = new Date(Date.parse(d + 'T12:00:00Z') - DAY).toISOString().slice(0, 10), next = new Date(Date.parse(d + 'T12:00:00Z') + DAY).toISOString().slice(0, 10);
+  const nice = new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return `<div class="ph"><div class="t"><h2>${D.today ? 'Team today' : 'Day record'} · ${esc(nice)}</h2><p>${D.today ? 'Live: what each person has done today and what is still pending. Updates every minute.' : D.snap ? 'Saved record of this day. Pending numbers were saved when the day closed and never change.' : 'Work done on this day. Pending numbers were not saved for this day.'}</p></div>
+   <div class="row"><button class="btn sm" data-act="wkday" data-id="${b.id}" data-v="${prev}" aria-label="Previous day">◀</button><input class="inp sm" type="date" max="${td}" value="${d}" data-wkdate="${b.id}" aria-label="Day"><button class="btn sm" data-act="wkday" data-id="${b.id}" data-v="${next}" ${d >= td ? 'disabled' : ''} aria-label="Next day">▶</button>${d !== td ? `<button class="btn sm" data-act="wkday" data-id="${b.id}" data-v="${td}">Today</button>` : ''}
+    <button class="btn sm" data-act="wkcsv" data-id="${b.id}">${ic('down')}Excel (CSV)</button>${canManage(b.id) ? `<button class="btn sm" data-act="wkcfg" data-id="${b.id}">${ic('gear')}Targets &amp; alerts</button>` : ''}</div></div>
+   <div class="kpis"><div class="kpi"><small>Leads assigned</small><b>${num(tot('assigned'))}</b><span>on this day</span></div>
+    <div class="kpi ok"><small>Leads worked</small><b>${num(tot('worked'))}</b><span>${num(tot('upd'))} updates</span></div>
+    <div class="kpi"><small>New leads contacted</small><b>${num(tot('contacted'))}</b></div>
+    <div class="kpi"><small>Follow-ups done</small><b>${num(tot('fuDone'))}</b></div>
+    <div class="kpi ok"><small>Won</small><b>${num(tot('won'))}</b><span>${num(tot('lost'))} lost</span></div>
+    <div class="kpi ${pt('late') || pt('overdue') ? 'warn' : ''}"><small>Pending</small><b>${num(pt('untouched') + pt('overdue'))}</b><span>${num(pt('untouched'))} new to call · ${num(pt('overdue'))} overdue</span></div></div>
+   ${al}
+   <div class="card tblc"><table class="t tbl"><thead><tr><th>Member</th>${D.today ? '<th>Status</th>' : ''}<th class="num">Assigned</th><th class="num">Worked</th><th class="num">Updates</th><th class="num">Contacted</th><th class="num">Follow-ups done</th><th class="num">Won</th><th class="num">Lost</th><th>First / last</th><th class="num">New to call</th><th class="num">Waiting too long</th><th class="num">Overdue</th><th style="min-width:110px">Target (${num(cfg.targetAll)})</th></tr></thead><tbody>
+    ${P.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="muted">${esc(ROLE_N[p.role] || p.role)}</small></td>${D.today ? `<td>${st(p)}</td>` : ''}<td class="num">${num(p.assigned)}</td><td class="num"><b>${num(p.worked)}</b></td><td class="num">${num(p.upd)}</td><td class="num">${num(p.contacted)}</td><td class="num">${num(p.fuDone)}</td><td class="num">${num(p.won)}</td><td class="num">${num(p.lost)}</td><td class="small">${hhmm(p.first)} – ${hhmm(p.last)}</td><td class="num">${pc(p, 'untouched')}</td><td class="num">${pc(p, 'late', 1)}</td><td class="num">${pc(p, 'overdue', 1)}</td><td>${wkBar(p.worked, cfg.targetAll)}<small class="muted">${cfg.targetAll ? Math.round(p.worked / cfg.targetAll * 100) : 0}%</small></td></tr>`).join('') || `<tr><td colspan="14" class="muted">No team members yet. Add them in Team &amp; access.</td></tr>`}
+   </tbody></table></div>
+   <p class="hint">Worked = different leads the person changed that day (status, notes, follow-up, any field). Contacted = new leads they worked on for the first time. Waiting too long = new leads not touched within ${hrs(cfg.newH)} of being assigned. Idle = no update for ${hrs(cfg.idleH)} between 10 am and 7 pm.</p>`;
+}
+Object.assign(A, {
+  wkday: el => { (UI.wk = UI.wk || {})[el.dataset.id] = el.dataset.v; render(); },
+  wkcsv: el => { const b = B(el.dataset.id), d = (UI.wk || {})[b.id] || IST_DAY(Date.now()), D = (((UI.wkc || {})[b.id + '|' + d]) || {}).data; if (!D) return;
+    const q = x => '"' + String(x ?? '').replace(/"/g, '""') + '"', P = D.people.map(p => [p.name, ROLE_N[p.role] || p.role, p.assigned, p.worked, p.upd, p.contacted, p.fuDone, p.won, p.lost, hhmm(p.first), hhmm(p.last), (p.pend || {}).untouched ?? '', (p.pend || {}).late ?? '', (p.pend || {}).overdue ?? '']);
+    const csv = [['Date', d], [], ['Member', 'Role', 'Assigned', 'Leads worked', 'Updates', 'New contacted', 'Follow-ups done', 'Won', 'Lost', 'First activity', 'Last activity', 'New to call', 'Waiting too long', 'Overdue follow-ups'], ...P].map(r => r.map(q).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })); a.download = `${b.name} - day record ${d}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); },
+  wkcfg: el => { const b = B(el.dataset.id), c = Object.assign({ newH: 1, idleH: 2, targetAll: 30, fuTarget: 0 }, b.work || {});
+    modal('Targets & alerts', `<div class="form"><label class="f">Daily target: leads worked per person<input class="inp" type="number" min="0" id="wkT" value="${c.targetAll}"></label>
+      <label class="f">Daily target: follow-ups done per person (0 = none)<input class="inp" type="number" min="0" id="wkF" value="${c.fuTarget}"></label>
+      <label class="f">Alert when a new lead is not touched within (hours)<input class="inp" type="number" min="0.25" step="0.25" id="wkN" value="${c.newH}"></label>
+      <label class="f">Mark a person idle after no update for (hours)<input class="inp" type="number" min="0.5" step="0.5" id="wkI" value="${c.idleH}"></label></div>`,
+      `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="wksave" data-id="${b.id}">Save</button>`); },
+  wksave: el => run(async () => { putBiz(await api('PUT', '/businesses/' + el.dataset.id, { work: { targetAll: v('wkT'), fuTarget: v('wkF'), newH: v('wkN'), idleH: v('wkI') } })); UI.wkc = {}; closeModal(); render(); }, 'Targets & alerts saved')
+});
+document.addEventListener('change', e => { const el = e.target; if (!el || !el.dataset || !el.dataset.wkdate || !el.value) return; (UI.wk = UI.wk || {})[el.dataset.wkdate] = el.value; render(); });
 window.__crm = { get S() { return S; }, get UI() { return UI; }, open: id => detail(id), render: () => render() };
 boot();
 })();
