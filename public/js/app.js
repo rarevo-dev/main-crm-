@@ -96,6 +96,7 @@ async function dataSync(first) {
   if (UI.stale && !UI.editing && $('#modal').hidden && !typing() && !UI.popEl) { UI.stale = false; try { (onSheetTab() ? softRender : render)(); } catch (e) {} }   // a change that waited for you to finish typing
   liveBusy = true;
   try {
+    if (obAll().length) await obFlush();   // offline edits go up before fresh data comes down
     let d; try { d = await api('GET', '/changes?since=' + UI.liveAt); } catch (e) { if (!S) cacheClear(); return; }
     if (d.epoch !== UI.epoch || (d.me && S.me && d.me.id !== S.me.id)) { await refresh(); return; }
     UI.liveAt = d.now; if (d.same) { if (first) mustChangeCheck(); return; }
@@ -319,7 +320,10 @@ function render() {
   const bizPage = R.page === 'biz', sheetPage = bizPage && ['sheets', 'master'].includes(R.tab);
   const bc = document.body.classList; bc.toggle('app-on', true); bc.toggle('sb-c', sbCollapsed()); bc.remove('sb-open');
   if (bizPage && B(R.bid)) UI.lastBiz = R.bid;
-  const pgKey = location.hash, pgEl = document.scrollingElement, pgY = pgEl ? pgEl.scrollTop : 0, mn0 = $('main'), mnY = mn0 ? mn0.scrollTop : 0; if (UI.pgKey !== pgKey) UI.pgKey = pgKey; else setTimeout(() => { if (location.hash !== pgKey) return; if (pgEl && Math.abs(pgEl.scrollTop - pgY) > 2) pgEl.scrollTop = pgY; const m = $('main'); if (m && Math.abs(m.scrollTop - mnY) > 2) m.scrollTop = mnY; }, 0);
+  const pgKey = location.hash, pgEl = document.scrollingElement, pgY = pgEl ? pgEl.scrollTop : 0, mn0 = $('main'), mnY = mn0 ? mn0.scrollTop : 0; const sw0 = $('.sheetwrap'), swX = sw0 ? sw0.scrollLeft : 0, swY = sw0 ? sw0.scrollTop : 0, sc0 = UI.curScope;
+  // same page redrawn (after a save, add, live update…): the page AND the sheet stay where they were — row 1500 stays on screen
+  const keepPos = () => { if (location.hash !== pgKey) return; if (pgEl && Math.abs(pgEl.scrollTop - pgY) > 2) pgEl.scrollTop = pgY; const m = $('main'); if (m && Math.abs(m.scrollTop - mnY) > 2) m.scrollTop = mnY; const sw = $('.sheetwrap'); if (sw && sw0 && UI.curScope === sc0 && (Math.abs(sw.scrollTop - swY) > 2 || Math.abs(sw.scrollLeft - swX) > 2)) { sw.scrollLeft = swX; sw.scrollTop = swY; try { if (vOn()) vRender(true); } catch (e) {} } };
+  if (UI.pgKey !== pgKey) UI.pgKey = pgKey; else { UI.keepPos = keepPos; setTimeout(keepPos, 0); }
   const sbn0 = $('.sbn'), sbTop = sbn0 ? sbn0.scrollTop : (UI.sbTop || 0); const tbs0 = $('.xltabs .tbs'); if (tbs0) UI.tbsX = tbs0.scrollLeft;
   $('#app').innerHTML = sidebar() + `<div class="mainc">${top()}<main class="wrap${bizPage ? ' biz' : ''}${sheetPage ? ' sheetpage' : ''}" id="main">${body}</main></div>`;
   for (const c of $$('table.stk td')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i++; const h = c.closest('table').querySelector('thead tr'); c.dataset.l = h && h.cells[i] ? h.cells[i].textContent : ''; }
@@ -330,6 +334,7 @@ function render() {
   { const tb = $('.xltabs .tbs'); if (tb) { tb.scrollLeft = UI.tbsX || 0; tb.onscroll = () => { UI.tbsX = tb.scrollLeft; }; const on = tb.querySelector('.tb.on'); if (on) { const a = tb.getBoundingClientRect(), o = on.getBoundingClientRect(); if (o.left < a.left) tb.scrollLeft += o.left - a.left - 8; else if (o.right > a.right) tb.scrollLeft += o.right - a.right + 8; UI.tbsX = tb.scrollLeft; } } }
   after();
   if (vOn() && $('.gs')) { const old = UI.rh; vMeasure(); if (UI.vlist && UI.rh !== old) UI.voff = vOffsets(UI.vlist); vRender(true); }
+  if (UI.keepPos) { const k = UI.keepPos; UI.keepPos = null; try { k(); } catch (e) {} }   // put the sheet back before the screen paints — no jump to the top
 }
 function view() {
   if (R.page === 'home') return vHome();
@@ -1025,8 +1030,21 @@ async function applyChanges(changes, label, noUndo) {
     res.rows.forEach(putRow); res.rows.forEach(x => redrawRow(x.id));
     if (!noUndo) { UI.undo = (UI.undo || []).concat([{ label, before: ids.map(id => ({ id, patch: before[id] })), after: ids.map(id => ({ id, patch: after[id] })) }]).slice(-60); UI.redo = []; }
     paint(); return ids.length;
-  } catch (e) { toast(e.message, '', 1); ids.forEach(redrawRow); return 0; }
+  } catch (e) {
+    // no connection: keep the edit on screen and in this browser, and send it to the server as soon as the connection is back
+    if (e instanceof TypeError) { const body = { changes: ids.map(id => ({ id, patch: after[id] })), via: onMaster() ? 'master' : '' }; obPush(body); ids.forEach(id => { const r = RW(id), p = after[id]; if (r) { putRow({ ...r, ...p, data: { ...(r.data || {}), ...(p.data || {}) }, m: { ...(r.m || {}), ...(p.m || {}) } }); redrawRow(id); } }); toast('Saved on this device', 'No connection — it is sent to the server automatically when you are back online'); return ids.length; }
+    toast(e.message, '', 1); ids.forEach(redrawRow); return 0; }
 }
+const OB_KEY = 'rarevo-outbox';
+const obAll = () => { try { return JSON.parse(localStorage.getItem(OB_KEY) || '[]'); } catch (e) { return []; } };
+function obPush(body) { const q = obAll(); q.push({ at: Date.now(), body }); try { localStorage.setItem(OB_KEY, JSON.stringify(q.slice(-500))); } catch (e) {} }
+let obBusy = false;
+async function obFlush() {
+  if (obBusy || MODE !== 'server' || !S) return; const q = obAll(); if (!q.length) return; obBusy = true; let sent = 0;
+  try { while (q.length) { try { const res = await api('POST', '/rows/cells', q[0].body); (res.rows || []).forEach(putRow); (res.rows || []).forEach(x => { try { redrawRow(x.id); } catch (e) {} }); } catch (e) { if (e instanceof TypeError) break; } q.shift(); sent++; localStorage.setItem(OB_KEY, JSON.stringify(q)); } }
+  finally { obBusy = false; if (sent) toast('Saved to the server', sent + ' change' + (sent === 1 ? '' : 's') + ' made while offline'); }
+}
+window.addEventListener('online', () => setTimeout(obFlush, 500)); setInterval(obFlush, 15000);
 async function undoRedo(redo) {
   const st = redo ? UI.redo : UI.undo; if (!st || !st.length) return toast(redo ? 'Nothing to redo' : 'Nothing to undo');
   const e = st.pop();
