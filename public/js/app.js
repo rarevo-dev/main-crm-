@@ -1035,6 +1035,8 @@ async function applyChanges(changes, label, noUndo) {
     if (e instanceof TypeError) { const body = { changes: ids.map(id => ({ id, patch: after[id] })), via: onMaster() ? 'master' : '' }; obPush(body); ids.forEach(id => { const r = RW(id), p = after[id]; if (r) { putRow({ ...r, ...p, data: { ...(r.data || {}), ...(p.data || {}) }, m: { ...(r.m || {}), ...(p.m || {}) } }); redrawRow(id); } }); toast('Saved on this device', 'No connection — it is sent to the server automatically when you are back online'); return ids.length; }
     toast(e.message, '', 1); ids.forEach(redrawRow); return 0; }
 }
+// two-finger sideways swipe over a sheet scrolls the sheet only — the browser never goes back / forward from inside it
+document.addEventListener('wheel', e => { if (!e.deltaX || Math.abs(e.deltaX) < Math.abs(e.deltaY)) return; const w = e.target && e.target.closest && e.target.closest('.sheetwrap,.scroll,.tblc'); if (!w) return; const atL = w.scrollLeft <= 0 && e.deltaX < 0, atR = w.scrollLeft + w.clientWidth >= w.scrollWidth - 1 && e.deltaX > 0; if (atL || atR) e.preventDefault(); }, { passive: false });
 const OB_KEY = 'rarevo-outbox';
 const obAll = () => { try { return JSON.parse(localStorage.getItem(OB_KEY) || '[]'); } catch (e) { return []; } };
 function obPush(body) { const q = obAll(); q.push({ at: Date.now(), body }); try { localStorage.setItem(OB_KEY, JSON.stringify(q.slice(-500))); } catch (e) {} }
