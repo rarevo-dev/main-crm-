@@ -3,7 +3,7 @@
 'use strict';
 // reload / refresh always opens at the top of the page (the browser must not jump back down to where it was)
 try { history.scrollRestoration = 'manual'; } catch (e) {}
-const toTop = () => { const e = document.scrollingElement; if (e) e.scrollTop = 0; const m = document.querySelector('main'); if (m) m.scrollTop = 0; document.querySelectorAll('.sheetwrap').forEach(w => { w.scrollTop = 0; }); };
+const toTop = () => { const e = document.scrollingElement; if (e) e.scrollTop = 0; document.querySelectorAll('main,.bmain').forEach(m => { m.scrollTop = 0; }); document.querySelectorAll('.sheetwrap').forEach(w => { w.scrollTop = 0; }); };
 window.addEventListener('load', () => { toTop(); setTimeout(toTop, 300); setTimeout(toTop, 1200); });
 window.addEventListener('pageshow', toTop);
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -320,9 +320,9 @@ function render() {
   const bizPage = R.page === 'biz', sheetPage = bizPage && ['sheets', 'master'].includes(R.tab);
   const bc = document.body.classList; bc.toggle('app-on', true); bc.toggle('sb-c', sbCollapsed()); bc.remove('sb-open');
   if (bizPage && B(R.bid)) UI.lastBiz = R.bid;
-  const pgKey = location.hash, pgEl = document.scrollingElement, pgY = pgEl ? pgEl.scrollTop : 0, mn0 = $('main'), mnY = mn0 ? mn0.scrollTop : 0; const sw0 = $('.sheetwrap'), swX = sw0 ? sw0.scrollLeft : 0, swY = sw0 ? sw0.scrollTop : 0, sc0 = UI.curScope;
+  const pgKey = location.hash, pgEl = document.scrollingElement, pgY = pgEl ? pgEl.scrollTop : 0, mn0 = $('main'), mnY = mn0 ? mn0.scrollTop : 0, bm0 = $('.bmain'), bmY = bm0 ? bm0.scrollTop : 0; const sw0 = $('.sheetwrap'), swX = sw0 ? sw0.scrollLeft : 0, swY = sw0 ? sw0.scrollTop : 0, sc0 = UI.curScope;
   // same page redrawn (after a save, add, live update…): the page AND the sheet stay where they were — row 1500 stays on screen
-  const keepPos = () => { if (location.hash !== pgKey) return; if (pgEl && Math.abs(pgEl.scrollTop - pgY) > 2) pgEl.scrollTop = pgY; const m = $('main'); if (m && Math.abs(m.scrollTop - mnY) > 2) m.scrollTop = mnY; const sw = $('.sheetwrap'); if (sw && sw0 && UI.curScope === sc0 && (Math.abs(sw.scrollTop - swY) > 2 || Math.abs(sw.scrollLeft - swX) > 2)) { sw.scrollLeft = swX; sw.scrollTop = swY; try { if (vOn()) vRender(true); } catch (e) {} } };
+  const keepPos = () => { if (location.hash !== pgKey) return; if (pgEl && Math.abs(pgEl.scrollTop - pgY) > 2) pgEl.scrollTop = pgY; const m = $('main'); if (m && Math.abs(m.scrollTop - mnY) > 2) m.scrollTop = mnY; const bm = $('.bmain'); if (bm && bm0 && Math.abs(bm.scrollTop - bmY) > 2) bm.scrollTop = bmY; const sw = $('.sheetwrap'); if (sw && sw0 && UI.curScope === sc0 && (Math.abs(sw.scrollTop - swY) > 2 || Math.abs(sw.scrollLeft - swX) > 2)) { sw.scrollLeft = swX; sw.scrollTop = swY; try { if (vOn()) vRender(true); } catch (e) {} } };
   if (UI.pgKey !== pgKey) UI.pgKey = pgKey; else { UI.keepPos = keepPos; setTimeout(keepPos, 0); }
   const sbn0 = $('.sbn'), sbTop = sbn0 ? sbn0.scrollTop : (UI.sbTop || 0); const tbs0 = $('.xltabs .tbs'); if (tbs0) UI.tbsX = tbs0.scrollLeft;
   $('#app').innerHTML = sidebar() + `<div class="mainc">${top()}<main class="wrap${bizPage ? ' biz' : ''}${sheetPage ? ' sheetpage' : ''}" id="main">${body}</main></div>`;
