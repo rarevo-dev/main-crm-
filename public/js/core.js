@@ -6,7 +6,7 @@
    handle(method, path, body, user) -> Promise<{status, body}> */
 (function (root) {
   'use strict';
-  const STATUSES = ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk'];
+  const STATUSES = ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk', 'Duplicate'];
   const PRIOS = ['Hot', 'Warm', 'Cold'];
   const PRIO_OLD = { high: 'Hot', medium: 'Warm', low: 'Cold' };   // older records used High / Medium / Low
   const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
@@ -874,7 +874,9 @@
       return { business: pubBiz(x), sheet: renamed, next: waNameFrom(pat, waMonthKey(now() + 32 * 864e5)) }; });
     function waAuto(b, list) {
       const sh = waSheet(b);
-      const byPhone = new Map(); db.rows.forEach(r => { if (r.sheetId === sh.id || (r.businessId === b.id && String(r.ref || '').startsWith('wa:'))) { const d = digits(r.phone); if (d && !byPhone.has(d)) byPhone.set(d, r); } });
+      // rows already in this month's WhatsApp sheet win, so a contact gets at most one row here
+      const byPhone = new Map(); db.rows.forEach(r => { if (r.sheetId === sh.id || (r.businessId === b.id && String(r.ref || '').startsWith('wa:'))) { const d = digits(r.phone); if (d && (!byPhone.has(d) || (r.sheetId === sh.id && byPhone.get(d).sheetId !== sh.id))) byPhone.set(d, r); } });
+      const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       let added = 0, updated = 0; const failed = [];
       const dm = dupeConf(b);
       for (const c of list) {
@@ -883,6 +885,13 @@
           let ex = byPhone.get(d);
           if (!ex && dm.match.includes('phone')) ex = db.rows.find(r => r.businessId === b.id && digits(r.phone) === d) || null;
           const wa = { msg: c.lastMessage || '', at: c.lastAt || null, auto: c.automation || c.flow || c.automationName || '' };
+          // same phone + same name already saved in another sheet (an earlier month, the master, an upload): add it here marked Duplicate
+          if (ex && ex.sheetId !== sh.id && (!nm(ex.name) || !nm(c.name) || nm(ex.name) === nm(c.name) || ex.name === ex.phone)) {
+            const os = sheet(ex.sheetId);
+            const r = makeRow(sh, { name: c.name || ex.name || '', phone: c.number, source: 'WhatsApp', status: 'Duplicate', added: c.lastAt || c.firstAt || null, ref: 'wa:' + d, wa, notes: `Repeat contact — already in “${os ? os.name : 'another sheet'}” (status ${ex.status || 'New'})` }, WEB_SYS);
+            r.dupOf = ex.id; waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
+            continue;
+          }
           if (ex && dm.mode !== 'new') { if (waDate(b, ex, c.firstAt || c.lastAt)) ex.updated = now();
             if (!ex.wa || ex.wa.at !== wa.at || ex.wa.msg !== wa.msg || (!ex.name && c.name)) {
               if (ex.wa && ex.wa.msg && ex.wa.at !== wa.at) log(ex, WEB_SYS, 'Earlier WhatsApp message: ' + String(ex.wa.msg).slice(0, 200));
@@ -1558,7 +1567,8 @@
       notify: { fu: true, appt: true, overdue: true, conv: true, commApproval: true, payment: true },
     };
     const LIST_KEYS = ['status', 'prio', 'apptStatus', 'apptOutcome', 'meetType', 'convType', 'lostReason', 'fuType'];
-    const cfgOf = bid => { const g = db.cfg || {}, b = biz(bid) || {}, bc = b.cfg || {}; const o = {}; for (const k of LIST_KEYS) o[k] = (bc[k] && bc[k].length ? bc[k] : g[k] && g[k].length ? g[k] : CFG_DEFAULT[k]).slice(); o.commission = { ...CFG_DEFAULT.commission, ...(g.commission || {}), ...(bc.commission || {}) }; o.notify = { ...CFG_DEFAULT.notify, ...(g.notify || {}), ...(bc.notify || {}) }; o.commSource = bc.commission ? 'business' : g.commission ? 'global' : 'default'; return o; };
+    const cfgOf = bid => { const g = db.cfg || {}, b = biz(bid) || {}, bc = b.cfg || {}; const o = {}; for (const k of LIST_KEYS) o[k] = (bc[k] && bc[k].length ? bc[k] : g[k] && g[k].length ? g[k] : CFG_DEFAULT[k]).slice(); if (!o.status.includes('Duplicate')) o.status.push('Duplicate');   // WhatsApp sync marks repeat contacts with it
+      o.commission = { ...CFG_DEFAULT.commission, ...(g.commission || {}), ...(bc.commission || {}) }; o.notify = { ...CFG_DEFAULT.notify, ...(g.notify || {}), ...(bc.notify || {}) }; o.commSource = bc.commission ? 'business' : g.commission ? 'global' : 'default'; return o; };
     function cleanCfg(x, prev) {
       const o = { ...(prev || {}) };
       for (const k of LIST_KEYS) if (Array.isArray(x[k])) { const L = [...new Set(x[k].map(s => String(s).trim()).filter(Boolean))].slice(0, 60); need(L.length, 400, 'Each list needs at least one option'); o[k] = L; }
