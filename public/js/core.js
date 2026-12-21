@@ -971,6 +971,24 @@
       fix(db.cfg); (db.businesses || []).forEach(b => fix(b.cfg));
       if (n) console.log('renamed ' + n + ' Duplicate rows to Repeated'); try { save(); } catch (e) {}
     }
+    // every new lead, from any source (WhatsApp, upload, Google Sheet, website, Meta, typed by hand): if an earlier
+    // visible lead of the business has the same number, the new one becomes Repeated. r.rc = the number last checked,
+    // so a number typed in later is checked too. Leads someone already moved past New / Junk are never changed.
+    function markRepeats() {
+      if (!db.rcMig) { db.rcMig = 1; for (const r of db.rows) r.rc = ph10(r.phone); return 0; }
+      const todo = db.rows.filter(r => r.rc !== ph10(r.phone)); if (!todo.length) return 0;
+      const ok = r => !r.deleted && inMasterR(r) && !(sheet(r.sheetId) || {}).deleted;
+      const first = new Map(); for (const r of db.rows) { if (r.rc !== ph10(r.phone) || !ok(r)) continue; const d = r.rc; if (d.length < 7) continue; const k = r.businessId + '|' + d, o = first.get(k); if (!o || (r.added || 0) < (o.added || 0)) first.set(k, r); }
+      let n = 0;
+      todo.sort((a, b) => (a.added || 0) - (b.added || 0));
+      for (const r of todo) { const d = ph10(r.phone); r.rc = d; if (d.length < 7 || !ok(r)) continue;
+        const k = r.businessId + '|' + d, o = first.get(k);
+        if (!o || o.id === r.id) { if (!o) first.set(k, r); continue; }
+        if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
+        const os = sheet(o.sheetId); log(r, null, `Status ${r.status || 'New'} → Repeated (same number as “${o.name || o.phone}” in ${os ? os.name : 'another sheet'})`);
+        r.status = 'Repeated'; r.dupOf = o.id; const ck = copyFromOrig(r, o); r.updated = now(); n++; syncBack(r, ['status', ...ck]); }
+      return n;
+    }
     function dupFix() {
       if (db.dupFixed) return; db.dupFixed = 1; let n = 0;
       for (const r of db.rows) { if ((r.status !== 'Duplicate' && r.status !== 'Repeated') || !r.dupOf) continue;
@@ -2800,14 +2818,14 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); dupFix(); dupUpgrade(); dupRename(); phoneUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
           if (m !== method) continue; const mt = clean.match(re); if (!mt) continue;
           const bid = method !== 'GET' ? auditBiz(clean, body || {}) : '';
           const out = await f(u, mt.groups || {}, body || {}, new URLSearchParams(path.split('?')[1] || ''));
-          if (method !== 'GET') { audit(u, method, clean, body || {}, bid || auditBiz(clean, body || {})); db.rev = (db.rev || 0) + 1; db.wAt = now(); }
+          if (method !== 'GET') { try { markRepeats(); } catch (e) {} audit(u, method, clean, body || {}, bid || auditBiz(clean, body || {})); db.rev = (db.rev || 0) + 1; db.wAt = now(); }
           if (method !== 'GET' || /meta|contacts/.test(clean)) save();
           return { status: 200, body: scrub(clone(out)) };
         }
