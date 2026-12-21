@@ -885,8 +885,8 @@
           let ex = byPhone.get(d);
           if (!ex && dm.match.includes('phone')) ex = db.rows.find(r => r.businessId === b.id && digits(r.phone) === d) || null;
           const wa = { msg: c.lastMessage || '', at: c.lastAt || null, auto: c.automation || c.flow || c.automationName || '' };
-          // same phone + same name already saved in another sheet (an earlier month, the master, an upload): add it here marked Duplicate
-          if (ex && ex.sheetId !== sh.id && !ex.deleted && inMasterR(ex) && !(sheet(ex.sheetId) || {}).deleted && (!nm(ex.name) || !nm(c.name) || nm(ex.name) === nm(c.name) || ex.name === ex.phone)) {
+          // same phone number already saved in another sheet of the master (an earlier month, the master, an upload): add it here marked Duplicate
+          if (ex && ex.sheetId !== sh.id && !ex.deleted && inMasterR(ex) && !(sheet(ex.sheetId) || {}).deleted) {
             const os = sheet(ex.sheetId);
             const r = makeRow(sh, { name: c.name || ex.name || '', phone: c.number, source: 'WhatsApp', status: 'Duplicate', added: c.lastAt || c.firstAt || null, ref: 'wa:' + d, wa, notes: `Repeat contact — already in “${os ? os.name : 'another sheet'}” (status ${ex.status || 'New'})` }, WEB_SYS);
             r.dupOf = ex.id; waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
@@ -940,24 +940,24 @@
         if (e) { const by = e.by && e.by !== 'System' ? (db.users.find(x => x.name === e.by) || {}).id || '' : ''; r.asg = { by, at: e.t, how: by ? 'By hand' : 'Automation' }; } }
       try { save(); } catch (e) {}
     }
-    // once: past repeat contacts — same phone + same name as an earlier row of the business — get status Duplicate.
+    // once: past repeat contacts — same phone number as an earlier lead in the master — get status Duplicate.
     // The earliest row is kept as it is; a repeat that someone already worked on (status other than New / Junk) is left alone.
     function dupUpgrade() {
-      if (db.dupMig >= 1) return; db.dupMig = 1; let n = 0;
+      if (db.dupMig >= 3) return; let n = 0;
       const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const live = new Set(db.sheets.filter(s => !s.deleted).map(s => s.id)), groups = new Map();
       for (const r of db.rows) { const d = digits(r.phone).slice(-10); if (d.length < 7 || !live.has(r.sheetId) || r.deleted || !inMasterR(r)) continue; const k = r.businessId + '|' + d; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
       for (const g of groups.values()) { if (g.length < 2) continue;
         g.sort((a, b) => (a.added || 0) - (b.added || 0));
         for (let i = 1; i < g.length; i++) { const r = g[i]; if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
-          const orig = g.slice(0, i).find(o => !nm(o.name) || !nm(r.name) || nm(o.name) === nm(r.name) || o.name === o.phone); if (!orig) continue;
+          const orig = g[0];
           const os = sheet(orig.sheetId); log(r, null, `Status ${r.status || 'New'} → Duplicate (repeat of “${orig.name || orig.phone}” in ${os ? os.name : 'another sheet'})`);
           r.status = 'Duplicate'; r.dupOf = orig.id; r.updated = now(); n++; syncBack(r, ['status']); } }
-      if (n) console.log('marked ' + n + ' past repeat contacts as Duplicate'); try { save(); } catch (e) {}
+      db.dupMig = 3; if (n) console.log('marked ' + n + ' past repeat contacts as Duplicate'); try { save(); } catch (e) {}
     }
     // once: undo Duplicate marks whose original is not a real, visible lead (deleted, in a deleted sheet, or in a sheet kept out of the master)
     function dupFix() {
-      if (db.dupMig >= 2) return; db.dupMig = 2; let n = 0;
+      if (db.dupFixed) return; db.dupFixed = 1; let n = 0;
       for (const r of db.rows) { if (r.status !== 'Duplicate' || !r.dupOf) continue;
         const o = db.rows.find(x => x.id === r.dupOf), os = o && sheet(o.sheetId);
         if (o && !o.deleted && os && !os.deleted && inMasterR(o)) continue;
@@ -2785,7 +2785,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); dupUpgrade(); dupFix(); phoneUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); dupFix(); dupUpgrade(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
