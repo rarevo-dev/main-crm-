@@ -872,6 +872,11 @@
       x.waName = pat; let renamed = null;
       if (b.renameCurrent) { const cur = db.sheets.find(s => s.businessId === x.id && s.source === 'whatsapp' && s.waMonth === waMonthKey()); if (cur) { cur.name = waNameFrom(pat, cur.waMonth); cur.updated = now(); renamed = cur; } }
       return { business: pubBiz(x), sheet: renamed, next: waNameFrom(pat, waMonthKey(now() + 32 * 864e5)) }; });
+    // a repeat lead takes what was already set on the first lead with that number (only fields it has empty)
+    function copyFromOrig(r, o) { const k = [];
+      for (const f of ['owner', 'email', 'priority', 'color', 'budget', 'price', 'followUp']) if (o[f] && (!r[f] || (f === 'priority' && r[f] === 'Warm' && o[f] !== 'Warm'))) { r[f] = o[f]; k.push(f); }
+      if (o.m) { r.m = r.m || {}; for (const c in o.m) if (o.m[c] != null && o.m[c] !== '' && (r.m[c] == null || r.m[c] === '')) { r.m[c] = o.m[c]; if (!k.includes('m')) k.push('m'); } }
+      return k; }
     function waAuto(b, list) {
       const sh = waSheet(b);
       // rows already in this month's WhatsApp sheet win, so a contact gets at most one row here
@@ -889,7 +894,7 @@
           if (ex && ex.sheetId !== sh.id && !ex.deleted && inMasterR(ex) && !(sheet(ex.sheetId) || {}).deleted) {
             const os = sheet(ex.sheetId);
             const r = makeRow(sh, { name: c.name || ex.name || '', phone: c.number, source: 'WhatsApp', status: 'Duplicate', added: c.lastAt || c.firstAt || null, ref: 'wa:' + d, wa, notes: `Repeat contact — already in “${os ? os.name : 'another sheet'}” (status ${ex.status || 'New'})` }, WEB_SYS);
-            r.dupOf = ex.id; waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
+            r.dupOf = ex.id; { const ck = copyFromOrig(r, ex); if (ck.length) syncBack(r, ck); } waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
             continue;
           }
           if (ex && dm.mode !== 'new') { if (waDate(b, ex, c.firstAt || c.lastAt)) ex.updated = now();
@@ -952,7 +957,7 @@
         for (let i = 1; i < g.length; i++) { const r = g[i]; if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
           const orig = g[0];
           const os = sheet(orig.sheetId); log(r, null, `Status ${r.status || 'New'} → Duplicate (repeat of “${orig.name || orig.phone}” in ${os ? os.name : 'another sheet'})`);
-          r.status = 'Duplicate'; r.dupOf = orig.id; r.updated = now(); n++; syncBack(r, ['status']); } }
+          r.status = 'Duplicate'; r.dupOf = orig.id; const ck = copyFromOrig(r, orig); r.updated = now(); n++; syncBack(r, ['status', ...ck]); } }
       db.dupMig = 3; if (n) console.log('marked ' + n + ' past repeat contacts as Duplicate'); try { save(); } catch (e) {}
     }
     // once: undo Duplicate marks whose original is not a real, visible lead (deleted, in a deleted sheet, or in a sheet kept out of the master)
