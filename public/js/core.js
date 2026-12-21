@@ -940,6 +940,21 @@
         if (e) { const by = e.by && e.by !== 'System' ? (db.users.find(x => x.name === e.by) || {}).id || '' : ''; r.asg = { by, at: e.t, how: by ? 'By hand' : 'Automation' }; } }
       try { save(); } catch (e) {}
     }
+    // once: past repeat contacts — same phone + same name as an earlier row of the business — get status Duplicate.
+    // The earliest row is kept as it is; a repeat that someone already worked on (status other than New / Junk) is left alone.
+    function dupUpgrade() {
+      if (db.dupMig >= 1) return; db.dupMig = 1; let n = 0;
+      const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const live = new Set(db.sheets.filter(s => !s.deleted).map(s => s.id)), groups = new Map();
+      for (const r of db.rows) { const d = digits(r.phone).slice(-10); if (d.length < 7 || !live.has(r.sheetId)) continue; const k = r.businessId + '|' + d; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      for (const g of groups.values()) { if (g.length < 2) continue;
+        g.sort((a, b) => (a.added || 0) - (b.added || 0));
+        for (let i = 1; i < g.length; i++) { const r = g[i]; if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
+          const orig = g.slice(0, i).find(o => !nm(o.name) || !nm(r.name) || nm(o.name) === nm(r.name) || o.name === o.phone); if (!orig) continue;
+          const os = sheet(orig.sheetId); log(r, null, `Status ${r.status || 'New'} → Duplicate (repeat of “${orig.name || orig.phone}” in ${os ? os.name : 'another sheet'})`);
+          r.status = 'Duplicate'; r.dupOf = orig.id; r.updated = now(); n++; syncBack(r, ['status']); } }
+      if (n) console.log('marked ' + n + ' past repeat contacts as Duplicate'); try { save(); } catch (e) {}
+    }
     // once: leads that were assigned automatically (round-robin, whole sheet, automation) go back to unassigned;
     // leads a person assigned by hand keep their owner. The sheets (master / live sync) get the empty owner too.
     function unasgUpgrade() {
@@ -2760,7 +2775,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); phoneUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); dupUpgrade(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
