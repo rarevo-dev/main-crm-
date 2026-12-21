@@ -6,7 +6,7 @@
    handle(method, path, body, user) -> Promise<{status, body}> */
 (function (root) {
   'use strict';
-  const STATUSES = ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk', 'Duplicate'];
+  const STATUSES = ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk', 'Repeated'];
   const PRIOS = ['Hot', 'Warm', 'Cold'];
   const PRIO_OLD = { high: 'Hot', medium: 'Warm', low: 'Cold' };   // older records used High / Medium / Low
   const COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'];
@@ -102,6 +102,8 @@
 
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
   const digits = p => String(p || '').replace(/\D/g, '').slice(-10);
+  // Indian numbers: +91 98765 43210, 919876543210, 09876543210 and 9876543210 are the same person
+  const ph10 = p => { const d = String(p ?? '').replace(/\D/g, ''); return d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d.length === 13 && d.startsWith('091') ? d.slice(3) : d; };
   const fixPhone = p => { const t = String(p ?? '').trim(); if (!t || /[a-z@]/i.test(t)) return t; const d = t.replace(/\D/g, ''); return d.length === 12 && d.startsWith('91') ? d.slice(2) : t; };
   const slugify = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'biz';
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -880,20 +882,20 @@
     function waAuto(b, list) {
       const sh = waSheet(b);
       // rows already in this month's WhatsApp sheet win, so a contact gets at most one row here
-      const byPhone = new Map(); db.rows.forEach(r => { if (r.sheetId === sh.id || (r.businessId === b.id && String(r.ref || '').startsWith('wa:'))) { const d = digits(r.phone); if (d && (!byPhone.has(d) || (r.sheetId === sh.id && byPhone.get(d).sheetId !== sh.id))) byPhone.set(d, r); } });
+      const byPhone = new Map(); db.rows.forEach(r => { if (r.sheetId === sh.id || (r.businessId === b.id && String(r.ref || '').startsWith('wa:'))) { const d = ph10(r.phone); if (d && (!byPhone.has(d) || (r.sheetId === sh.id && byPhone.get(d).sheetId !== sh.id))) byPhone.set(d, r); } });
       const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       let added = 0, updated = 0; const failed = [];
       const dm = dupeConf(b);
       for (const c of list) {
         try {
-          const d = digits(c.number); if (!d) { failed.push({ c, err: 'No phone number' }); continue; }
+          const d = ph10(c.number); if (!d) { failed.push({ c, err: 'No phone number' }); continue; }
           let ex = byPhone.get(d);
-          if (!ex && dm.match.includes('phone')) ex = db.rows.find(r => r.businessId === b.id && digits(r.phone) === d) || null;
+          if (!ex && dm.match.includes('phone')) ex = db.rows.find(r => r.businessId === b.id && !r.deleted && inMasterR(r) && ph10(r.phone) === d) || db.rows.find(r => r.businessId === b.id && ph10(r.phone) === d) || null;
           const wa = { msg: c.lastMessage || '', at: c.lastAt || null, auto: c.automation || c.flow || c.automationName || '' };
           // same phone number already saved in another sheet of the master (an earlier month, the master, an upload): add it here marked Duplicate
           if (ex && ex.sheetId !== sh.id && !ex.deleted && inMasterR(ex) && !(sheet(ex.sheetId) || {}).deleted) {
             const os = sheet(ex.sheetId);
-            const r = makeRow(sh, { name: c.name || ex.name || '', phone: c.number, source: 'WhatsApp', status: 'Duplicate', added: c.lastAt || c.firstAt || null, ref: 'wa:' + d, wa, notes: `Repeat contact — already in “${os ? os.name : 'another sheet'}” (status ${ex.status || 'New'})` }, WEB_SYS);
+            const r = makeRow(sh, { name: c.name || ex.name || '', phone: c.number, source: 'WhatsApp', status: 'Repeated', added: c.lastAt || c.firstAt || null, ref: 'wa:' + d, wa, notes: `Repeat contact — already in “${os ? os.name : 'another sheet'}” (status ${ex.status || 'New'})` }, WEB_SYS);
             r.dupOf = ex.id; { const ck = copyFromOrig(r, ex); if (ck.length) syncBack(r, ck); } waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
             continue;
           }
@@ -951,22 +953,30 @@
       if (db.dupMig >= 3) return; let n = 0;
       const nm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const live = new Set(db.sheets.filter(s => !s.deleted).map(s => s.id)), groups = new Map();
-      for (const r of db.rows) { const d = digits(r.phone).slice(-10); if (d.length < 7 || !live.has(r.sheetId) || r.deleted || !inMasterR(r)) continue; const k = r.businessId + '|' + d; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      for (const r of db.rows) { const d = ph10(r.phone); if (d.length < 7 || !live.has(r.sheetId) || r.deleted || !inMasterR(r)) continue; const k = r.businessId + '|' + d; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
       for (const g of groups.values()) { if (g.length < 2) continue;
         g.sort((a, b) => (a.added || 0) - (b.added || 0));
         for (let i = 1; i < g.length; i++) { const r = g[i]; if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
           const orig = g[0];
-          const os = sheet(orig.sheetId); log(r, null, `Status ${r.status || 'New'} → Duplicate (repeat of “${orig.name || orig.phone}” in ${os ? os.name : 'another sheet'})`);
-          r.status = 'Duplicate'; r.dupOf = orig.id; const ck = copyFromOrig(r, orig); r.updated = now(); n++; syncBack(r, ['status', ...ck]); } }
-      db.dupMig = 3; if (n) console.log('marked ' + n + ' past repeat contacts as Duplicate'); try { save(); } catch (e) {}
+          const os = sheet(orig.sheetId); log(r, null, `Status ${r.status || 'New'} → Repeated (repeat of “${orig.name || orig.phone}” in ${os ? os.name : 'another sheet'})`);
+          r.status = 'Repeated'; r.dupOf = orig.id; const ck = copyFromOrig(r, orig); r.updated = now(); n++; syncBack(r, ['status', ...ck]); } }
+      db.dupMig = 3; if (n) console.log('marked ' + n + ' past repeat contacts as Repeated'); try { save(); } catch (e) {}
     }
     // once: undo Duplicate marks whose original is not a real, visible lead (deleted, in a deleted sheet, or in a sheet kept out of the master)
+    // once: the status was first called Duplicate — rename it to Repeated everywhere
+    function dupRename() {
+      if (db.dupRen) return; db.dupRen = 1; let n = 0;
+      for (const r of db.rows) if (r.status === 'Duplicate') { r.status = 'Repeated'; r.updated = now(); n++; syncBack(r, ['status']); }
+      const fix = c => { if (c && Array.isArray(c.status)) c.status = [...new Set(c.status.map(x => x === 'Duplicate' ? 'Repeated' : x))]; };
+      fix(db.cfg); (db.businesses || []).forEach(b => fix(b.cfg));
+      if (n) console.log('renamed ' + n + ' Duplicate rows to Repeated'); try { save(); } catch (e) {}
+    }
     function dupFix() {
       if (db.dupFixed) return; db.dupFixed = 1; let n = 0;
-      for (const r of db.rows) { if (r.status !== 'Duplicate' || !r.dupOf) continue;
+      for (const r of db.rows) { if ((r.status !== 'Duplicate' && r.status !== 'Repeated') || !r.dupOf) continue;
         const o = db.rows.find(x => x.id === r.dupOf), os = o && sheet(o.sheetId);
         if (o && !o.deleted && os && !os.deleted && inMasterR(o)) continue;
-        const m = (r.log || []).map(e => String(e.text || e.msg || e.t || '')).map(t => t.match(/^Status (.+?) → Duplicate/)).find(Boolean);
+        const m = (r.log || []).map(e => String(e.text || e.msg || e.t || '')).map(t => t.match(/^Status (.+?) → (?:Duplicate|Repeated)/)).find(Boolean);
         r.status = m ? m[1] : 'New'; delete r.dupOf; r.updated = now(); n++; log(r, null, 'Duplicate mark removed — no other visible lead with this number'); syncBack(r, ['status']); }
       if (n) console.log('removed ' + n + ' wrong Duplicate marks'); try { save(); } catch (e) {}
     }
@@ -1597,7 +1607,7 @@
       notify: { fu: true, appt: true, overdue: true, conv: true, commApproval: true, payment: true },
     };
     const LIST_KEYS = ['status', 'prio', 'apptStatus', 'apptOutcome', 'meetType', 'convType', 'lostReason', 'fuType'];
-    const cfgOf = bid => { const g = db.cfg || {}, b = biz(bid) || {}, bc = b.cfg || {}; const o = {}; for (const k of LIST_KEYS) o[k] = (bc[k] && bc[k].length ? bc[k] : g[k] && g[k].length ? g[k] : CFG_DEFAULT[k]).slice(); if (!o.status.includes('Duplicate')) o.status.push('Duplicate');   // WhatsApp sync marks repeat contacts with it
+    const cfgOf = bid => { const g = db.cfg || {}, b = biz(bid) || {}, bc = b.cfg || {}; const o = {}; for (const k of LIST_KEYS) o[k] = (bc[k] && bc[k].length ? bc[k] : g[k] && g[k].length ? g[k] : CFG_DEFAULT[k]).slice(); o.status = o.status.map(x => x === 'Duplicate' ? 'Repeated' : x); if (!o.status.includes('Repeated')) o.status.push('Repeated');   // WhatsApp sync marks repeat contacts with it
       o.commission = { ...CFG_DEFAULT.commission, ...(g.commission || {}), ...(bc.commission || {}) }; o.notify = { ...CFG_DEFAULT.notify, ...(g.notify || {}), ...(bc.notify || {}) }; o.commSource = bc.commission ? 'business' : g.commission ? 'global' : 'default'; return o; };
     function cleanCfg(x, prev) {
       const o = { ...(prev || {}) };
@@ -2790,7 +2800,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); dupFix(); dupUpgrade(); phoneUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); dupFix(); dupUpgrade(); dupRename(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {

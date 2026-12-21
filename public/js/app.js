@@ -3500,7 +3500,7 @@ Object.assign(A, {
    browser only shows it (and can never grant itself a permission).
    ===================================================================================== */
 const CAN = (bid, k) => !!(((S && S.can) || {})[bid] || {})[k];
-const CFGD = { status: ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk', 'Duplicate'], prio: ['Hot', 'Warm', 'Cold'], apptStatus: ['Scheduled', 'Confirmed', 'Completed', 'Cancelled', 'Rescheduled', 'No show'], apptOutcome: ['Interested', 'Not interested', 'Follow-up required', 'Converted', 'Reschedule required', 'Pending decision'], meetType: ['In person', 'Phone call', 'Video call', 'Site visit'], convType: ['New client'], lostReason: [], fuType: ['General follow-up'], commission: { rate: 10, apptShare: 30, fallback: 'conv', approval: true }, notify: {} };
+const CFGD = { status: ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk', 'Repeated'], prio: ['Hot', 'Warm', 'Cold'], apptStatus: ['Scheduled', 'Confirmed', 'Completed', 'Cancelled', 'Rescheduled', 'No show'], apptOutcome: ['Interested', 'Not interested', 'Follow-up required', 'Converted', 'Reschedule required', 'Pending decision'], meetType: ['In person', 'Phone call', 'Video call', 'Site visit'], convType: ['New client'], lostReason: [], fuType: ['General follow-up'], commission: { rate: 10, apptShare: 30, fallback: 'conv', approval: true }, notify: {} };
 const CFG = bid => ((S && S.cfg) || {})[bid] || CFGD;
 const pct = (pair) => pair && pair[1] ? `${Math.round(pair[0] / pair[1] * 1000) / 10}% <small class="muted">(${pair[0]}/${pair[1]})</small>` : '<span class="muted">—</span>';
 const V8L = (arr) => arr || [];

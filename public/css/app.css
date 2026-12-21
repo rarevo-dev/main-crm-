@@ -1616,12 +1616,12 @@ table.gs td.rn{font-weight:700;color:#334155;background:#eef1f5;font-size:11.5px
 .chip2.pr-Warm,.fpill.pr-warm{background:#fff1dd;color:#a14b00}
 .chip2.pr-Cold,.fpill.pr-cold{background:#e3ecfd;color:#1d4ed8}
 .chip2.st-Junk{background:#eceff1;color:#5b6470}.st-Junk{color:#5b6470}
-.chip2.st-Duplicate{background:#f3e8ff;color:#7e22ce}.st-Duplicate{color:#7e22ce}
+.chip2.st-Repeated{background:#f3e8ff;color:#7e22ce}.st-Repeated{color:#7e22ce}
 [data-theme=dark] .chip2.pr-Hot{background:rgba(248,113,113,.18);color:#FCA5A5}
 [data-theme=dark] .chip2.pr-Warm{background:rgba(251,146,60,.18);color:#FDBA74}
 [data-theme=dark] .chip2.pr-Cold{background:rgba(96,165,250,.18);color:#93C5FD}
 [data-theme=dark] .chip2.st-Junk{background:rgba(148,163,184,.18);color:#CBD5E1}
-[data-theme=dark] .chip2.st-Duplicate{background:rgba(192,132,252,.18);color:#D8B4FE}
+[data-theme=dark] .chip2.st-Repeated{background:rgba(192,132,252,.18);color:#D8B4FE}
 /* quick follow-up picks under a date & time cell */
 td.editing{overflow:visible!important;position:relative}
 .fuq{position:absolute;left:0;top:100%;z-index:60;display:flex;flex-wrap:wrap;gap:6px;width:300px;padding:8px;background:var(--card,#fff);border:1px solid var(--line,#e5e7eb);border-radius:8px;box-shadow:0 10px 28px -10px rgba(0,0,0,.3)}
