@@ -1741,3 +1741,64 @@ button.apjoin .apji{grid-column:1;grid-row:1/3}
 .mdst.draft{color:#16a34a}
 .sheetwrap,.xl .sheetwrap,.scroll{overscroll-behavior:contain}
 .sheetwrap,.scroll,.tblc{overscroll-behavior-x:none}
+
+/* ===== colours and buttons, one rule everywhere =====
+   accent (your theme colour) = main buttons, selected tabs, filters and tools
+   green = done / connected · amber = needs attention · red = delete / overdue · blue = information */
+:root,[data-theme=light]{--amber:#B45309;--okink:#15803D;--infoink:#1D4ED8;--infotint:#EFF6FF}
+[data-theme=dark]{--amber:#F59E0B;--okink:#4ADE80;--infoink:#93C5FD;--infotint:rgba(59,130,246,.18)}
+.pill.ok{color:var(--okink)}
+.pill.info{background:var(--infotint);color:var(--infoink)}
+.alert.info{background:var(--infotint);border-color:color-mix(in srgb,var(--infoink) 28%,transparent);color:var(--infoink)}.alert.ok{color:var(--okink)}
+/* buttons in table rows sit on one line with even gaps */
+.tacts{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:nowrap}
+.tacts .btn.xs,.card.p0>.ch .btn.xs{height:26px;padding:0 9px;font-size:12px}
+.tacts .btn.xs svg.i,.card.p0>.ch .btn.xs svg.i{width:13px;height:13px}
+td .btn{vertical-align:middle}table.t td>.btn+.btn{margin-left:6px}
+.card.p0>.ch{gap:8px;row-gap:8px}
+@media (min-width:1100px){.utbl{table-layout:fixed}.utbl th:nth-child(2){width:150px}.utbl th:nth-child(3){width:122px}.utbl th:nth-child(4){width:128px}.utbl th:nth-child(5){width:96px}.utbl th:nth-child(6),.utbl th:nth-child(7){width:104px}.utbl th:last-child{width:404px}.utbl small{overflow-wrap:anywhere}}
+@media (min-width:1100px) and (max-width:1560px){.utbl th:last-child{width:246px}.utbl th:nth-child(7),.utbl td:nth-child(7){display:none}.utbl .tacts,.tact .tacts{flex-wrap:wrap}}
+table.t code{white-space:nowrap}
+@media (max-width:700px){.tacts{flex-wrap:wrap;justify-content:flex-start}}
+/* icon + title: same line, same gap */
+.ch h2,.ch h3,.card>h2,.card>h3{display:inline-flex;align-items:center;gap:7px}
+.ch h2 svg.i,.card>h2 svg.i{width:16px;height:16px;color:var(--mute)}
+/* search boxes: wide enough for their hint */
+.inp.search{width:270px}.bmain .inp.sm.search{width:220px}.xltool .inp.sm.search{width:240px}
+.fubar .search svg{flex:none}
+@media (max-width:700px){.inp.search,.bmain .inp.sm.search{width:100%}}
+/* spacing */
+.wontodo .hint{margin-top:10px}.card+.wontodo{margin-top:12px}
+.lbox .inp{margin-top:8px}.lbox .row+.hint{margin-top:8px}
+.setrow{align-items:start}.setrow>div>.small.muted{display:block;margin-bottom:6px}.setapp .accs,.setapp .row{margin-top:0!important}
+.shtbl th,.shtbl td{padding-left:12px;padding-right:12px}.shtbl td{vertical-align:middle}
+/* sheet tabs, tools and filters follow the accent colour */
+.tb.on,.tb.master.on{background:var(--prisel)!important;color:var(--pri2)!important;box-shadow:inset 0 -2px 0 var(--pri)!important}
+.tb.on .tm,.tb.on .tn{color:var(--pri2)}
+.rbn svg{color:var(--pri)}.rbn:hover{background:var(--pribg);border-color:var(--prisel);color:var(--pri2)}
+.gs .hm.flt,.gs thead th.hn.fcol .hm{background:var(--pri);color:var(--prifg)}
+.gs thead th:has(.hm.flt),.gs thead th.fcol{background:var(--prisel)!important;color:var(--pri2)!important}
+#main select.sel.fon,#main .search input.fon,#main input[type=search].fon,#main .btn.fon-btn,#main .colors button.on{border-color:var(--pri)!important;background-color:var(--pribg)!important;color:var(--pri2)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--pri) 15%,transparent)}
+#main .search:has(input.fon) svg{color:var(--pri)}
+.vdd .ddl.on{border-color:var(--pri)}.vdd .ddl.on span{background:var(--pribg);color:var(--pri2)}
+.abtn{border-color:var(--line2);background:var(--surface);color:var(--ink2)}.abtn:hover{background:var(--pribg);border-color:var(--pri);color:var(--pri2)}
+.abtn.wa{color:var(--okink)}.abtn.op{background:var(--pri);border-color:var(--pri);color:var(--prifg)}.abtn.op:hover{background:var(--pri2);color:var(--prifg)}
+.fck2,.xfi input{accent-color:var(--pri)}.fr2.picked{border-color:var(--pri);background:var(--pribg)}.fc2.picked{border-color:var(--pri);box-shadow:0 0 0 2px var(--prisel)}.fnote:focus{border-color:var(--pri)}
+.xfb .btn.pri,.cltbl .btn.pri,.clacts .btn.pri{background:var(--pri);border-color:var(--pri);color:var(--prifg)}.xfb .btn.pri:hover,.cltbl .btn.pri:hover,.clacts .btn.pri:hover{background:var(--pri2);border-color:var(--pri2)}
+.fgrp2 label,.cvsec{color:var(--ink2)}.futbl tr.fug td{background:var(--soft);color:var(--ink2)}
+.shbulk{background:var(--pribg);border-color:var(--prisel)}
+.alert.warn{background:var(--amberbg);border-color:color-mix(in srgb,var(--amber) 35%,transparent);color:var(--amber)}
+.shtbl th{color:var(--mute);background:var(--soft);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding-top:8px;padding-bottom:8px;border-bottom:1px solid var(--line);white-space:nowrap}.shtbl tbody tr+tr td{border-top:1px solid var(--line)}
+.shtbl td{padding-top:8px;padding-bottom:8px}.shtbl tr.picked td{background:var(--pribg)}
+/* dark theme: boxes that stayed white */
+:root{--bg2:var(--soft);--card:var(--surface);--muted:var(--mute)}
+.sysm{background:var(--soft);border-color:var(--line)}
+[data-theme=dark] .fc2.over .fc2due{background:var(--redbg)}[data-theme=dark] .fc2.soon .fc2due{background:var(--amberbg)}
+[data-theme=dark] .tb.on,[data-theme=dark] .tb.master.on,[data-theme=dark] .gs thead th:has(.hm.flt),[data-theme=dark] .gs thead th.fcol{background:var(--prisel)!important;color:var(--pri2)!important}
+[data-theme=dark] #main select.sel.fon,[data-theme=dark] #main .search input.fon{background-color:var(--pribg)!important;color:var(--pri2)!important}
+[data-theme=dark] .futbl tr.fug td{background:var(--soft);color:var(--ink2)}
+/* phone */
+@media (max-width:900px){.top>.crumbs{flex:1}}
+@media (max-width:700px){.eawho>.f,.eawho>.hint{flex:1 1 100%!important}table.stk td{padding-left:112px!important}table.stk td::before{width:104px;margin-left:-112px}}
+.shtbl{width:100%}.shtbl td:last-child{text-align:right}
+.xfset{background:var(--soft)}.sysm .clbar{background:var(--soft2)}

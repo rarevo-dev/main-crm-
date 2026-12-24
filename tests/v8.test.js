@@ -102,7 +102,7 @@ function client() {
   const ea = await O('PUT', '/businesses/' + bid + '/employee-access', { uid: sam.id, perms: { 'lead.delete': true, 'lead.edit': true }, sheets: { [sheet.id]: 'view' }, cols: { [sheet.id]: { phone: 'hide', email: 'view' } } });
   ok(ea.s === 200, 'save employee access');
   const sb2 = (await S('GET', '/bootstrap')).j;
-  ok(sb2.can[bid]['lead.delete'] === true, 'employee given delete permission');
+  ok(sb2.can[bid]['lead.delete'] === false, 'no delete permission for an employee: only the business admin deletes');
   ok(sb2.rows.find(r => r.id === lead9.id).phone === '', 'hidden column is not sent to the employee');
   ok((await S('PUT', '/rows/' + lead9.id, { email: 'x@y.z' })).j.email !== 'x@y.z', 'view-only column cannot be edited');
   ok((await S('PUT', '/rows/' + lead9.id, { notes: 'ok' })).j.notes === 'ok', 'editable column can be edited');

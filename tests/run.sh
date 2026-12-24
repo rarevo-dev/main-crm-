@@ -33,6 +33,12 @@ if node -e "require(process.env.PLAYWRIGHT || 'playwright')" 2>/dev/null; then
   node tests/seed.js test-data/ui4 300 > /dev/null
   DATA_DIR=test-data/ui4 PORT=4116 SYNC_MINUTES=0 node server/server.js > test-data/ui4.log 2>&1 & S7=$!
   sleep 1; BASE=http://localhost:4116 DATA=test-data/ui4 node tests/select.ui.test.js || { kill $S7; exit 1; }; kill $S7
+  node tests/seed.js test-data/ui5 60 > /dev/null
+  DATA_DIR=test-data/ui5 PORT=4118 SYNC_MINUTES=0 node server/server.js > test-data/ui5.log 2>&1 & S8=$!
+  sleep 1; BASE=http://localhost:4118 DATA=test-data/ui5 node tests/switches.ui.test.js || { kill $S8; exit 1; }; kill $S8
+  node tests/seed.js test-data/ui6 60 > /dev/null
+  DATA_DIR=test-data/ui6 PORT=4119 SYNC_MINUTES=0 node server/server.js > test-data/ui6.log 2>&1 & S9=$!
+  sleep 1; BASE=http://localhost:4119 DATA=test-data/ui6 node tests/copy.ui.test.js || { kill $S9; exit 1; }; kill $S9
   if [ -n "$CRAWL" ]; then node tests/seed.js test-data/crawl 300 > /dev/null
     DATA_DIR=test-data/crawl PORT=4114 SYNC_MINUTES=0 node server/server.js > test-data/crawl.log 2>&1 & S5=$!
     sleep 1; BASE=http://localhost:4114 node tests/buttons.crawl.js || { kill $S5; exit 1; }; kill $S5; fi

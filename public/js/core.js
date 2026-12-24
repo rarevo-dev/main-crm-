@@ -389,6 +389,11 @@
         if (k === 'm' && p.m && typeof p.m === 'object') { for (const id in p.m) { const key = 'm:' + id; if (colAccess(u, sh, key) !== 'edit' || (req(key) && emptyV(p.m[id]))) out.push(key); } continue; }
         const key = k === 'followUp' || FIELD_KEYS.includes(k) ? k : null;
         if (key && (colAccess(u, sh, key) !== 'edit' || (req(key) && emptyV(p[k])))) out.push(key);
+        else if (u && u.id !== 'system' && biz(r.businessId)) {
+          if (k === 'price' && num(p.price) !== (r.price ?? null) && !can(u, r.businessId, 'fin.editDeal')) out.push(k);
+          // emptying a follow-up is cancelling it; marking it done is not
+          if (k === 'followUp' && r.followUp && !parseTime(p.followUp) && !p.fuDone && !can(u, r.businessId, 'fu.delete')) out.push(k);
+        }
       }
       return out;
     }
@@ -404,7 +409,7 @@
       const sh0 = sheet(r.sheetId);
       const den = deniedKeys(r, p, u);
       if (den.length) {
-        if (o.strict) throw E(403, 'You cannot change: ' + den.map(k => k.startsWith('d:') ? ((sh0 && sh0.columns.find(c => c.id === k.slice(2))) || {}).name || 'a column' : ((sh0 && sh0.labels || {})[k] || k)).join(', '));
+        if (o.strict) throw E(403, 'You cannot change: ' + den.map(k => k.startsWith('d:') ? ((sh0 && sh0.columns.find(c => c.id === k.slice(2))) || {}).name || 'a column' : ((sh0 && sh0.labels || {})[k] || ({ price: 'Final deal value', followUp: 'Next follow-up' })[k] || k)).join(', '));
         p = { ...p }; if (p.data) p.data = { ...p.data };
         den.forEach(k => { if (k.startsWith('d:')) delete p.data[k.slice(2)]; else delete p[k]; });
         deniedCount += den.length;
@@ -415,7 +420,7 @@
       for (const k of Object.keys(p)) {
         const v = p[k];
         if (k === 'data') { for (const c in v) if (sh && sh.columns.some(x => x.id === c)) r.data[c] = v[c]; continue; }
-        if (k === 'owner') { if (!canWork(u, r.businessId) || !can(u, r.businessId, 'lead.assign')) continue; if (!canAssignTo(r.businessId, v)) throw E(400, 'That person is not part of this business'); if (r.owner !== v) { r.owner = v || ''; r.asg = { by: u && u.id || '', at: now(), how: o.how || (r.owner ? 'By hand' : 'Unassigned') }; log(r, u, 'Assigned to ' + uname(r.owner)); } continue; }
+        if (k === 'owner') { if (!can(u, r.businessId, 'lead.assign')) continue; if (!canAssignTo(r.businessId, v)) throw E(400, 'That person is not part of this business'); if (r.owner !== v) { r.owner = v || ''; r.asg = { by: u && u.id || '', at: now(), how: o.how || (r.owner ? 'By hand' : 'Unassigned') }; log(r, u, 'Assigned to ' + uname(r.owner)); } continue; }
         if (k === 'status') { const s = normStatus(v); if (!s || s === r.status) continue; log(r, u, `Status: ${r.status} → ${s}`); r.status = s; if (['Won', 'Lost'].includes(s)) { if (!r.closed) r.closed = now(); r.followUp = null; } else r.closed = null; try { applyRules(r, 'status'); } catch (e) {} continue; }
         if (k === 'followUp') { if (u && u.id !== 'system' && r.businessId && biz(r.businessId) && !can(u, r.businessId, 'fu.edit')) { deniedCount++; continue; } r.followUp = parseTime(v); if (r.followUp) delete r.fuDone; try { fuSync(r, u); } catch (e) {} log(r, u, r.followUp ? 'Follow-up set: ' + new Date(r.followUp).toLocaleString('en-IN') : 'Follow-up cleared'); continue; }
         if (k === 'closed' || k === 'added') { r[k] = parseTime(v); continue; }
@@ -1377,8 +1382,8 @@
     });
 
     // rows
-    on('POST', '/rows', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(!isViewer(u), 403, 'Viewers cannot add rows'); need(sheetPerm(u, sh) === 'edit', 403, 'You can only view this sheet — ask your admin for edit access to add rows'); need(can(u, sh.businessId, 'lead.add'), 403, 'You do not have permission to add leads'); const r = makeRow(sh, b, u); try { const bz = biz(sh.businessId); if (bz) { waDate(bz, r, now()); if (sh.master && sh.master.map) masterBack(sh, r, ['m']); } } catch (e) {} db.rows.push(r); sh.updated = now(); return r; });
-    on('POST', '/rows/bulk', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(sheetPerm(u, sh) === 'edit', 403, 'You need edit access to this sheet to add rows'); need(can(u, sh.businessId, 'lead.add') && (b.source !== 'import' || can(u, sh.businessId, 'lead.import')), 403, 'You do not have permission to add rows'); need(Array.isArray(b.rows), 400, 'rows must be a list'); return bulkInsert(sh, b.rows.slice(0, 50000), u, b.dedupe !== false, b.blank === true && b.rows.length <= 1000); });
+    on('POST', '/rows', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(!isViewer(u), 403, 'Viewers cannot add rows'); need(sheetPerm(u, sh) === 'edit', 403, 'You can only view this sheet — ask your admin for edit access to add rows'); need(can(u, sh.businessId, 'lead.add'), 403, 'You do not have permission to add leads'); if (!can(u, sh.businessId, 'fin.editDeal')) b = { ...b, price: null }; const r = makeRow(sh, b, u); try { const bz = biz(sh.businessId); if (bz) { waDate(bz, r, now()); if (sh.master && sh.master.map) masterBack(sh, r, ['m']); } } catch (e) {} db.rows.push(r); sh.updated = now(); return r; });
+    on('POST', '/rows/bulk', (u, p, b) => { const sh = sheet(b.sheetId); need(sh, 404, 'Sheet not found'); see(u, sh.businessId); need(sheetPerm(u, sh) === 'edit', 403, 'You need edit access to this sheet to add rows'); need(can(u, sh.businessId, 'lead.add') && (b.source !== 'import' || can(u, sh.businessId, 'lead.import')), 403, 'You do not have permission to add rows'); need(Array.isArray(b.rows), 400, 'rows must be a list'); const noDeal = b.source !== 'import' && !can(u, sh.businessId, 'fin.editDeal'); return bulkInsert(sh, b.rows.slice(0, 50000).map(x => noDeal && x ? { ...x, price: null } : x), u, b.dedupe !== false, b.blank === true && b.rows.length <= 1000); });
     on('PUT', '/rows/:id', (u, p, b) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canRow(u, r), 403, isViewer(u) ? 'Your account is read-only' : 'This record is assigned to someone else'); need(can(u, r.businessId, 'lead.edit') || Object.keys(b || {}).every(k => ['followUp', 'fuDone', 'budget'].includes(k)), 403, 'You do not have permission to edit leads'); patchRow(r, b || {}, u, { strict: true }); return maskRow(r, colMask(u, sheet(r.sheetId)).hide); });
     on('GET', '/rows/:id', (u, p) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canSeeRow(u, r), 403, 'You cannot see this record'); const m = colMask(u, sheet(r.sheetId)); const o = maskRow(r, m.hide); if (m.hide.length) { const drop = [m.hide.includes('price') && /^Sale price/, m.hide.includes('status') && /^Status:/, m.hide.includes('owner') && /^Assigned/].filter(Boolean); o.log = (r.log || []).filter(l => !drop.some(re => re.test(l.text))); }
       o.v8 = { appts: db.appts.filter(a => a.rid === r.id), convs: db.convs.filter(c => c.rid === r.id).map(c => maskConv(u, c)), comms: db.comms.filter(c => c.rid === r.id).map(c => maskComm(u, c)).filter(Boolean), fus: db.fus.filter(f => f.rid === r.id).slice(-40) };
@@ -1584,7 +1589,7 @@
        ===================================================================================== */
     // action permissions: [key, label, group, default for manager, team member, viewer]
     const ACTIONS = [
-      ['lead.add', 'Add leads', 'Leads', 1, 1, 0], ['lead.edit', 'Edit leads', 'Leads', 1, 1, 0], ['lead.delete', 'Delete leads', 'Leads', 0, 0, 0], ['lead.bulk', 'Bulk update', 'Leads', 1, 0, 0],
+      ['lead.add', 'Add leads', 'Leads', 1, 1, 0], ['lead.edit', 'Edit leads', 'Leads', 1, 1, 0], ['lead.bulk', 'Bulk update', 'Leads', 1, 0, 0],
       ['lead.assign', 'Assign / reassign leads', 'Leads', 1, 0, 0], ['lead.import', 'Import Excel / CSV', 'Leads', 1, 0, 0], ['lead.export', 'Export', 'Leads', 1, 1, 0],
       ['appt.create', 'Arrange appointments', 'Appointments', 1, 1, 0], ['appt.edit', 'Edit appointments & outcomes', 'Appointments', 1, 1, 0], ['appt.changeBy', 'Change “Appointed by”', 'Appointments', 1, 0, 0],
       ['conv.create', 'Mark converted', 'Conversions', 1, 1, 0], ['conv.changeBy', 'Change “Converted by”', 'Conversions', 1, 0, 0], ['conv.reverse', 'Reverse a conversion', 'Conversions', 0, 0, 0],
@@ -1596,12 +1601,13 @@
     ];
     const ACT_KEYS = ACTIONS.map(a => a[0]);
     const WRITE_ACT = k => !/^(fin\.view|comm\.view|reports\.view|perf\.view|lead\.export|reports\.export|comm\.export)/.test(k);   // viewers never get these
-    const LEGACY = { 'lead.add': 'add', 'lead.delete': 'delete', 'lead.import': 'upload', 'lead.export': 'export', 'reports.view': 'reports' };
+    const LEGACY = { 'lead.add': 'add', 'lead.import': 'upload', 'lead.export': 'export', 'reports.view': 'reports' };
     function can(u, bid, key) {
       if (!u) return false; if (u.id === 'system') return true;
       if (superIn(u, bid)) return true;
       const b = biz(bid); if (!b || u.businessId !== bid) return false;
       if (u.role === 'owner') { const oc = (b.ownerCan || {}); if (key === 'comm.approve' || key === 'comm.pay') return oc.approve !== false; return true; }
+      if (key === 'lead.delete') return false;   // only the business admin deletes leads: there is no switch for it
       if (isViewer(u) && WRITE_ACT(key)) return false;
       const P = b.perms || {}, uo = ((P.user || {})[u.id] || {})[key];
       if (uo === true || uo === false) return uo;
@@ -1610,7 +1616,7 @@
       const a = ACTIONS.find(x => x[0] === key); if (!a) return false;
       return !!a[{ manager: 3, staff: 4, viewer: 5 }[u.role]];
     }
-    const canMap = (u, bid) => { const o = {}; ACT_KEYS.forEach(k => { o[k] = can(u, bid, k); }); return o; };
+    const canMap = (u, bid) => { const o = {}; ACT_KEYS.concat('lead.delete').forEach(k => { o[k] = can(u, bid, k); }); return o; };
     const needCan = (u, bid, key) => need(can(u, bid, key), 403, 'You do not have permission: ' + ((ACTIONS.find(a => a[0] === key) || [])[1] || key));
     // business configuration (lists + commission policy); global defaults overridable per business
     const CFG_DEFAULT = {
@@ -1976,7 +1982,7 @@
     on('POST', '/rows/batch', (u, p, b) => {
       const ids = new Set(b.ids || []); const list = db.rows.filter(r => ids.has(r.id) && canRow(u, r));
       need(!isViewer(u), 403, 'Viewers can only view'); need(!ids.size || list.length, 403, 'You cannot change these rows');
-      if (b.action === 'assign') list.forEach(r => need(canWork(u, r.businessId) && can(u, r.businessId, 'lead.assign'), 403, 'You do not have permission to assign leads'));
+      if (b.action === 'assign') list.forEach(r => need(can(u, r.businessId, 'lead.assign'), 403, 'You do not have permission to assign leads'));
       // follow-up only changes (done / snooze / reschedule / remove) need the follow-up right, not bulk-edit
       const fuOnly = b.action === 'update' && b.patch && Object.keys(b.patch).length && Object.keys(b.patch).every(k => ['followUp', 'fuDone'].includes(k));
       if (fuOnly) list.forEach(r => need(can(u, r.businessId, 'fu.edit'), 403, 'You do not have permission to change follow-ups'));

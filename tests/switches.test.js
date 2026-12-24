@@ -18,16 +18,13 @@ async function world(role, key, on) {
   await set({ [key]: on });
   return { db, A, must, me, mate, biz, sh, r1, r2, set, U: as(me), boot: async () => (await as(me)('GET', '/bootstrap')).body, R: id => db.rows.find(r => r.id === id) };
 }
-// known gaps, waiting for a decision by the CRM owner: printed, not counted as failures
-const OPEN = new Set(['lead.delete ON', 'lead.assign ON', 'fin.editDeal OFF change the deal value in the sheet', 'fu.delete OFF clear the follow-up in the sheet']);
 const good = r => r.status < 400;
 const conv = (w, by) => w.must('POST', '/convs', { rid: w.r1.id, value: 1000, by: by || w.me.id });
 const T = {
   'lead.add': { 'add a lead': async w => good(await w.U('POST', '/rows', { sheetId: w.sh.id, name: 'n', phone: '9111111111' })) && w.db.rows.length === 3 },
   'lead.edit': { 'edit a lead': async w => { await w.U('PUT', `/rows/${w.r1.id}`, { status: 'Contacted' }); return w.R(w.r1.id).status === 'Contacted'; }, 'edit cells': async w => { await w.U('POST', '/rows/cells', { changes: [{ id: w.r1.id, patch: { name: 'zz' } }] }); return w.R(w.r1.id).name === 'zz'; } },
-  'lead.delete': { 'delete a lead': async w => { await w.U('POST', '/rows/batch', { ids: [w.r1.id], action: 'delete' }); const r = w.R(w.r1.id); return !r || !!r.deleted; } },
   'lead.bulk': { 'bulk update': async w => { await w.U('POST', '/rows/batch', { ids: [w.r1.id, w.r2.id], action: 'update', patch: { status: 'Contacted' } }); return w.R(w.r2.id).status === 'Contacted'; } },
-  'lead.assign': { 'assign a lead': async w => { await w.U('PUT', `/rows/${w.r1.id}`, { owner: w.mate.id }); return w.R(w.r1.id).owner === w.mate.id; } },
+  'lead.assign': { 'assign in bulk': async w => { await w.U('POST', '/rows/batch', { ids: [w.r1.id], action: 'assign', patch: { owner: w.mate.id } }); return w.R(w.r1.id).owner === w.mate.id; }, 'assign a lead': async w => { await w.U('PUT', `/rows/${w.r1.id}`, { owner: w.mate.id }); return w.R(w.r1.id).owner === w.mate.id; } },
   'lead.import': { 'connect a file': async w => good(await w.U('POST', `/businesses/${w.biz.id}/sources`, { type: 'csv', name: 'f', fileName: 'f.csv', heads: ['Name', 'Phone'], rows: [['a', '9222222222']] })), 'import rows': async w => good(await w.U('POST', '/rows/bulk', { sheetId: w.sh.id, source: 'import', rows: [{ name: 'i', phone: '9333333333' }] })), 'sync a sheet from a file': async w => good(await w.U('POST', `/sheets/${w.sh.id}/sync`, { mode: 'add', heads: ['Name'], rows: [{ name: 'q', phone: '9444444444' }] })), 'open imported sources': async w => good(await w.U('GET', `/businesses/${w.biz.id}/sources`)) },
   'appt.create': { 'arrange an appointment': async w => good(await w.U('POST', '/appts', { rid: w.r1.id, at: Date.now() + D, status: 'Scheduled' })) },
   'appt.edit': { 'change an appointment': async w => { const a = await w.must('POST', '/appts', { rid: w.r1.id, at: Date.now() + D, status: 'Scheduled', by: w.me.id }); return good(await w.U('PUT', `/appts/${(a.appt || a).id}`, { status: 'Confirmed' })); } },
@@ -53,7 +50,22 @@ const T = {
   let pass = 0, fail = 0;
   for (const role of ['manager', 'staff']) for (const [key, acts] of Object.entries(T)) for (const [what, f] of Object.entries(acts)) for (const on of [false, true]) {
     let got; try { const w = await world(role, key, on); w.on = on; got = await f(w); } catch (e) { got = 'ERROR ' + e.message; }
-    const st = `${key} ${on ? 'ON' : 'OFF'}`; if (got === on) pass++; else if (typeof got === 'boolean' && (OPEN.has(st) || OPEN.has(st + ' ' + what))) console.log(`OPEN: ${role} · ${st} · ${what} → ${got ? 'allowed' : 'blocked'}`); else { fail++; console.log(`FAIL: ${role} · ${key} ${on ? 'ON' : 'OFF'} · ${what} → ${got === true ? 'allowed' : got === false ? 'blocked' : got}`); }
+    if (got === on) pass++; else { fail++; console.log(`FAIL: ${role} · ${key} ${on ? 'ON' : 'OFF'} · ${what} → ${got === true ? 'allowed' : got === false ? 'blocked' : got}`); }
+  }
+  const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL: ' + m); } };
+  for (const role of ['manager', 'staff']) {
+    // deleting leads has no switch: only the business admin deletes, whatever was saved before
+    let w = await world(role, 'lead.delete', true); await w.U('POST', '/rows/batch', { ids: [w.r1.id], action: 'delete' });
+    ok(w.R(w.r1.id) && !w.R(w.r1.id).deleted, role + ' cannot delete a lead'); ok(!(await w.boot()).actions.some(a => a.key === 'lead.delete'), 'no Delete leads switch on the permissions screen');
+    // everyday work still allowed with the deal value and cancel switches off
+    w = await world(role, 'fu.delete', false); await w.set({ 'fu.delete': false, 'fin.editDeal': false, 'fin.viewDeal': true }); const at = Date.now() + D;
+    ok(good(await w.U('PUT', `/rows/${w.r1.id}`, { followUp: at })) && w.R(w.r1.id).followUp === at, role + ' sets a follow-up');
+    ok(good(await w.U('PUT', `/rows/${w.r1.id}`, { followUp: at + D })) && w.R(w.r1.id).followUp === at + D, role + ' moves a follow-up');
+    await w.U('POST', '/rows/cells', { changes: [{ id: w.r1.id, patch: { followUp: null, name: 'kept' } }] }); ok(w.R(w.r1.id).followUp === at + D && w.R(w.r1.id).name === 'kept', role + ': emptying is refused, the rest of the edit is saved');
+    await w.U('POST', '/rows/batch', { ids: [w.r1.id], action: 'update', patch: { followUp: null } }); ok(w.R(w.r1.id).followUp === at + D, role + ' cannot remove follow-ups in bulk');
+    ok(good(await w.U('PUT', `/rows/${w.r1.id}`, { followUp: '', fuDone: true, price: 900, status: 'Contacted', note: 'done' })) && !!w.R(w.r1.id).fuDone, role + ' marks a follow-up done (deal value sent back unchanged)');
+    const n = (await w.U('POST', '/rows', { sheetId: w.sh.id, name: 'new', phone: '9555555555', price: 5 })).body; ok(n && w.R(n.id) && w.R(n.id).price == null, role + ' adds a lead, without a deal value');
+    ok(good(await w.U('POST', '/convs', { rid: w.r2.id, value: 1000, by: w.me.id })), role + ' still enters the deal value when converting');
   }
   console.log(`switches: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

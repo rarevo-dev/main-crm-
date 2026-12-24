@@ -47,7 +47,7 @@ const ICON = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', chev: '<path d="M9 6l6 6-6 6"/>', biz: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', form: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M8 8h8M8 12h8M8 16h5"/>', bold: '<path d="M7 4h6a4 4 0 0 1 0 8H7zM7 12h7a4 4 0 0 1 0 8H7z"/>', italic: '<path d="M10 4h8M6 20h8M14 4l-4 16"/>', txtc: '<path d="M6 16L12 4l6 12M8.5 11h7"/>', fill: '<path d="M5 11l7-7 7 7-7 7z"/><path d="M19 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4"/>', clear: '<path d="M4 20h16M7 16l10-10M17 16L7 6"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 7l9 6 9-6"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', wrap: '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2 2 2 2M4 18h5"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M19 12l2-1-2-4-2 1-2-1V5h-4v2L9 8 7 7 5 11l2 1v0l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4z"/>', sync: '<path d="M20 11a8 8 0 0 0-14-5l-2 2M4 13a8 8 0 0 0 14 5l2-2M4 4v4h4M20 20v-4h-4"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>'
 };
-ICON.sync = '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"/>'; ICON.bolt = '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>'; ICON.und = '<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>'; ICON.alg = '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>'; ICON.trash = '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'; ICON.clock = '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'; ICON.log = '<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>';
+ICON.search = '<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>'; ICON.sync = '<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"/>'; ICON.bolt = '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>'; ICON.und = '<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>'; ICON.alg = '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>'; ICON.trash = '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'; ICON.clock = '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'; ICON.log = '<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>';
 const ic = n => `<svg class="i" viewBox="0 0 24 24">${ICON[n] || ''}</svg>`;
 // light icon for things repeated on every row: one <i> painted by a CSS mask instead of a full <svg> per row (sheets scroll much faster)
 const icl = n => `<i class="il il-${n}" aria-hidden="true"></i>`;
@@ -140,7 +140,7 @@ const masterRO = bid => onMaster() && !canWork(bid) && !masterEd(bid);
 const canEdit = r => !isViewer() && !masterRO(r.businessId) && !(S.can && S.can[r.businessId] && S.can[r.businessId]['lead.edit'] === false) && (canWork(r.businessId) || r.owner === S.me.id || sheetPerm(SH(r.sheetId)) === 'edit' || (masterEd(r.businessId) && inMasterSh(SH(r.sheetId))));
 // column permissions sent by the server per sheet: myCols = { hide: [keys], view: [keys or '*'] }
 const colHidden = (sh, k) => !!sh && !!sh.myCols && sh.myCols.hide.includes(k);
-const colEditable = (r, k) => { const sh = SH(r.sheetId), m = sh && sh.myCols; if (!m) return true; return !m.view.includes('*') && !m.view.includes(k) && !m.hide.includes(k); };
+const colEditable = (r, k) => { if (k === 'price' && !CAN(r.businessId, 'fin.editDeal')) return false; if (k === 'owner' && !canAsg(r.businessId)) return false; const sh = SH(r.sheetId), m = sh && sh.myCols; if (!m) return true; return !m.view.includes('*') && !m.view.includes(k) && !m.hide.includes(k); };
 // id -> index of S.rows, rebuilt only when the array is replaced or changes length
 let RIX = null, RREF = null, RLEN = -1;
 const rix = () => { if (RREF !== S.rows || RLEN !== S.rows.length) { RIX = new Map(); S.rows.forEach((r, i) => RIX.set(r.id, i)); RREF = S.rows; RLEN = S.rows.length; } return RIX; };
@@ -192,7 +192,7 @@ const mdFields = () => [...document.querySelectorAll('#box .bd input[id],#box .b
 function mdTag(st) { const t = $('#mdst'); if (!t) return; t.className = 'mdst ' + st; t.textContent = st === 'bad' ? '● Not saved' : st === 'ok' ? '● Saved' : st === 'draft' ? '● Draft saved' : ''; }
 function mDraft(title, foot) {
   UI.mTitle = null; if (!foot || !/btn pri/.test(foot)) return; UI.mTitle = title;
-  const ft = $('#box footer'); if (ft && !(S && S.me && isViewer())) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><button class="btn ghost" type="button" data-act="mdclear" title="Empty this form and forget the draft">Clear all</button><button class="btn" type="button" data-act="mddraft" title="Keep what is typed here for later, without submitting">Save draft</button><span class="sp"></span>');
+  const ft = $('#box footer'); if (ft && $('#box .bd input:not([type=hidden]):not([readonly]), #box .bd select, #box .bd textarea:not([readonly])') && !(S && S.me && isViewer())) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><button class="btn ghost" type="button" data-act="mdclear" title="Empty this form and forget the draft">Clear all</button><button class="btn" type="button" data-act="mddraft" title="Keep what is typed here for later, without submitting">Save draft</button><span class="sp"></span>');
   UI.mDef = {}; mdFields().forEach(x => { UI.mDef[x.id] = x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; });
   const d = mdAll()[title];
   if (d && d.v) { mdFields().forEach(x => { if (!(x.id in d.v)) return; if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!d.v[x.id]; else x.value = d.v[x.id]; }); setTimeout(() => mdFields().forEach(x => x.dispatchEvent(new Event('input', { bubbles: true }))), 40); mdTag('bad'); }
@@ -785,7 +785,7 @@ function shownVal(r, c) {
   if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa && r.wa.at ? fDT(r.wa.at) : ''; if (c.k === 'edited') return editText(r); if (c.k === 'asg') return asgText(r);
   if (c.k === 'owner') return uname(v); if (c.k === 'sheet') { const n = (SH(r.sheetId) || {}).name || ''; const d = (UI.dups || {})[r.id]; return d ? n + '  +' + d.map(x => (SH(x.sheetId) || {}).name).join(', ') : n; }
   if (c.k === 'category') return (SH(r.sheetId) || {}).category || ''; if (c.k === 'business') return (B(r.businessId) || {}).name || '';
-  if (c.mcol && c.mcol.type === 'price') { const n = String(v ?? '').replace(/[^d.-]/g, ''); return n !== '' && !isNaN(+n) ? money(+n, 'INR') : String(v ?? ''); }
+  if (c.mcol && c.mcol.type === 'price') { const n = String(v ?? '').replace(/[^\d.-]/g, ''); return n !== '' && !isNaN(+n) ? money(+n, 'INR') : String(v ?? ''); }
   if (c.k === 'added' || c.k === 'followUp') return v ? fDT(v) : ''; if (c.k === 'closed') return v ? fD(v) : '';
   if (c.k === 'price' || c.k === 'budget') return v === '' || v == null ? '' : money(v, (B(r.businessId) || {}).currency);
   if (cellType(c) === 'date' && v && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fD(pD(v));
@@ -831,9 +831,9 @@ function bulkBar(sc) {
   const n = UI.sel.size, bids = new Set(S.rows.filter(r => UI.sel.has(r.id)).map(r => r.businessId));
   const oneBiz = bids.size === 1 ? [...bids][0] : '', m = oneBiz ? canManage(oneBiz) : isSuper();
   return `<div class="bulk"><b>${n} selected</b>
-   ${m ? `<select class="sel" id="bkOw"><option value="">Assign to…</option><option value="-">Unassigned</option>${(oneBiz ? assignable(oneBiz) : S.users).map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select><button class="btn" data-act="bulk" data-v="assign">Assign</button>` : ''}
+   ${(oneBiz ? canAsg(oneBiz) : m) ? `<select class="sel" id="bkOw"><option value="">Assign to…</option><option value="-">Unassigned</option>${(oneBiz ? assignable(oneBiz) : S.users).map(u => `<option value="${esc(u.id)}">${esc(u.name)}</option>`).join('')}</select><button class="btn" data-act="bulk" data-v="assign">Assign</button>` : ''}
    <select class="sel" id="bkSt"><option value="">Set status…</option>${STATUSES.map(s => `<option>${s}</option>`).join('')}</select><button class="btn" data-act="bulk" data-v="status">Apply</button>
-   <span class="bkfu">Follow-up <input class="inp" type="datetime-local" id="bkFu" style="height:30px;width:190px"><button class="btn" data-act="bulk" data-v="fu">Set</button><button class="btn" data-act="bulkfu" data-v="1">Tomorrow 10am</button><button class="btn" data-act="bulkfu" data-v="0">Remove</button></span>
+   <span class="bkfu">Follow-up <input class="inp" type="datetime-local" id="bkFu" style="height:30px;width:190px"><button class="btn" data-act="bulk" data-v="fu">Set</button><button class="btn" data-act="bulkfu" data-v="1">Tomorrow 10am</button>${oneBiz && !CAN(oneBiz, 'fu.delete') ? '' : '<button class="btn" data-act="bulkfu" data-v="0">Remove</button>'}</span>
    ${m && oneBiz ? `<select class="sel" id="bkSh"><option value="">Move to sheet…</option>${sheetsOf(oneBiz).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select><button class="btn" data-act="bulk" data-v="move">Move</button>` : ''}
    ${oneBiz ? bulkColors(oneBiz) : ''}
    <span class="sp"></span>${pperm('export') ? '<button class="btn" data-act="bulk" data-v="export">Export</button>' : ''}${m || pperm('delete') ? `<button class="btn danger" data-act="bulk" data-v="delete">Delete</button>` : ''}<button class="btn" data-act="bulk" data-v="clear">Clear</button></div>`;
@@ -841,7 +841,11 @@ function bulkBar(sc) {
 function refreshBody(k) {
   const sc = UI.scopes[k]; if (!sc) return; const rows = gfilter(sc), tb = document.getElementById('tb-' + k), cn = document.getElementById('cnt-' + k);
   if (vOn()) { const w = $('.sheetwrap'); if (w) w.scrollTop = 0; }
-  if (tb) tb.innerHTML = gbody(sc, rows, gcols(sc)); if (cn) cn.innerHTML = rowsInfo(sc); UI.cur = null; UI.anchor = null; setFx(null);
+  if (tb) tb.innerHTML = gbody(sc, rows, gcols(sc)); if (cn) cn.innerHTML = rowsInfo(sc);
+  // a cell clicked while the search was still finishing stays selected
+  const cur = UI.cur, keep = cur && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  UI.cur = null; UI.anchor = null; UI.rng = null; setFx(null);
+  if (keep) { const ri = vIdx(cur.rid), ci = UI.dcols.findIndex(c => c.k === cur.k); if (ri >= 0 && ci >= 0) selRange(ri, ci, ri, ci); }
 }
 /* ---------- spreadsheet interaction: select, edit, keyboard, resize ---------- */
 function setFx(td) {
@@ -924,7 +928,7 @@ function ddPick(val) {
 }
 function startEdit(td, init) {
   if (!td || td.dataset.ro || UI.editing) return;
-  if (td.dataset.k === 'owner' && !canManage((RW(td.parentElement.dataset.rid) || {}).businessId)) return toast('Only the business admin can assign records');
+  if (td.dataset.k === 'owner' && !canAsg((RW(td.parentElement.dataset.rid) || {}).businessId)) return toast('You do not have permission to assign leads');
   const r = RW(td.parentElement.dataset.rid), c = UI.cols[td.dataset.k]; if (!r || !c) return;
   const t = cellType(c), raw = rawVal(r, c);
   if (t === 'multi') return multiPick(td, r, c);
@@ -940,7 +944,7 @@ function startEdit(td, init) {
   if (t === 'datetime') {   // quick follow-up picks under the cell: one click sets the date & time and saves
     const at = (d, hh) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(hh, 0, 0, 0); return x.getTime(); };
     const Q = [['In 1 hour', q15(Date.now() + 36e5)], ['Today 6 pm', at(0, 18)], ['Tomorrow 10 am', at(1, 10)], ['Tomorrow 4 pm', at(1, 16)], ['In 3 days', at(3, 10)], ['Next week', at(7, 10)]].filter(q => q[1] > Date.now());
-    h += `<div class="fuq">${Q.map(([l, ms]) => `<button type="button" data-ms="${ms}">${l}</button>`).join('')}${raw ? '<button type="button" data-ms="" class="x">Clear</button>' : ''}</div>`;
+    h += `<div class="fuq">${Q.map(([l, ms]) => `<button type="button" data-ms="${ms}">${l}</button>`).join('')}${raw && (c.k !== 'followUp' || CAN(r.businessId, 'fu.delete')) ? '<button type="button" data-ms="" class="x">Clear</button>' : ''}</div>`;
   }
   else if (t === 'date') h = `<input class="ed" type="date" value="${esc(c.k === 'closed' ? inD(raw) : raw)}">`;
   else if (t === 'number') h = `<input class="ed num" type="text" inputmode="decimal" value="${esc(init != null ? init : raw ?? '')}">`;
@@ -949,6 +953,7 @@ function startEdit(td, init) {
   const el = td.querySelector('.ed'); el.focus();
   td.querySelectorAll('.fuq button').forEach(btn => btn.addEventListener('mousedown', ev => { ev.preventDefault(); ev.stopPropagation(); el.value = btn.dataset.ms ? inDT(+btn.dataset.ms) : ''; commitEdit(); }));
   if (el.tagName === 'TEXTAREA') { const fit = () => { el.style.height = 'auto'; el.style.height = Math.max(td.clientHeight - 2, el.scrollHeight) + 'px'; }; fit(); el.addEventListener('input', fit); const n = el.value.length; el.setSelectionRange(n, n); }
+  else if (el.type === 'text') el.setSelectionRange(el.value.length, el.value.length);   // the cursor goes after the first typed digit (4321 was saved as 3214)
   if (el.tagName === 'SELECT') { try { el.showPicker && el.showPicker(); } catch (e) {} }
 }
 // add a category / product (any dropdown master column option) with its keywords; used from a cell and from the manage screen
@@ -1020,7 +1025,8 @@ async function applyChanges(changes, label, noUndo) {
   const after = {}, before = {};
   for (const { r, c, val } of changes) {
     if (!r || !c || !canEdit(r)) continue;
-    if (c.k === 'owner' && !canManage(r.businessId)) continue;
+    if (c.k === 'owner' && !canAsg(r.businessId)) continue;
+    if (c.k === 'followUp' && r.followUp && !String(val ?? '').trim() && !CAN(r.businessId, 'fu.delete')) { toast('You do not have permission to cancel follow-ups', '', 1); continue; }
     const p = patchFor(r, c, val), o = patchFor(r, c, rawVal(r, c) ?? ''); if (!p) continue;
     after[r.id] = mergeP(after[r.id] || {}, p); before[r.id] = mergeP(before[r.id] || {}, o);
   }
@@ -1083,10 +1089,17 @@ function clearRange() {
   if (!ch.length) return toast('Nothing here can be cleared');
   applyChanges(ch, 'clear ' + ch.length + ' cells').then(n => n && toast(`Cleared ${n} row${n > 1 ? 's' : ''}`, 'Ctrl+Z to undo'));
 }
+// clicking the sheet takes the keyboard away from the search box / filters, so Ctrl+C, Ctrl+V, Delete and typing go to the cell
+function gridFocus() { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.classList.contains('ed')) a.blur(); }
+const copyCell = (r, c) => String(['text', 'long', 'number'].includes(cellType(c)) ? rawVal(r, c) ?? '' : shownVal(r, c)).replace(/\t/g, ' ').replace(/\r?\n/g, ' ');
+function copyRows() {
+  const ids = UI.vrows.filter(id => UI.sel.has(id)), cols = UI.dcols.filter(c => !['act', 'color'].includes(c.k)); if (!ids.length) return;
+  copyText(ids.map(id => { const r = RW(id); return cols.map(c => copyCell(r, c)).join('\t'); }).join('\n'), `Copied ${ids.length} row${ids.length > 1 ? 's' : ''}`);
+}
 function copyRange() {
-  const R = UI.rng; if (!R) return; const lines = [];
-  for (let ri = R.r1; ri <= R.r2; ri++) { const r = RW(UI.vrows[ri]); const cells = []; for (let ci = R.c1; ci <= R.c2; ci++) { const c = UI.dcols[ci], t = cellType(c); cells.push(String(['text', 'long', 'number'].includes(t) ? rawVal(r, c) ?? '' : shownVal(r, c)).replace(/\t/g, ' ').replace(/\r?\n/g, ' ')); } lines.push(cells.join('\t')); }
-  copyText(lines.join('\n'), `Copied ${(R.r2 - R.r1 + 1) * (R.c2 - R.c1 + 1)} cells`);
+  const R = UI.rng; if (!R || !UI.anchor) return; const lines = [], n = (R.r2 - R.r1 + 1) * (R.c2 - R.c1 + 1);
+  for (let ri = R.r1; ri <= R.r2; ri++) { const r = RW(UI.vrows[ri]); if (!r) continue; const cells = []; for (let ci = R.c1; ci <= R.c2; ci++) cells.push(copyCell(r, UI.dcols[ci])); lines.push(cells.join('\t')); }
+  copyText(lines.join('\n'), n === 1 ? 'Copied' : `Copied ${n} cells`);
 }
 function convertIn(c, v, r) {
   v = String(v ?? '').trim(); const t = cellType(c);
@@ -1765,17 +1778,17 @@ async function renderPublicForm(id) {
 function userRow(u, opts) {
   const rs = S.rows.filter(r => r.owner === u.id);
   return `<tr class="${opts && opts.sub ? 'subrow' : ''}"><td><div class="row" style="flex-wrap:nowrap">${opts && opts.sub ? '<span class="muted">└</span>' : ''}<span class="avatar sm" style="--c:${u.role === 'owner' ? 'var(--blue)' : u.role === 'super' ? 'var(--red)' : '#6b7280'}">${esc(ini(u.name))}</span><div><b>${esc(u.name)}</b>${u.id === S.me.id ? ' <span class="pill">you</span>' : ''}${isActive(u.id) && u.id !== S.me.id ? ' <span class="pill ok">● active now</span>' : ''}<br><small class="muted">${esc(u.email || u.phone || '')}</small></div></div></td><td><code>${esc(u.username)}</code></td><td><span class="pill ${u.role === 'super' ? 'err' : u.role === 'owner' ? 'info' : ''}">${ROLE_N[u.role]}</span></td><td>${u.disabled ? '<span class="pill err">Blocked</span>' : u.mustChange ? '<span class="pill warn">Temp password</span>' : '<span class="pill ok">Active</span>'}</td><td class="num">${num(rs.length)} <span class="muted small">(${num(rs.filter(open_).length)} open)</span></td><td class="small muted nowrap">${u.lastLogin ? esc(rel(u.lastLogin)) : 'never'}</td><td class="small muted nowrap">${esc(fD(u.createdAt))}</td>
-   <td class="nowrap">${opts && opts.toggle ? `<button class="btn xs" data-act="utoggle" data-id="${esc(opts.toggle)}">${UI.uOpen[opts.toggle] ? 'Hide' : 'Show'} employees (${opts.n})</button>` : ''}${u.role !== 'super' && isSuper() ? `<button class="btn xs" data-act="viewas" data-id="${u.id}" title="Open the CRM as this person, no password needed">${ic('eye')}Open as</button>` : ''}<button class="btn xs" data-act="user" data-id="${u.id}" data-b="${esc(u.businessId || '')}">Edit</button><button class="btn xs" data-act="ucred" data-id="${u.id}" title="Login ID, temporary password, sessions, block">${ic('lock')}Login</button>${u.id !== S.me.id && !u.disabled ? `<button class="btn xs pri" data-act="sendlogin" data-id="${u.id}" title="Makes a new password and opens the message to send on WhatsApp or Gmail">${ic('wa')}Send login</button>` : ''}${u.disabled ? ' <span class="pill err">blocked</span>' : u.mustChange ? ' <span class="pill warn">temp pw</span>' : ''}${u.id !== S.me.id ? `<button class="btn xs danger" data-act="deluser" data-id="${u.id}">Remove</button>` : ''}</td></tr>`;
+   <td class="tact"><div class="tacts">${u.role !== 'super' && isSuper() ? `<button class="btn xs" data-act="viewas" data-id="${u.id}" title="Open the CRM as this person, no password needed">${ic('eye')}Open as</button>` : ''}<button class="btn xs" data-act="user" data-id="${u.id}" data-b="${esc(u.businessId || '')}">Edit</button><button class="btn xs" data-act="ucred" data-id="${u.id}" title="Login ID, temporary password, sessions, block">${ic('lock')}Login</button>${u.id !== S.me.id && !u.disabled ? `<button class="btn xs pri" data-act="sendlogin" data-id="${u.id}" title="Makes a new password and opens the message to send on WhatsApp or Gmail">${ic('wa')}Send login</button>` : ''}${u.id !== S.me.id ? `<button class="btn xs danger" data-act="deluser" data-id="${u.id}">Remove</button>` : ''}</div></td></tr>`;
 }
 function vUsers() {
   if (!isSuper()) return '<div class="empty">Only the system admin can see this page.</div>';
   const head = '<thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Status</th><th class="num">Leads</th><th>Last sign-in</th><th>Created</th><th></th></tr></thead>';
   const supers = S.users.filter(u => u.role === 'super');
-  return `<div class="ph"><div class="t"><h1 class="row">${ic('team')} Users</h1><p>Every business has its own login page. Click “Show employees” on a business admin to see their team.</p></div><button class="btn pri" data-act="user" data-b="">${ic('plus')}Add user</button></div>
-  <div class="card p0" style="margin-bottom:12px"><div class="ch" style="padding:12px 14px 0"><h2>System admins</h2><span class="muted small">sign in at ${esc(appLink())}#/admin</span></div><div class="scroll"><table class="t stk">${head}<tbody>${supers.map(u => userRow(u)).join('')}</tbody></table></div></div>
+  return `<div class="ph"><div class="t"><h1 class="row">${ic('team')} Users</h1><p>Every business has its own login page. Click “Show employees” on a business to see its team.</p></div><button class="btn pri" data-act="user" data-b="">${ic('plus')}Add user</button></div>
+  <div class="card p0" style="margin-bottom:12px"><div class="ch" style="padding:12px 14px 0"><h2>System admins</h2><span class="muted small">sign in at ${esc(appLink())}#/admin</span></div><div class="scroll"><table class="t stk utbl">${head}<tbody>${supers.map(u => userRow(u)).join('')}</tbody></table></div></div>
   ${S.businesses.map(b => { const us = bizUsers(b.id), owners = us.filter(u => u.role === 'owner'), staff = us.filter(u => u.role !== 'owner'); const open = UI.uOpen[b.id] || UI.uOpen.all;
-    return `<div class="card p0" style="margin-bottom:12px" id="u-${esc(b.id)}"><div class="ch" style="padding:12px 14px 0">${bav(b, 'sm')}<h2>${esc(b.name)}</h2><span class="pill">${us.length} users</span><span class="small muted">${owners.length} admin · ${staff.length} employees</span><span class="sp"></span><button class="btn xs" data-act="copyv" data-v="${esc(gateLink(b))}">${ic('link')}Copy login page link</button><button class="btn xs" data-act="clientlogin" data-id="${b.id}">+ Business admin</button><button class="btn xs" data-act="user" data-b="${b.id}">+ Team member</button><button class="btn xs" data-go="/b/${b.id}">Open</button></div>
-     <div class="scroll"><table class="t stk">${head}<tbody>${owners.map(u => userRow(u, { toggle: b.id, n: staff.length })).join('') || `<tr><td colspan="8" class="small muted">No business admin yet</td></tr>`}${(open || !owners.length) ? staff.map(u => userRow(u, { sub: 1 })).join('') : ''}</tbody></table></div></div>`; }).join('')}`;
+    return `<div class="card p0" style="margin-bottom:12px" id="u-${esc(b.id)}"><div class="ch" style="padding:12px 14px 0">${bav(b, 'sm')}<h2>${esc(b.name)}</h2><span class="pill">${us.length} users</span><span class="small muted">${owners.length} admin · ${staff.length} employees</span><span class="sp"></span>${owners.length && staff.length ? `<button class="btn xs" data-act="utoggle" data-id="${esc(b.id)}" aria-expanded="${!!open}">${open ? 'Hide' : 'Show'} employees (${staff.length})</button>` : ''}<button class="btn xs" data-act="copyv" data-v="${esc(gateLink(b))}">${ic('link')}Copy login page link</button><button class="btn xs" data-act="clientlogin" data-id="${b.id}">+ Business admin</button><button class="btn xs" data-act="user" data-b="${b.id}">+ Team member</button><button class="btn xs" data-go="/b/${b.id}">Open</button></div>
+     <div class="scroll"><table class="t stk utbl">${head}<tbody>${owners.map(u => userRow(u)).join('') || `<tr><td colspan="8" class="small muted">No business admin yet</td></tr>`}${(open || !owners.length) ? staff.map(u => userRow(u, { sub: 1 })).join('') : ''}</tbody></table></div></div>`; }).join('')}`;
 }
 /* ---------------- team ---------------- */
 function vTeam(bid) {
@@ -1784,7 +1797,7 @@ function vTeam(bid) {
   const sheetsN = u => sheetsOf(bid).filter(s => sheetPermOf(u, s) !== 'none').length;
   return `<div class="ph"><div class="t"><h2>Team &amp; access</h2><p>Business admins manage everything. Managers work on every sheet and lead. Team members see the leads assigned to them plus the sheets you share. Viewers can only look.</p></div><button class="btn" data-act="sharelogin" data-id="${esc(bid)}">${ic('link')}Share login link</button><button class="btn pri" data-act="user" data-b="${esc(bid)}">${ic('plus')}Add team member</button></div>
   ${reqs.length ? `<div class="card" style="margin-bottom:12px;border-color:#fde68a"><h2 style="margin-bottom:6px">Access requests <span class="pill warn">${reqs.length}</span></h2><div class="list">${reqs.map(q => `<div class="li"><span class="avatar sm" style="--c:#6b7280">${esc(ini(uname(q.userId)))}</span><div class="tx"><b>${esc(uname(q.userId))} wants to ${q.level === 'edit' ? 'edit' : 'view'} ${esc(q.sheetId === 'master' ? 'the Master sheet' : '“' + ((SH(q.sheetId) || {}).name || 'sheet') + '”')}</b><small>${esc(rel(q.at))}${q.note ? ' · “' + esc(q.note) + '”' : ''}</small></div>${q.sheetId !== 'master' ? `<button class="btn xs" data-act="reqok" data-id="${q.id}" data-l="view">Allow view</button><button class="btn xs pri" data-act="reqok" data-id="${q.id}" data-l="edit">Allow edit</button>` : `<button class="btn xs pri" data-act="reqok" data-id="${q.id}" data-l="view">Allow</button>`}<button class="btn xs danger" data-act="reqno" data-id="${q.id}">Deny</button></div>`).join('')}</div></div>` : ''}
-  <div class="card p0"><div class="scroll"><table class="t stk"><thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Sheet access</th><th class="num">Records</th><th class="num">Open</th><th>Last sign-in</th><th>Added</th><th></th></tr></thead><tbody>${list.map(u => { const rs = S.rows.filter(r => r.owner === u.id); return `<tr><td><div class="row" style="flex-wrap:nowrap"><span class="avatar sm" style="--c:${u.role === 'owner' ? 'var(--blue)' : '#6b7280'}">${esc(ini(u.name))}</span><div><b>${esc(u.name)}</b>${u.id === S.me.id ? ' <span class="pill">you</span>' : ''}<br><small class="muted">${esc(u.email || u.phone || '')}</small></div></div></td><td><code>${esc(u.username)}</code></td><td><span class="pill ${u.role === 'owner' ? 'info' : ''}">${ROLE_N[u.role]}</span></td><td class="small">${u.role === 'owner' ? 'Everything' : u.role === 'manager' ? 'All sheets (manager)' : `${sheetsN(u)} of ${sheetsOf(bid).length} sheets${((b.masterAccess || {}).view || []).includes(u.id) ? ' + master' : ''}`}</td><td class="num">${rs.length}</td><td class="num">${rs.filter(open_).length}</td><td class="small muted">${u.lastLogin ? esc(rel(u.lastLogin)) : 'never'}</td><td class="small muted nowrap">${u.createdAt ? esc(fDT(u.createdAt)) : '—'}</td><td class="nowrap">${u.role !== 'owner' ? `<button class="btn xs" data-act="uaccess" data-id="${u.id}">Access</button>` : ''}<button class="btn xs" data-act="user" data-id="${u.id}" data-b="${esc(bid)}">Edit</button><button class="btn xs" data-act="ucred" data-id="${u.id}" title="Login ID, temporary password, sessions, block">${ic('lock')}Login</button>${u.id !== S.me.id && !u.disabled ? `<button class="btn xs pri" data-act="sendlogin" data-id="${u.id}" title="Makes a new password and opens the message to send on WhatsApp or Gmail">${ic('wa')}Send login</button>` : ''}${u.disabled ? ' <span class="pill err">blocked</span>' : u.mustChange ? ' <span class="pill warn">temp pw</span>' : ''}${u.id !== S.me.id ? `<button class="btn xs danger" data-act="deluser" data-id="${u.id}">Remove</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="8"><div class="empty">No people yet</div></td></tr>'}</tbody></table></div></div>`;
+  <div class="card p0"><div class="scroll"><table class="t stk"><thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Sheet access</th><th class="num">Records</th><th class="num">Open</th><th>Last sign-in</th><th>Added</th><th></th></tr></thead><tbody>${list.map(u => { const rs = S.rows.filter(r => r.owner === u.id); return `<tr><td><div class="row" style="flex-wrap:nowrap"><span class="avatar sm" style="--c:${u.role === 'owner' ? 'var(--blue)' : '#6b7280'}">${esc(ini(u.name))}</span><div><b>${esc(u.name)}</b>${u.id === S.me.id ? ' <span class="pill">you</span>' : ''}<br><small class="muted">${esc(u.email || u.phone || '')}</small></div></div></td><td><code>${esc(u.username)}</code></td><td><span class="pill ${u.role === 'owner' ? 'info' : ''}">${ROLE_N[u.role]}</span>${u.disabled ? ' <span class="pill err">Blocked</span>' : u.mustChange ? ' <span class="pill warn">Temp password</span>' : ''}</td><td class="small">${u.role === 'owner' ? 'Everything' : u.role === 'manager' ? 'All sheets (manager)' : `${sheetsN(u)} of ${sheetsOf(bid).length} sheets${((b.masterAccess || {}).view || []).includes(u.id) ? ' + master' : ''}`}</td><td class="num">${rs.length}</td><td class="num">${rs.filter(open_).length}</td><td class="small muted">${u.lastLogin ? esc(rel(u.lastLogin)) : 'never'}</td><td class="small muted nowrap">${u.createdAt ? esc(fDT(u.createdAt)) : '—'}</td><td class="tact"><div class="tacts">${u.role !== 'owner' ? `<button class="btn xs" data-act="uaccess" data-id="${u.id}">Access</button>` : ''}<button class="btn xs" data-act="user" data-id="${u.id}" data-b="${esc(bid)}">Edit</button><button class="btn xs" data-act="ucred" data-id="${u.id}" title="Login ID, temporary password, sessions, block">${ic('lock')}Login</button>${u.id !== S.me.id && !u.disabled ? `<button class="btn xs pri" data-act="sendlogin" data-id="${u.id}" title="Makes a new password and opens the message to send on WhatsApp or Gmail">${ic('wa')}Send login</button>` : ''}${u.id !== S.me.id ? `<button class="btn xs danger" data-act="deluser" data-id="${u.id}">Remove</button>` : ''}</div></td></tr>`; }).join('') || '<tr><td colspan="9"><div class="empty">No people yet</div></td></tr>'}</tbody></table></div></div>`;
 }
 function sheetPermOf(u, sh) { if (u.role === 'super' || (u.role === 'owner' && u.businessId === sh.businessId)) return 'edit'; const a = sh.access || {}; return (a.edit || []).includes(u.id) ? 'edit' : (a.view || []).includes(u.id) ? 'view' : 'none'; }
 function accessModal(sid) {
@@ -1923,7 +1936,7 @@ function meet(id) {
 function doneModal(id) {
   const r = RW(id); if (!r) return;
   modal('Follow-up done — ' + (r.name || ''), `<div class="form"><label class="f">Status now<select class="sel" id="dS">${STATUSES.map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="f">Next follow-up<input class="inp" type="datetime-local" id="dF" value="${inDT(q15(Date.now() + DAY))}"></label>
-   <label class="f">Sale price (if won)<input class="inp" type="number" id="dP" value="${r.price ?? ''}"></label><label class="f full">What happened?<textarea class="inp" id="dN" placeholder="Spoke to client, sending quote…"></textarea></label></div>`,
+   <label class="f">Sale price (if won)<input class="inp" type="number" id="dP" value="${r.price ?? ''}" ${CAN(r.businessId, 'fin.editDeal') ? '' : 'disabled title="You do not have permission to edit the deal value"'}></label><label class="f full">What happened?<textarea class="inp" id="dN" placeholder="Spoke to client, sending quote…"></textarea></label></div>`,
     `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savedone" data-id="${r.id}">Save</button>`);
 }
 // find a phone number for a row: the Phone column first, then any cell that looks like a phone number
@@ -2088,7 +2101,7 @@ const A = {
   bulkfu: el => { const ids = UI.sel.size ? [...UI.sel] : rngRowIds(); if (!ids.length) return toast('Tick rows first'); closePop(); const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(10, 0, 0, 0); const fu = el.dataset.v === '1' ? t.getTime() : el.dataset.v === '0' ? null : +el.dataset.v;
     run(async () => { const r = await batchU({ ids, action: 'update', patch: { followUp: fu } }); r.rows.forEach(putRow); softRender(); }, fu ? `${ids.length} added to follow-ups · ${fT(fu)}` : 'Follow-up removed'); },
   ctxfu: () => { const ids = UI.sel.size ? [...UI.sel] : rngRowIds(); const n = ids.length, now = new Date(), at = (d, h) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(h, 0, 0, 0); return x.getTime(); };
-    popMenu(UI.popAnchor || $('.gs'), `<div class="mh small muted">Follow-up for ${n} record${n > 1 ? 's' : ''}</div>` + pi('bulkfu', 'In 1 hour', { v: Date.now() + HR }) + pi('bulkfu', 'Today 6 pm', { v: at(0, 18) }) + pi('bulkfu', 'Tomorrow 10 am', { v: 1 }) + pi('bulkfu', 'In 3 days', { v: at(3, 10) }) + pi('bulkfu', 'Next week', { v: at(7, 10) }) + pi('ctxfupick', 'Pick date & time…') + '<hr>' + pi('bulkfu', 'Remove follow-up', { v: 0 })); },
+    popMenu(UI.popAnchor || $('.gs'), `<div class="mh small muted">Follow-up for ${n} record${n > 1 ? 's' : ''}</div>` + pi('bulkfu', 'In 1 hour', { v: Date.now() + HR }) + pi('bulkfu', 'Today 6 pm', { v: at(0, 18) }) + pi('bulkfu', 'Tomorrow 10 am', { v: 1 }) + pi('bulkfu', 'In 3 days', { v: at(3, 10) }) + pi('bulkfu', 'Next week', { v: at(7, 10) }) + pi('ctxfupick', 'Pick date & time…') + (ids.some(id => CAN((RW(id) || {}).businessId, 'fu.delete')) ? '<hr>' + pi('bulkfu', 'Remove follow-up', { v: 0 }) : '')); },
   ctxfupick: () => { closePop(); modal('Set follow-up', `<label class="f">Date & time<input class="inp" type="datetime-local" id="cfu"></label>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="docfu">Save</button>`); },
   docfu: () => { const t = pDT(v('cfu')); if (!t) return toast('Pick a date and time', '', 1); closeModal(); A.bulkfu({ dataset: { v: t } }); },
   ctxtick: () => { closePop(); rngRowIds().forEach(id => UI.sel.add(id)); softRender(); },
@@ -2557,6 +2570,10 @@ document.addEventListener('keydown', e => {
   }
   if (t && t.id === 'fx' && e.key === 'Enter') { e.preventDefault(); const td = curTd(); if (td && !t.readOnly) { const r = RW(td.parentElement.dataset.rid), c = UI.cols[td.dataset.k]; saveCell(r, c, t.value).then(() => moveSel(1, 0)); } return; }
   if (e.key === 'Escape') { if (UI.popEl) return closePop(); if (!$('#modal').hidden) return closeModal(); if (UI.menu) { UI.menu = null; return render(); } if (UI.fs) { UI.fs = false; return render(); } }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c' && !inField && !UI.editing && $('.gs') && $('#modal').hidden && !String(getSelection())) {
+    if (UI.sel.size) { e.preventDefault(); return copyRows(); }
+    if (UI.anchor) { e.preventDefault(); return copyRange(); }
+  }
   if (UI.anchor && !inField && $('#modal').hidden && curTd()) {
     const td = curTd(), mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key], ctrl = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
     if (mv && e.altKey && mv[1]) { e.preventDefault(); const ci = UI.anchor.ci, to = ci + mv[1]; if (to >= 0 && to < UI.dcols.length) moveColumn(ci, to); return; }
@@ -2594,9 +2611,9 @@ document.addEventListener('mousedown', e => {
   if (t.classList.contains('fh')) { e.preventDefault(); DR = { type: 'fill', to: UI.rng ? UI.rng.r2 : 0 }; return; }
   if (t.classList.contains('rzr')) { e.preventDefault(); const tr = t.closest('tr'); DR = { type: 'rh', tr, y: e.clientY, h: tr.offsetHeight }; document.body.classList.add('rowsizing'); return; }
   const th = t.closest('.gs tr.lt th.lc');
-  if (th) { e.preventDefault(); if (UI.editing) commitEdit(); DR = { type: 'col', ci: +th.dataset.ci, x: e.clientX, shift: e.shiftKey, moved: false }; return; }
+  if (th) { e.preventDefault(); gridFocus(); if (UI.editing) commitEdit(); DR = { type: 'col', ci: +th.dataset.ci, x: e.clientX, shift: e.shiftKey, moved: false }; return; }
   const rn = t.closest('.gs .rnum2') || t.closest('.gs tbody td.rn');
-  if (rn) { e.preventDefault(); if (UI.editing) commitEdit(); const id = rn.closest('tr').dataset.rid, ri = UI.vrows.indexOf(id), ctrl = e.ctrlKey || e.metaKey;
+  if (rn) { e.preventDefault(); gridFocus(); if (UI.editing) commitEdit(); const id = rn.closest('tr').dataset.rid, ri = UI.vrows.indexOf(id), ctrl = e.ctrlKey || e.metaKey;
     if (e.shiftKey && UI.selAnchor != null) { if (!ctrl) UI.sel.clear(); rowRange(UI.selAnchor, ri).forEach(x => UI.sel.add(x)); DR = { type: 'rowsel', start: UI.selAnchor, base: new Set(UI.sel) }; }
     else if (ctrl) { UI.sel.has(id) ? UI.sel.delete(id) : UI.sel.add(id); UI.selAnchor = ri; DR = { type: 'rowsel', start: ri, base: new Set(UI.sel), noDrag: true }; }
     else if (UI.sel.has(id)) { UI.selAnchor = ri; DR = { type: 'rowmove', ri, y: e.clientY, id, moved: false }; }
@@ -2604,7 +2621,7 @@ document.addEventListener('mousedown', e => {
     paintRowSel(); return; }
   const td = t.closest('.gs td.c');
   if (td && !td.classList.contains('editing') && !t.closest('button,input,a,select,textarea')) {
-    if (UI.editing) commitEdit();
+    gridFocus(); if (UI.editing) commitEdit();
     if (!td.dataset.k || td.dataset.k === 'act' || td.dataset.k === 'color') return;
     // clicking a dropdown chip inside a multi-cell selection keeps the selection, so the pick fills every selected cell
     if (!e.shiftKey && t.closest('.chip2') && UI.rng && (UI.rng.r1 !== UI.rng.r2 || UI.rng.c1 !== UI.rng.c2)) { const p = cellPos(td); if (p.ri >= UI.rng.r1 && p.ri <= UI.rng.r2 && p.ci >= UI.rng.c1 && p.ci <= UI.rng.c2) { e.preventDefault(); return; } }
@@ -3499,6 +3516,7 @@ Object.assign(A, {
    business configuration, saved views. Every figure here comes from the server; the
    browser only shows it (and can never grant itself a permission).
    ===================================================================================== */
+const canAsg = bid => canManage(bid) || CAN(bid, 'lead.assign');
 const CAN = (bid, k) => !!(((S && S.can) || {})[bid] || {})[k];
 const CFGD = { status: ['New', 'Contacted', 'Interested', 'Meeting set', 'Negotiation', 'Won', 'Lost', 'Junk', 'Repeated'], prio: ['Hot', 'Warm', 'Cold'], apptStatus: ['Scheduled', 'Confirmed', 'Completed', 'Cancelled', 'Rescheduled', 'No show'], apptOutcome: ['Interested', 'Not interested', 'Follow-up required', 'Converted', 'Reschedule required', 'Pending decision'], meetType: ['In person', 'Phone call', 'Video call', 'Site visit'], convType: ['New client'], lostReason: [], fuType: ['General follow-up'], commission: { rate: 10, apptShare: 30, fallback: 'conv', approval: true }, notify: {} };
 const CFG = bid => ((S && S.cfg) || {})[bid] || CFGD;
@@ -3671,7 +3689,7 @@ function vAppts(b) {
   return `<div class="kpis"><div class="kpi"><small>Today</small><b>${num(k.today)}</b></div><div class="kpi"><small>Upcoming</small><b>${num(k.up)}</b></div><div class="kpi ok"><small>Completed</small><b>${num(k.done)}</b><span>${all.length ? Math.round(k.done / all.length * 100) + '% of all' : ''}</span></div><div class="kpi ${k.miss ? 'warn' : ''}"><small>Cancelled / no-show</small><b>${num(k.miss)}</b></div></div>
    <div class="ph"><div class="t"><p>Every appointment, who arranged it and how it went. Open a lead to arrange a new one.</p></div><div class="row">
     <div class="seg" role="group"><button class="${view === 'cards' ? 'on' : ''}" data-act="apview" data-v="cards">${ic('n_biz')}Cards</button><button class="${view === 'list' ? 'on' : ''}" data-act="apview" data-v="list">${ic('menu')}List</button><button class="${view === 'cal' ? 'on' : ''}" data-act="apview" data-v="cal">${ic('n_cal')}Calendar</button></div>
-    <input class="inp sm search" type="search" placeholder="Search lead, person, place…" data-act="apq" value="${esc(f.q)}" aria-label="Search appointments">
+    <input class="inp sm search" type="search" placeholder="Search appointments…" data-act="apq" value="${esc(f.q)}" aria-label="Search appointments">
     <select class="sel" data-act="apf" data-v="w">${[['up', 'Upcoming'], ['today', 'Today'], ['past', 'Past'], ['all', 'All dates']].map(([x, l]) => `<option value="${x}" ${f.w === x ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <select class="sel" data-act="apf" data-v="st"><option value="">Any status</option>${opts(CFG(b.id).apptStatus, f.st)}</select>
     <select class="sel" data-act="apf" data-v="by"><option value="">Anyone</option>${people(b.id).map(u => `<option value="${esc(u.id)}" ${f.by === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div></div>
@@ -3970,7 +3988,7 @@ function vEmp(b) {
       ${open ? `<div class="eacols"><div class="row small" style="margin:6px 0"><span class="muted">Set all columns:</span>${EA_LVL.map(([k, l]) => `<button class="btn xs" data-act="eaall" data-id="${s.id}" data-v="${k}" ${ro && k === 'edit' ? 'disabled' : ''}>${l}</button>`).join('')}<button class="btn xs" data-act="eaall" data-id="${s.id}" data-v="">Role default</button></div>
        <table class="t tbl eact"><thead><tr><th>Column</th>${EA_LVL.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${cols.map(([k, l]) => { const cur = E.cols[s.id][k], d = eaColDef(s, k, t.role), v2 = cur || d, eff2 = ro && v2 === 'edit' ? 'view' : v2; return `<tr><td>${esc(l)}${['price', 'budget'].includes(k) ? ' <small class="muted">(also needs Finance permission)</small>' : ''}</td>${EA_LVL.map(([x]) => `<td><input type="radio" name="ea-${s.id}-${esc(k)}" data-act="eacol" data-id="${s.id}" data-k="${esc(k)}" value="${x}" ${eff2 === x ? 'checked' : ''} ${(ro && x === 'edit') || (k === 'name' && x === 'hide') ? 'disabled' : ''} aria-label="${esc(l)} ${x}"></td>`).join('')}<td>${cur ? `<button class="lnk small" data-act="eacoldef" data-id="${s.id}" data-k="${esc(k)}">custom · reset</button>` : '<small class="muted">default</small>'}</td></tr>`; }).join('')}</tbody></table></div>` : ''}</div>`;
   }).join('');
-  return `<div class="card stack"><div class="row"><label class="f" style="min-width:280px;margin:0">Employee<select class="sel" data-act="eawho">${mem.map(u => `<option value="${esc(u.id)}" ${u.id === uid ? 'selected' : ''}>${esc(u.name)} · ${esc(ROLE_N[u.role])}</option>`).join('')}</select></label><span class="hint" style="flex:1">Choose what <b>${esc(t.name)}</b> can do with rows, which sheets they open, and which columns they can see or edit. Changes are checked on the server.</span>${(() => { const pk = o => JSON.stringify([o.perms, o.sheets, o.cols]), dirty = pk(E) !== pk(eaLoad(b, uid)); /* strong colour only when something changed */ return `${dirty ? '<span class="small" style="color:#dc2626;font-weight:600;align-self:center">● Unsaved changes</span>' : ''}<button class="btn" data-act="eareset" ${dirty ? '' : 'disabled'}>Discard</button><button class="btn ${dirty ? 'pri' : ''}" data-act="easave" data-id="${b.id}" ${dirty ? '' : 'disabled title="Nothing changed yet"'}>Save access for ${esc(t.name.split(' ')[0])}</button>`; })()}</div>
+  return `<div class="card stack"><div class="row eawho"><label class="f" style="min-width:280px;margin:0">Employee<select class="sel" data-act="eawho">${mem.map(u => `<option value="${esc(u.id)}" ${u.id === uid ? 'selected' : ''}>${esc(u.name)} · ${esc(ROLE_N[u.role])}</option>`).join('')}</select></label><span class="hint" style="flex:1">Choose what <b>${esc(t.name)}</b> can do with rows, which sheets they open, and which columns they can see or edit. Changes are checked on the server.</span>${(() => { const pk = o => JSON.stringify([o.perms, o.sheets, o.cols]), dirty = pk(E) !== pk(eaLoad(b, uid)); /* strong colour only when something changed */ return `${dirty ? '<span class="small" style="color:#dc2626;font-weight:600;align-self:center">● Unsaved changes</span>' : ''}<button class="btn" data-act="eareset" ${dirty ? '' : 'disabled'}>Discard</button><button class="btn ${dirty ? 'pri' : ''}" data-act="easave" data-id="${b.id}" ${dirty ? '' : 'disabled title="Nothing changed yet"'}>Save access for ${esc(t.name.split(' ')[0])}</button>`; })()}</div>
    ${ro ? '<div class="alert info" style="margin:0">Viewer accounts are read-only: they can be given view access, never add, edit or delete.</div>' : ''}</div>
    <div class="ea2"><div class="card"><div class="ch"><h2>${ic('n_perm')}What they can do</h2></div><div class="eaacts">${acts}</div></div>
    <div class="card"><div class="ch"><h2>${ic('n_sheet')}Sheets &amp; columns</h2><span class="sp"></span><small class="muted">Open a sheet to set each column</small></div>${sheets || '<div class="empty">No sheets yet</div>'}</div></div>`;
@@ -4472,7 +4490,7 @@ function fuBoard(groups, bid, now) {
   const mode = UI.fu.mode || 'cards', all = groups.flatMap(([, g]) => g), sel = UI.fuSel; [...sel].forEach(id => { if (!all.some(r => r.id === id)) sel.delete(id); });
   const canDelAny = all.some(r => canDelRow(r)), done = UI.fu.show === 'done';
   const bar = `<div class="fubar card"><label class="row small" style="gap:6px"><input type="checkbox" data-act="fuselall" ${all.length && sel.size === all.length ? 'checked' : ''} aria-label="Select all follow-ups">${sel.size ? `<b>${sel.size} selected</b>` : 'Select all'}</label>
-    ${sel.size ? `<span class="sp0"></span>${done ? '' : `<button class="btn xs pri" data-act="fubulk" data-v="done">✓ Mark done</button><button class="btn xs" data-act="fubulk" data-v="snz:60">+1 hour</button><button class="btn xs" data-act="fubulk" data-v="snz:1440">+1 day</button><button class="btn xs" data-act="fubulk" data-v="resched">Reschedule…</button>`}<button class="btn xs pri" data-act="fuedit">✎ Edit selected…</button><button class="btn xs" data-act="fubulk" data-v="clear">Remove follow-up</button>${canDelAny ? `<button class="btn xs danger" data-act="fubulk" data-v="del">Delete leads</button>` : ''}<button class="btn xs ghost" data-act="fuselnone">Clear selection</button>` : ''}
+    ${sel.size ? `<span class="sp0"></span>${done ? '' : `<button class="btn xs pri" data-act="fubulk" data-v="done">✓ Mark done</button><button class="btn xs" data-act="fubulk" data-v="snz:60">+1 hour</button><button class="btn xs" data-act="fubulk" data-v="snz:1440">+1 day</button><button class="btn xs" data-act="fubulk" data-v="resched">Reschedule…</button>`}<button class="btn xs pri" data-act="fuedit">✎ Edit selected…</button>${bid && !CAN(bid, 'fu.delete') ? '' : '<button class="btn xs" data-act="fubulk" data-v="clear">Remove follow-up</button>'}${canDelAny ? `<button class="btn xs danger" data-act="fubulk" data-v="del">Delete leads</button>` : ''}<button class="btn xs ghost" data-act="fuselnone">Clear selection</button>` : ''}
     <span class="sp"></span><button class="btn xs icon" data-act="ctxundo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button class="btn xs icon" data-act="ctxredo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button><div class="seg" role="group" aria-label="Layout"><button class="${mode === 'rows' ? 'on' : ''}" data-act="fumode" data-v="rows">Records</button><button class="${mode === 'cards' ? 'on' : ''}" data-act="fumode" data-v="cards">Cards</button></div></div>`;
   if (!all.length) return bar + '<div class="card"><div class="empty">No follow-ups scheduled</div></div>';
   const ini = r => esc(String(r.name || r.phone || '?').replace(/^[~\s]+/, '').slice(0, 1).toUpperCase() || '?');
@@ -4489,7 +4507,7 @@ function fuBoard(groups, bid, now) {
       ${r.fuDone ? `<div class="fc2a"><button class="btn xs" data-act="open" data-id="${r.id}" style="grid-column:1/-1">Open record</button></div>` : `<div class="fc2a"><button class="btn xs pri" data-act="done" data-id="${r.id}">✓ Done</button><button class="btn xs" data-act="snooze" data-id="${r.id}" data-v="30">+30 min</button><button class="btn xs" data-act="snooze" data-id="${r.id}" data-v="1440">+1 day</button><button class="btn xs" data-act="meet" data-id="${r.id}">Meeting</button><button class="btn xs" data-act="open" data-id="${r.id}">Open</button></div>`}</div>`; };
   const ownOpts = bid => assignable(bid).filter(u => u.role !== 'viewer');
   const opt = (list, cur) => list.map(x => `<option value="${esc(x[0])}" ${String(x[0]) === String(cur ?? '') ? 'selected' : ''}>${esc(x[1])}</option>`).join('');
-  const row = r => { const ed = canEdit(r), over = r.followUp < now && !r.fuDone, asg = canWork(r.businessId) && CAN(r.businessId, 'lead.assign') || canManage(r.businessId);
+  const row = r => { const ed = canEdit(r), over = r.followUp < now && !r.fuDone, asg = canAsg(r.businessId);
     return `<div class="fr2 ${over ? 'over' : r.followUp < now + 30 * MIN && !r.fuDone ? 'soon' : ''} ${sel.has(r.id) ? 'picked' : ''}" data-rid="${r.id}">
      <input type="checkbox" class="fck2" data-act="fusel" data-id="${r.id}" ${sel.has(r.id) ? 'checked' : ''} aria-label="Select ${esc(r.name || 'lead')}">
      <div class="fr2w">${tile(r.followUp)}<div class="fwhen"><b>${esc(fT(r.followUp))}</b>${r.fuDone ? '<span class="fpill ok">Done</span>' : `<span class="fpill futimer" data-due="${r.followUp}">${esc(fuLeft(r.followUp))}</span>`}</div></div>
@@ -4519,7 +4537,7 @@ A.fuedit = () => { const n = UI.fuSel.size; if (!n) return; const any = S.rows.f
   modal(`Edit ${n} selected record${n > 1 ? 's' : ''}`, `<p class="hint" style="margin-top:0">Only the fields you change are written. You can undo with Ctrl+Z.</p><div class="form">
    <label class="f">Status<select class="sel" id="feS">${keep}${STATUSES.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
    <label class="f">Priority<select class="sel" id="feP">${keep}${PRIOS.map(x => `<option>${esc(x)}</option>`).join('')}</select></label>
-   ${bid && (canManage(bid) || (canWork(bid) && CAN(bid, 'lead.assign'))) ? `<label class="f">POC<select class="sel" id="feO">${keep}<option value="-">Unassigned</option>${assignable(bid).filter(u => u.role !== 'viewer').map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>` : ''}
+   ${bid && canAsg(bid) ? `<label class="f">POC<select class="sel" id="feO">${keep}<option value="-">Unassigned</option>${assignable(bid).filter(u => u.role !== 'viewer').map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>` : ''}
    <label class="f">Next follow-up<input class="inp" type="datetime-local" id="feF"></label>
    <label class="f full">Notes<select class="sel" id="feNm"><option value="">— leave as is —</option><option value="add">Add to the end of the notes</option><option value="set">Replace the notes</option></select><input class="inp" id="feN" placeholder="Note text" style="margin-top:6px"></label>
    <label class="f full row" style="gap:6px"><input type="checkbox" id="feD">Also mark these follow-ups done</label></div>`,
@@ -4779,7 +4797,7 @@ A.selallrows = el => { const sc = UI.scopes[el.dataset.g]; const ids = gfilter(s
 const selRows = () => S.rows.filter(r => UI.sel.has(r.id));
 function selPanel(sc) {
   const rows = selRows(), n = rows.length, bids = new Set(rows.map(r => r.businessId)), bid = bids.size === 1 ? [...bids][0] : '';
-  const ed = rows.some(r => canEdit(r)), asg = bid && (canManage(bid) || (canWork(bid) && CAN(bid, 'lead.assign'))), mv = bid && (canWork(bid) || CAN(bid, 'lead.bulk')), del = bid ? canManage(bid) : isSuper();
+  const ed = rows.some(r => canEdit(r)), asg = bid && canAsg(bid), mv = bid && (canWork(bid) || CAN(bid, 'lead.bulk')), del = bid ? canManage(bid) : isSuper();
   const one = (k) => { const v = new Set(rows.map(r => r[k] || '')); return v.size === 1 ? [...v][0] : null; };
   const st = one('status'), pr = one('priority'), ow = one('owner'), col = one('color'), sh = one('sheetId');
   const total = gfilter(sc).length;
@@ -4790,7 +4808,7 @@ function selPanel(sc) {
    ${ed ? `<div class="sps"><div class="spl">Status</div><div class="spg">${STATUSES.map(x => chip('spset', x, esc(x), st === x, 'data-k="status"')).join('')}</div></div>
    <div class="sps"><div class="spl">Priority</div><div class="spg">${PRIOS.map(x => chip('spset', x, esc(x), pr === x, 'data-k="priority"')).join('')}</div></div>` : ''}
    ${ed && asg ? `<div class="sps"><div class="spl">Assign to</div><select class="sel sm spsel" data-k="owner" aria-label="Assign to"><option value="" ${ow === null ? 'selected' : ''} disabled>${ow === null ? 'Mixed — choose…' : 'Choose…'}</option><option value="-" ${ow === '' ? 'selected' : ''}>Unassigned</option>${assignable(bid).filter(u => u.role !== 'viewer').map(u => `<option value="${u.id}" ${ow === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div>` : ''}
-   ${ed && (CAN(bid, 'fu.edit') || canWork(bid)) ? `<div class="sps"><div class="spl">Follow-up</div><div class="spg">${chip('spfu', 'h1', 'In 1 hour')}${chip('spfu', 'tm', 'Tomorrow 10am')}${chip('spfu', 'd3', 'In 3 days')}${chip('spfu', 'w1', 'Next week')}${chip('spfu', 'x', 'Remove')}</div><input class="inp sm spdt" type="datetime-local" aria-label="Pick a date and time"></div>` : ''}
+   ${ed && (CAN(bid, 'fu.edit') || canWork(bid)) ? `<div class="sps"><div class="spl">Follow-up</div><div class="spg">${chip('spfu', 'h1', 'In 1 hour')}${chip('spfu', 'tm', 'Tomorrow 10am')}${chip('spfu', 'd3', 'In 3 days')}${chip('spfu', 'w1', 'Next week')}${CAN(bid, 'fu.delete') ? chip('spfu', 'x', 'Remove') : ''}</div><input class="inp sm spdt" type="datetime-local" aria-label="Pick a date and time"></div>` : ''}
    ${ed && bid ? `<div class="sps"><div class="spl">Colour</div><div class="spg">${colorsOf(bid).map(c => `<button class="spc spcol ${col === c ? 'on' : ''}" data-act="spcolor" data-v="${c}" title="${esc(labelsOf(bid)[c] || LABELS[c] || c)}"><i class="cd" style="--c:var(--c-${c})"></i>${esc(labelsOf(bid)[c] || LABELS[c] || c)}</button>`).join('')}${chip('spcolor', '', '✕ None', col === '')}</div></div>` : ''}
    ${mv ? `<div class="sps"><div class="spl">Move to sheet</div><select class="sel sm spsel" data-k="sheetId" aria-label="Move to sheet"><option value="" selected disabled>${sh ? 'Choose a sheet…' : 'Choose…'}</option>${sheetsOf(bid).filter(x => x.id !== sh).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>` : ''}
    ${ed && sc.sid !== 'master' ? `<div class="sps"><div class="spl">Rows</div><div class="spg">${chip('spins', 'up', 'Insert row above')}${chip('spins', 'down', 'Insert row below')}${chip('spclr', '', 'Clear contents')}</div><div class="small muted" style="margin-top:6px">Drag a selected row number to move the rows.</div></div>` : ''}
@@ -4820,13 +4838,13 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && UI.sel && 
 document.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey) || !$('.gs') || UI.editing || !$('#modal').hidden) return; const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return; if (UI.anchor && curTd()) return; const k = e.key.toLowerCase(); if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoRedo(false); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); undoRedo(true); } });
 // right-click on selected rows (or on a row number): the same actions in a pop-up
 function selMenu(x, y) {
-  const rows = selRows(), n = rows.length, bid = (rows[0] || {}).businessId, ed = rows.some(r => canEdit(r)), asg = bid && (canManage(bid) || (canWork(bid) && CAN(bid, 'lead.assign'))), del = bid ? canManage(bid) : isSuper();
+  const rows = selRows(), n = rows.length, bid = (rows[0] || {}).businessId, ed = rows.some(r => canEdit(r)), asg = bid && canAsg(bid), del = bid ? canManage(bid) : isSuper();
   const sub = (title, items) => `<div class="mh small muted">${title}</div><div class="pmrow">${items}</div>`;
   const b = (act, v, label, k) => `<button class="mi pmc" data-act="${act}" data-v="${esc(v)}" ${k ? `data-k="${k}"` : ''}>${label}</button>`;
   UI.popAnchor = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y }) };
   popMenu(UI.popAnchor, `<div class="mh"><b>${n} row${n > 1 ? 's' : ''} selected</b></div>` + pi('spcopy', 'Copy rows  <span class="kb">Ctrl+C</span>') + (pperm('export') ? pi('spexport', 'Export to CSV') : '') +
     (ed ? sub('Status', STATUSES.map(s2 => b('spset', s2, esc(s2), 'status')).join('')) + sub('Priority', PRIOS.map(s2 => b('spset', s2, esc(s2), 'priority')).join('')) +
-      sub('Follow-up', b('spfu', 'h1', 'In 1 hour') + b('spfu', 'tm', 'Tomorrow 10am') + b('spfu', 'd3', 'In 3 days') + b('spfu', 'x', 'Remove')) +
+      sub('Follow-up', b('spfu', 'h1', 'In 1 hour') + b('spfu', 'tm', 'Tomorrow 10am') + b('spfu', 'd3', 'In 3 days') + (CAN(bid, 'fu.delete') ? b('spfu', 'x', 'Remove') : '')) +
       (bid ? sub('Colour', colorsOf(bid).map(c => `<button class="mi pmc" data-act="spcolor" data-v="${c}"><i class="cd" style="--c:var(--c-${c})"></i>${esc(labelsOf(bid)[c] || LABELS[c] || c)}</button>`).join('') + b('spcolor', '', '✕ None')) : '') +
       (asg ? sub('Assign to', assignable(bid).filter(u => u.role !== 'viewer').slice(0, 12).map(u => b('spown', u.id, esc(u.name))).join('') + b('spown', '-', 'Unassigned')) : '') : '<div class="mh small muted">View only</div>') +
     (ed && UI.scopes[UI.curScope] && UI.scopes[UI.curScope].sid !== 'master' ? '<hr>' + pi('spins', 'Insert row above', { v: 'up' }) + pi('spins', 'Insert row below', { v: 'down' }) + pi('spclr', 'Clear contents (keep rows)') : '') +
@@ -5136,7 +5154,7 @@ function wkAdmin(b, D, d, td) {
     pt('late') ? `<div class="alert err"><b>${num(pt('late'))} new lead${pt('late') > 1 ? 's' : ''} not called for over ${hrs(cfg.newH)}</b><br><small>${who('late')}</small></div>` : '',
     pt('overdue') ? `<div class="alert warn"><b>${num(pt('overdue'))} overdue follow-up${pt('overdue') > 1 ? 's' : ''}</b><br><small>${who('overdue')}</small></div>` : '',
     D.unassigned ? `<div class="alert warn"><b>${num(D.unassigned)} open lead${D.unassigned > 1 ? 's' : ''} not assigned to anyone</b> <button class="btn xs" data-go="/b/${b.id}/master">Open master sheet</button></div>` : '',
-    idle.length ? `<div class="alert info"><b>No activity for over ${hrs(cfg.idleH)}:</b> ${idle.map(p => esc(p.name) + (p.last ? ' (last ' + hhmm(p.last) + ')' : ' (nothing today)')).join(' · ')}</div>` : ''].join('') : '';
+    idle.length ? `<div class="alert warn"><b>No activity for over ${hrs(cfg.idleH)}:</b> ${idle.map(p => esc(p.name) + (p.last ? ' (last ' + hhmm(p.last) + ')' : ' (nothing today)')).join(' · ')}</div>` : ''].join('') : '';
   const st = p => !D.today ? '' : p.last && now - p.last <= cfg.idleH * HR ? '<span class="pill ok">Active</span>' : p.last ? '<span class="pill">Idle</span>' : '<span class="pill">Not started</span>';
   const pc = (p, k, bad) => { const v = (p.pend || {})[k]; return v == null ? '<span class="muted">—</span>' : v ? `<b style="color:${bad ? 'var(--red,#dc2626)' : 'inherit'}">${num(v)}</b>` : '0'; };
   const prev = new Date(Date.parse(d + 'T12:00:00Z') - DAY).toISOString().slice(0, 10), next = new Date(Date.parse(d + 'T12:00:00Z') + DAY).toISOString().slice(0, 10);
