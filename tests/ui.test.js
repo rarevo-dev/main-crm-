@@ -9,7 +9,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   const page = async (vw, vh) => { const c = await b.newContext({ viewport: { width: vw || 1366, height: vh || 768 } }); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); return p; };
   // 1. login page flow: pick business, sign in as manager
   let p = await page();
-  await p.goto(BASE + '/'); await p.waitForSelector('#lgB');
+  await p.goto(BASE + '/#/login'); await p.waitForSelector('#lgB');
   await p.selectOption('#lgB', db.businesses[0].slug); await p.selectOption('#lgK', 'manager');
   await p.fill('#lgE', 'varrun-bags.maya'); await p.fill('#lgP', 'wrong-pass'); await p.click('#lgGo'); await p.waitForTimeout(500);
   ok(/Wrong login/.test(await p.textContent('#lgErr')), 'wrong password message');

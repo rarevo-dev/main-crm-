@@ -8,7 +8,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--no-sandbox'] });
   const errs = [];
   const login = async (user) => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
-    await p.goto(BASE + '/'); await p.waitForSelector('#lgE'); if (await p.$('#lgB')) await p.selectOption('#lgB', db.businesses[0].slug); await p.fill('#lgE', user); await p.fill('#lgP', 'pass1234'); await p.click('#lgGo'); await p.waitForSelector('.sb .sbi'); return p; };
+    await p.goto(BASE + '/#/login'); await p.waitForSelector('#lgE'); if (await p.$('#lgB')) await p.selectOption('#lgB', db.businesses[0].slug); await p.fill('#lgE', user); await p.fill('#lgP', 'pass1234'); await p.click('#lgGo'); await p.waitForSelector('.sb .sbi'); return p; };
   const p = await login('varrun-bags.admin');
   ok(await p.$('.sb [data-tip="Connect to master"]'), 'business admin sees Source sheets in the sidebar');
   await p.click('.sb [data-tip="Connect to master"]'); await p.waitForSelector('[data-act="import"]');

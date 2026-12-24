@@ -15,7 +15,7 @@ const MAX = +process.env.MAX || 70;
     p.on('pageerror', e => problems.push(`[${login}] JS error on ${where}: ${e.message}`));
     p.on('dialog', d => d.dismiss());
     p.on('response', r => { if (r.status() >= 500) problems.push(`[${login}] HTTP ${r.status()} ${r.url().replace(BASE, '')} on ${where}`); });
-    await p.goto(BASE + '/'); await p.waitForSelector('#lgE');
+    await p.goto(BASE + '/#/login'); await p.waitForSelector('#lgE');
     await p.evaluate(async ([l, w]) => { await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: l, password: w }) }); }, [login, pw]);
     await p.goto(BASE + '/'); await p.waitForSelector('.sb .sbi', { timeout: 10000 });
     // super admin: open the first business so business pages are listed

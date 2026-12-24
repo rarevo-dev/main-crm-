@@ -7,7 +7,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
 (async () => {
   const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ['--no-sandbox'] }); const errs = [];
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
-  await p.goto(BASE + '/'); await p.waitForSelector('#lgE'); await p.evaluate(async () => { await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'varrun-bags.admin', password: 'pass1234' }) }); });
+  await p.goto(BASE + '/#/login'); await p.waitForSelector('#lgE'); await p.evaluate(async () => { await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'varrun-bags.admin', password: 'pass1234' }) }); });
   await p.goto(BASE + '/'); await p.waitForSelector('.sb .sbi');
   const csv = path.join(DATA, 'client-leads.csv');
   fs.writeFileSync(csv, 'Date,Number,Name,Business Name,Type,Assignee,Comment\n2026-10-08,863 924 8394,Arja Vara Prasad,,Website,Sam Staff,asked to call back\n2026-10-15,98499 28274,Naveen Reddy,,Both,Sam Staff,Intrested\n');

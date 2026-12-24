@@ -4,7 +4,8 @@
 // reload / refresh always opens at the top of the page (the browser must not jump back down to where it was)
 try { history.scrollRestoration = 'manual'; } catch (e) {}
 const toTop = () => { const e = document.scrollingElement; if (e) e.scrollTop = 0; document.querySelectorAll('main,.bmain').forEach(m => { m.scrollTop = 0; }); document.querySelectorAll('.sheetwrap').forEach(w => { w.scrollTop = 0; }); };
-window.addEventListener('load', () => { toTop(); setTimeout(toTop, 300); setTimeout(toTop, 1200); });
+let touched = false; ['pointerdown', 'wheel', 'keydown', 'touchstart'].forEach(e => window.addEventListener(e, () => { touched = true; }, { capture: true, passive: true, once: true })); // never pull the page back once someone is using it
+window.addEventListener('load', () => { const t = () => { if (!touched) toTop(); }; t(); setTimeout(t, 300); setTimeout(t, 1200); });
 window.addEventListener('pageshow', toTop);
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -61,7 +62,7 @@ async function api(m, p, b) {
   if (MODE === 'demo') { const r = await window.RDemo.handle(m, p, b || {}); if (r.status >= 400) throw new Error(r.body.error || 'Error'); return r.body; }
   const res = await fetch('/api' + p, { method: m, headers: b ? { 'Content-Type': 'application/json' } : {}, body: b ? JSON.stringify(b) : undefined, credentials: 'same-origin' });
   let j = {}; try { j = await res.json(); } catch (e) {}
-  if (res.status === 401 && p !== '/login') { cacheClear(); S = null; renderLogin(); throw new Error('Please sign in'); }
+  if (res.status === 401 && p !== '/login') { cacheClear(); if (S) UI.wasIn = true; S = null; renderLogin(); throw new Error('Please sign in'); }
   if (!res.ok) throw new Error(j.error || 'Request failed (' + res.status + ')');
   return j;
 }
@@ -215,7 +216,7 @@ function parse() {
 }
 let R = parse();
 function go(path) { if (location.hash === '#' + path) { R = parse(); render(); } else location.hash = path; }
-window.addEventListener('hashchange', () => { const fm = (location.hash || '').match(/^#\/f\/([\w-]+)/); if (fm) return renderPublicForm(fm[1]); if (!S) { if (MODE === 'server') renderLogin(); return; } R = parse(); UI.sel.clear(); UI.menu = null; render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { const fm = (location.hash || '').match(/^#\/f\/([\w-]+)/); if (fm) return renderPublicForm(fm[1]); if (!S) { if (MODE === 'server' && !UI.signing) renderLogin(); return; } R = parse(); UI.sel.clear(); UI.menu = null; render(); window.scrollTo(0, 0); });
 
 /* ---------------- shell ---------------- */
 function dueRows() { const e = sod(Date.now()) + DAY, hb = homeBiz(); return S.rows.filter(r => r.followUp && r.followUp < e && canEdit(r) && (!hb || r.businessId === hb)).sort((a, b) => a.followUp - b.followUp); }
@@ -408,23 +409,33 @@ function vHome() {
   const fu = S.rows.filter(r => r.followUp && !r.fuDone), over = fu.filter(r => r.followUp < now);
   const st = (n, l, sub, cls, go, act) => `<div class="kpi ${cls || ''}" ${go ? `data-go="${go}" style="cursor:pointer"` : act ? `data-act="homef" data-v="${act}" style="cursor:pointer"` : ''}><small>${l}</small><b>${n}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const bad = list.filter(b => (b.rarevo && b.rarevo.status === 'error') || (b.meta && b.meta.status === 'error'));
-  const stats = sup ? `<div class="sgrid">
-     ${st(num(X.businesses ?? list.length), 'Businesses', '', '', '', 'all')}${st(num(X.active ?? cnt('active')), 'Active', '', '', '', 'active')}${st(num(X.onboarding ?? cnt('onboarding')), 'Onboarding', '', '', '', 'onboarding')}${st(num(X.paused ?? cnt('paused')), 'Paused', (X.revoked ?? cnt('revoked')) ? (X.revoked ?? cnt('revoked')) + ' revoked' : '', '', '', 'paused')}
-     ${st(num(X.admins ?? owners.length), 'Business admins', '', '', '/team')}${st(num(X.members ?? members.length), 'Team members', 'managers · staff · viewers', '', '/team')}
-     ${st(num(X.leads ?? S.rows.length), 'Total leads', '')}${st(num(X.sheets ?? S.sheets.length), 'Total sheets', '')}
-     ${st(num(X.followUps ?? fu.length), 'Follow-ups', `${num(X.overdue ?? over.length)} overdue`, (X.overdue ?? over.length) ? 'warn' : '')}
-     ${st(num(X.wa ?? list.filter(b => b.rarevo).length), 'WhatsApp connected', '')}${st(num(X.meta ?? list.filter(b => b.meta).length), 'Meta connected', '')}${st(num(X.web ?? list.filter(b => b.web && b.web.count).length), 'Websites connected', bad.length ? bad.length + ' need attention' : '', bad.length ? 'warn' : '')}
+  // leads added per day, last 30 days (chart + small bars)
+  const D30 = [...Array(30)].map((_, k) => sod(now - (29 - k) * DAY)), per30 = D30.map(() => 0);
+  if (sup) for (const r of S.rows) { if (!r.added || r.added < D30[0]) continue; const k = D30.findIndex((d, n) => r.added >= d && (n === 29 || r.added < D30[n + 1])); if (k >= 0) per30[k]++; }
+  const new30 = sum(per30, x => x), open = X.followUps ?? fu.length, late = X.overdue ?? over.length, okPc = open ? Math.round((open - late) / open * 100) : 100;
+  const wk = [...Array(6)].map((_, k) => sum(per30.slice(k * 5, k * 5 + 5), x => x)), wm = Math.max(1, ...wk);
+  const big = (n, l, sub, icn, extra, attr, cls) => `<div class="kpi hvk ${cls || ''}" ${attr || ''}><small>${ic(icn)}${l}</small><div class="hvr"><b>${n}</b>${extra || ''}</div><span>${sub}</span></div>`;
+  const mini = (n, l, attr, cls) => `<div class="hvm ${cls || ''}" ${attr || ''}><small>${l}</small><b>${n}</b></div>`, fa = k => `data-act="homef" data-v="${k}" role="button" tabindex="0"`, tm = 'data-go="/team" role="button" tabindex="0"';
+  let gt = ''; for (let k = 0; k <= 32; k++) { const a = Math.PI * (1 - k / 32), c = Math.cos(a), y = Math.sin(a); gt += `<line x1="${(60 + 40 * c).toFixed(1)}" y1="${(60 - 40 * y).toFixed(1)}" x2="${(60 + 53 * c).toFixed(1)}" y2="${(60 - 53 * y).toFixed(1)}" class="${open && k / 32 * 100 <= okPc ? 'on' : ''}"/>`; }
+  const stats = sup ? `<div class="sgrid hvs">
+     ${big(num(X.leads ?? S.rows.length), 'Total leads', `${num(new30)} added in 30 days`, 'n_sheet', `<span class="hvb" aria-hidden="true">${wk.map(x => `<i style="height:${Math.max(8, Math.round(x / wm * 100))}%"></i>`).join('')}</span>`)}
+     ${big(num(open), 'Open follow-ups', late ? `${num(late)} overdue` : 'none overdue', 'n_cal', '', '', late ? 'warn' : '')}
+     ${big(num(X.businesses ?? list.length), 'Businesses', `${num(X.active ?? cnt('active'))} active`, 'n_biz', '', fa('all'))}
+     ${big(num((X.admins ?? owners.length) + (X.members ?? members.length)), 'People', `${num(X.admins ?? owners.length)} admin${(X.admins ?? owners.length) === 1 ? '' : 's'} · ${num(X.members ?? members.length)} team`, 'n_team', '', tm)}</div>
+    <div class="hvc"><div class="card"><div class="ch"><h2>Leads added</h2><span class="sp"></span><span class="small muted">Last 30 days · all businesses</span></div>${areaChart([{ n: 'Leads', v: per30, c: 'var(--pri)', id: 'hv' }], D30.map(d => ({ l: fDs(d) })))}</div>
+     <div class="card hvg"><div class="ch"><h2>Follow-ups on time</h2></div><div class="hvgg"><svg viewBox="0 0 120 64" aria-hidden="true">${gt}</svg><b>${open ? okPc + '%' : '—'}</b><small>${open ? `${num(open - late)} of ${num(open)} open are not overdue` : 'No open follow-ups'}</small></div></div></div>
+    <div class="hvms">${mini(num(X.sheets ?? S.sheets.length), 'Sheets')}${mini(num(X.onboarding ?? cnt('onboarding')), 'Onboarding', fa('onboarding'))}${mini(num(X.paused ?? cnt('paused')), 'Paused' + ((X.revoked ?? cnt('revoked')) ? ` · ${X.revoked ?? cnt('revoked')} revoked` : ''), fa('paused'))}${mini(num(X.wa ?? list.filter(b => b.rarevo).length), 'WhatsApp connected')}${mini(num(X.meta ?? list.filter(b => b.meta).length), 'Meta connected')}${mini(num(X.web ?? list.filter(b => b.web && b.web.count).length), 'Websites connected' + (bad.length ? ` · ${bad.length} need attention` : ''), '', bad.length ? 'warn' : '')}
     </div>` : `<div class="kpis">${st(list.length, 'Businesses', '')}${st(num(S.rows.length), 'Total leads', `${S.rows.filter(open_).length} open`)}</div>`;
   const recent = sup && (X.recent || []).length ? `<div class="card recent"><div class="ch"><h2>Recent business activity</h2><span class="sp"></span>${sperm('audit') ? '<button class="btn sm" data-act="actall">All activity</button>' : ''}</div><div class="list">${X.recent.map(a => `<div class="li"><div class="tx"><b>${esc(a.what)}</b><small>${esc(a.name || '')}${a.bid && B(a.bid) ? ' · ' + esc(B(a.bid).name) : ''} · ${esc(rel(a.at))}</small></div></div>`).join('')}</div></div>` : '';
-  return `<div class="ph"><div class="t"><h1 class="row">${ic('n_biz')} ${sup ? esc(brandOf().name) + ' — Super Admin' : 'Businesses'}</h1><p>${sup ? 'Every business you manage. Open one to work in its sheets, or use ⋯ on a card for logins, access and status.' : 'Your businesses.'}</p></div>
+  return `<div class="hv"><div class="ph"><div class="t"><h1>${sup ? 'Welcome back, ' + esc(S.me.name) : 'Businesses'}</h1><p>${sup ? 'All your businesses in one place.' : 'Your businesses.'}</p></div>
    <div class="row">${sup ? `<button class="btn" data-act="devices">${ic('lock')}Logins &amp; devices</button><button class="btn" data-go="/team">${ic('team')}All users</button>${sperm('businesses') ? `<button class="btn pri" data-act="addbiz">${ic('plus')}Add business</button>` : ''}` : ''}</div></div>
   ${stats}
-  <div class="row" style="margin-bottom:10px"><input class="inp search" type="search" placeholder="Search name, ID, industry, number…" data-act="homeq" value="${esc(UI.home.q)}">
+  <div class="row hvf"><h2>Your businesses</h2><span class="sp"></span><input class="inp search" type="search" placeholder="Search businesses…" data-act="homeq" value="${esc(UI.home.q)}">
    <div class="chips">${[['all', 'All', list.length], ['active', 'Active', cnt('active')], ['onboarding', 'Onboarding', cnt('onboarding')], ['paused', 'Paused', cnt('paused')], ...(cnt('revoked') ? [['revoked', 'Revoked', cnt('revoked')]] : [])].map(([k, l, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="homef" data-v="${k}">${l} <span class="n">${n}</span></button>`).join('')}</div></div>
   <div class="bgrid">${shown.map(bcard).join('')}${sup && sperm('businesses') ? `<div class="addcard" data-act="addbiz" role="button" tabindex="0"><span class="plus">+</span><b>Add business</b><span class="small">Details · WhatsApp · Meta · Sheets</span></div>` : ''}</div>
   ${!shown.length && !sup ? '<div class="empty">No businesses yet</div>' : ''}
   <div style="margin-top:12px">${bad.map(b => `<div class="alert"><b>Needs attention:</b> ${esc(b.name)} — ${esc((b.rarevo && b.rarevo.status === 'error' ? 'WhatsApp: ' + b.rarevo.error : '') || (b.meta ? 'Meta: ' + b.meta.error : ''))} ${sup ? `<button data-act="connect" data-id="${b.id}" data-v="${b.rarevo && b.rarevo.status === 'error' ? 'wa' : 'meta'}">See errors &amp; how to fix →</button>` : ''}</div>`).join('')}</div>
-  ${recent ? `<div style="margin-top:12px;max-width:760px">${recent}</div>` : ''}`;
+  ${recent ? `<div style="margin-top:16px">${recent}</div>` : ''}</div>`;
 }
 const ownerOf = bid => S.users.find(u => u.role === 'owner' && u.businessId === bid);
 function bcard(b) {
@@ -435,7 +446,7 @@ function bcard(b) {
   const team = S.users.filter(u => u.businessId === b.id && u.role !== 'owner').length, admins = S.users.filter(u => u.businessId === b.id && u.role === 'owner').length;
   const web = b.web && b.web.count ? ['ok', b.web.count + ' website leads'] : ['off', 'Not connected'];
   return `<div class="bcard ${status === 'revoked' ? 'revoked' : ''}">
-   <div class="hd">${bav(b, 'lg')}<div style="flex:1;min-width:0"><b class="nowrap" style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</b><span class="pill ${STATUS_P[status] || ''}">${esc(STATUS_N[status] || cap(status))}</span> <span class="small muted">${catOf(b.mainCat) ? esc(catOf(b.mainCat).n) + ' · ' : ''}${esc(b.industry || 'Business')}</span></div>${isSuper() ? `<button class="btn icon ghost sm" data-act="bizmenu" data-id="${b.id}" aria-label="Business actions" title="Actions">⋯</button>` : ''}</div>
+   <div class="hd">${bav(b, 'lg')}<div style="flex:1;min-width:0"><b class="nowrap" style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</b><span class="small muted bcat">${catOf(b.mainCat) ? esc(catOf(b.mainCat).n) + ' · ' : ''}${esc(b.industry || 'Business')}</span></div><span class="pill ${STATUS_P[status] || ''}">${esc(STATUS_N[status] || cap(status))}</span>${isSuper() ? `<button class="btn icon ghost sm" data-act="bizmenu" data-id="${b.id}" aria-label="Business actions" title="Actions">⋯</button>` : ''}</div>
    <div class="meta2"><span>ID <code>${esc(b.slug)}</code></span><span>Admin: ${o ? `<b>${esc(o.name)}</b> · <code>${esc(o.username)}</code>${o.disabled ? ' <span class="pill err">blocked</span>' : o.mustChange ? ' <span class="pill warn">temp password</span>' : ''}` : '<span class="muted">none yet</span>'}</span><span>Created ${esc(fD(b.createdAt))}</span></div>
    <div class="conn" style="margin-top:6px"><div>${ic('wa')}<span>WhatsApp</span><span class="sp"></span><span class="dot ${wh}"></span><span class="small muted">${wt}</span></div>
     <div>${ic('meta')}<span>${esc(b.meta ? (b.meta.accountName || b.meta.adAccountId) : 'Meta ads')}</span><span class="sp"></span><span class="dot ${mh}"></span><span class="small muted">${mt}</span></div>
@@ -1969,8 +1980,20 @@ function tick() {
   if (!document.activeElement || !document.activeElement.closest || !document.activeElement.closest('.sheetwrap,#box')) { const b = $('.top .badge'); const n = dueRows().length; if (b) b.textContent = n; }
 }
 
-/* ---------------- login ---------------- */
+/* ---------------- public home page + login ---------------- */
+// visitors see the home page; people who were working (session ended) or who always use one business go straight to sign-in
+function wantsLanding() {
+  if (MODE !== 'server' || UI.wasIn || !window.RLanding) return false;
+  const h = (location.hash || '').slice(1); if (h === '/home') return true; if (h && h !== '/') return false;
+  try { return !localStorage.getItem('rarevo-gate'); } catch (e) { return true; }
+}
+function renderLanding() {
+  document.body.classList.remove('app-on'); applyTheme();
+  const draw = () => { if (S || !wantsLanding()) return; const br = brandOf(); const h = window.RLanding({ name: br.name || 'RAREVO', mark: logoMark(), esc }); if (UI.lpHtml !== h || !$('#lp')) { UI.lpHtml = h; $('#app').innerHTML = h; } };
+  draw(); if (!UI.loginBrand) fetch('/api/gates').then(r => r.ok ? r.json() : null).then(j => { if (j && j.brand && !S) { UI.loginBrand = j.brand; if (scrollY < 40) draw(); } }).catch(() => {});
+}
 function renderLogin() {
+  if (wantsLanding()) return renderLanding();
   document.body.classList.remove('app-on'); applyTheme();
   const h = (location.hash || '').slice(1), m = h.match(/^\/login\/([^/]+)/), admin = /^\/admin/.test(h);
   let gate = m ? decodeURIComponent(m[1]) : ''; if (!gate && !admin) { try { gate = localStorage.getItem('rarevo-gate') || ''; } catch (e) {} }
@@ -1980,10 +2003,11 @@ function renderLogin() {
     const cats = [['owner', 'Business admin'], ['manager', 'Manager'], ['staff', 'Team member'], ['viewer', 'Viewer / read-only'], ['super', 'RAREVO system admin']];
     const showBiz = !g && !admin && gates && gates.length;
     $('#app').innerHTML = `<div class="login"><form class="card stack" id="loginForm" data-gate="${esc(g ? g.slug : '')}" novalidate>
+     <button type="button" class="lgback" data-act="lphome">← Home</button>
      ${g ? `<div class="lh">${bav(g, 'lg')}<div><b>${esc(g.name)}</b><small>${esc(g.industry || 'CRM')} · secure login</small></div></div>`
        : `<div class="lh">${logoMark()}<div><b>${esc(brandOf().name)} CRM</b><small>${admin ? 'System admin sign in' : 'Sign in to your workspace'}</small></div></div>`}
      ${showBiz ? `<label class="f">Business<select class="sel" id="lgB"><option value="">Choose your business…</option>${gates.map(x => `<option value="${esc(x.slug)}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
-     ${!admin ? `<label class="f">Account type<select class="sel" id="lgK">${cats.map(([k, l]) => `<option value="${k}" ${k === (g ? 'owner' : 'owner') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+     ${!admin ? `<label class="f">Account type<select class="sel" id="lgK">${cats.map(([k, l]) => `<option value="${k}" ${k === (UI.loginAs && UI.loginAs !== 'super' ? UI.loginAs : 'owner') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
      <label class="f">Login ID<input class="inp" id="lgE" autocomplete="username" required placeholder="e.g. ${esc(g ? g.slug : 'business')}.admin" value="${esc(remembered)}" autocapitalize="none" spellcheck="false"></label>
      <label class="f">Password<span class="pwwrap"><input class="inp" id="lgP" type="password" autocomplete="current-password" required><button type="button" class="pweye" data-act="pweye" aria-label="Show password">${ic('eye')}</button></span></label>
      <div id="lgCaps" class="small" style="color:var(--red)" hidden>Caps Lock is on</div>
@@ -1992,7 +2016,7 @@ function renderLogin() {
      <div id="lgErr" aria-live="polite"></div>
      <button class="btn pri" type="submit" id="lgGo">${ic('lock')}Sign in securely</button>
      <p class="hint" style="text-align:center;margin:0">Your role and access come from your account. 5 wrong tries lock the login for 15 minutes.</p>
-     <p class="hint" style="text-align:center;margin:0">Powered by RAREVO MEDIA${g ? ` · <a href="#/login" data-act="toadmin">Other business</a>` : (admin ? ` · <a href="#/" data-act="toadmin">Business login</a>` : ` · <a href="#/admin" data-act="toadmin">System admin</a>`)}</p></form></div>`;
+     <p class="hint" style="text-align:center;margin:0">Powered by RAREVO MEDIA${g ? ` · <a href="#/login" data-act="toadmin">Other business</a>` : (admin ? ` · <a href="#/login" data-act="toadmin">Business login</a>` : ` · <a href="#/admin" data-act="toadmin">System admin</a>`)}</p></form></div>`;
     const e = remembered ? $('#lgP') : $('#lgB') || $('#lgE'); if (e) e.focus();
     const sel = $('#lgB'); if (sel && gate) sel.value = gate;
     const k = $('#lgK'); if (k) k.addEventListener('change', () => { const bb = $('#lgB'); if (bb) bb.closest('label').hidden = k.value === 'super'; });
@@ -2017,7 +2041,7 @@ const A = {
   asuser: el => { window.RDemo.setUser(el.dataset.id); UI.menu = null; UI.sel.clear(); refresh(); },
   resetdemo: () => confirmBox('Reset demo data?', 'All demo businesses, sheets and records go back to the sample data.', 'doreset'),
   doreset: () => { window.RDemo.reset(); closeModal(); UI.menu = null; refresh(); },
-  logout: async () => { await api('POST', '/logout').catch(() => {}); cacheClear(); S = null; renderLogin(); },
+  logout: async () => { await api('POST', '/logout').catch(() => {}); cacheClear(); S = null; UI.wasIn = false; if (location.hash && location.hash !== '#/') location.hash = '/'; renderLogin(); scrollTo(0, 0); },
   pw: () => { UI.menu = null; render(); modal('Change password', `<div class="form"><label class="f full">Current password<input class="inp" type="password" id="pwC"></label><label class="f full">New password<input class="inp" type="password" id="pwN"></label></div>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savepw">Save</button>`); },
   savepw2: () => { if (v('pwN').length < 8) return toast('Use at least 8 characters', '', 1); if (v('pwN') !== v('pwN2')) return toast('The two new passwords do not match', '', 1);
     run(async () => { await api('PUT', '/me/password', { current: v('pwC'), password: v('pwN') }); S.me.mustChange = false; delete $('#modal').dataset.lock; closeModal(); }, 'Password saved — you are all set'); },
@@ -2342,7 +2366,11 @@ const A = {
   viewas: el => run(async () => { UI.menu = null; if (MODE === 'demo') window.RDemo.viewAs(el.dataset.id); else await api('POST', '/impersonate', { userId: el.dataset.id }); closeModal(); location.hash = '/'; UI.sel.clear(); await refresh(); toast('Now viewing as ' + (S.me.name), 'Use “Back to RAREVO admin” to return'); }),
   backadmin: () => run(async () => { if (MODE === 'demo') window.RDemo.back(); else await api('POST', '/impersonate/back'); location.hash = '/'; await refresh(); }),
   gates: () => { UI.menu = null; render(); modal('Business login pages', `<p class="hint">Send each client their own login page. Use “Open as admin” to enter any business without a password.</p><table class="t" style="margin-top:10px"><thead><tr><th>Business</th><th>Login page</th><th>Business admin</th><th></th></tr></thead><tbody>${S.businesses.map(b => { const o = S.users.find(u => u.role === 'owner' && u.businessId === b.id); return `<tr><td><b>${esc(b.name)}</b></td><td><code>#/login/${esc(b.slug)}</code></td><td>${o ? `<code>${esc(o.username)}</code>` : '<span class="muted small">none yet</span>'}</td><td class="nowrap"><button class="btn xs" data-act="copyv" data-v="${esc(gateLink(b))}">Copy link</button><a class="btn xs" href="${esc(gateLink(b))}" target="_blank" rel="noopener">Open</a>${o ? `<button class="btn xs pri" data-act="viewas" data-id="${o.id}">Open as admin</button>` : `<button class="btn xs" data-act="clientlogin" data-id="${b.id}">Create login</button>`}</td></tr>`; }).join('')}</tbody></table>`, `<button class="btn pri" data-act="close">Done</button>`, { wide: true, nofocus: true }); }
-  ,toadmin: el => { const h = (el && el.getAttribute && el.getAttribute('href')) || '#/admin'; if (h !== '#/admin') { try { localStorage.removeItem('rarevo-gate'); } catch (e) {} location.hash = '/'; } else location.hash = '/admin'; setTimeout(renderLogin, 0); },
+  ,toadmin: el => { const h = (el && el.getAttribute && el.getAttribute('href')) || '#/admin'; if (h !== '#/admin') { try { localStorage.removeItem('rarevo-gate'); } catch (e) {} location.hash = '/login'; } else location.hash = '/admin'; setTimeout(renderLogin, 0); },
+  lphome: () => { UI.wasIn = false; location.hash = '/home'; renderLogin(); scrollTo(0, 0); },
+  lplogin: el => { UI.loginAs = el.dataset.v; const h = el.dataset.v === 'super' ? '/admin' : '/login'; if (location.hash === '#' + h) renderLogin(); else location.hash = h; scrollTo(0, 0); },
+  lpgo: el => { const t = document.getElementById('lp-' + el.dataset.v), n = $('.lpn'); if (n) n.classList.remove('open'); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
+  lpmenu: el => { const o = $('.lpn').classList.toggle('open'); el.setAttribute('aria-expanded', o); },
   forgotpw: () => { const x = $('#lgHelp'); if (x) x.hidden = !x.hidden; },
   gousers: el => { UI.uOpen[el.dataset.id] = true; go('/team'); setTimeout(() => { const n = document.getElementById('u-' + el.dataset.id); if (n) n.scrollIntoView({ block: 'start' }); }, 60); },
   utoggle: el => { UI.uOpen[el.dataset.id] = !UI.uOpen[el.dataset.id]; render(); },
@@ -2557,7 +2585,7 @@ document.addEventListener('submit', async e => {
     const r = await api('POST', '/login', { login, password, gate, remember, category });
     try { if (gate) localStorage.setItem('rarevo-gate', gate); else localStorage.removeItem('rarevo-gate'); if (remember) localStorage.setItem('rarevo-login', login); else localStorage.removeItem('rarevo-login'); } catch (x) {}
     if (r && r.note) setTimeout(() => toast(r.note.replace('Signed in as ', 'Signed in as ') , 'Your account decides your access'), 600);
-    location.hash = gate ? '' : '/'; await refresh();
+    UI.signing = true; UI.wasIn = true; location.hash = gate ? '' : '/'; try { await refresh(); } finally { UI.signing = false; }
   } catch (x) { err(x.message); btn.disabled = false; btn.innerHTML = ic('lock') + 'Sign in securely'; }
 });
 document.addEventListener('keydown', e => {
@@ -3472,7 +3500,8 @@ const LOGO_SVG = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 23.5V
 const brandOf = () => (S && S.brand) || UI.loginBrand || { logo: '', name: 'RAREVO', sub: 'CRM workspace' };
 const logoMark = cls => { const br = brandOf(); return br.logo ? `<span class="mk img ${cls || ''}"><img src="${esc(br.logo)}" alt="${esc(br.name)} logo"></span>` : `<span class="mk ${cls || ''}">${LOGO_SVG}</span>`; };
 // business avatar: its uploaded logo, else its letter on its colour / your accent
-const bav = (b, size) => b && b.logo ? `<span class="avatar ${size || ''} logo"><img src="${esc(b.logo)}" alt=""></span>` : `<span class="avatar ${size || ''}" style="--c:${bcol(b)}">${esc(ini((b || {}).name).slice(0, 1))}</span>`;
+const bav = (b, size) => b && b.logo ? `<span class="avatar ${size || ''} logo"><img src="${esc(b.logo)}" alt=""></span>` : `<span class="avatar ${size || ''}" style="--c:${bcol(b)}${paleCol(bcol(b)) ? ';color:#1f2937' : ''}">${esc(ini((b || {}).name).slice(0, 1))}</span>`;
+function paleCol(c) { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; const n = parseInt(m[1], 16); return (n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114 > 175; }
 // shrink an uploaded image to max 160px PNG (keeps the database small); SVG is kept as it is
 function readLogo(file) {
   return new Promise((ok, bad) => {

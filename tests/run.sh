@@ -39,6 +39,9 @@ if node -e "require(process.env.PLAYWRIGHT || 'playwright')" 2>/dev/null; then
   node tests/seed.js test-data/ui6 60 > /dev/null
   DATA_DIR=test-data/ui6 PORT=4119 SYNC_MINUTES=0 node server/server.js > test-data/ui6.log 2>&1 & S9=$!
   sleep 1; BASE=http://localhost:4119 DATA=test-data/ui6 node tests/copy.ui.test.js || { kill $S9; exit 1; }; kill $S9
+  node tests/seed.js test-data/ui7 60 > /dev/null
+  DATA_DIR=test-data/ui7 PORT=4120 SYNC_MINUTES=0 node server/server.js > test-data/ui7.log 2>&1 & S10=$!
+  sleep 1; BASE=http://localhost:4120 DATA=test-data/ui7 node tests/landing.ui.test.js || { kill $S10; exit 1; }; kill $S10
   if [ -n "$CRAWL" ]; then node tests/seed.js test-data/crawl 300 > /dev/null
     DATA_DIR=test-data/crawl PORT=4114 SYNC_MINUTES=0 node server/server.js > test-data/crawl.log 2>&1 & S5=$!
     sleep 1; BASE=http://localhost:4114 node tests/buttons.crawl.js || { kill $S5; exit 1; }; kill $S5; fi
