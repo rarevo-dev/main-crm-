@@ -219,7 +219,9 @@ function go(path) { if (location.hash === '#' + path) { R = parse(); render(); }
 window.addEventListener('hashchange', () => { const fm = (location.hash || '').match(/^#\/f\/([\w-]+)/); if (fm) return renderPublicForm(fm[1]); if (!S) { if (MODE === 'server' && !UI.signing) renderLogin(); return; } R = parse(); UI.sel.clear(); UI.menu = null; render(); window.scrollTo(0, 0); });
 
 /* ---------------- shell ---------------- */
-function dueRows() { const e = sod(Date.now()) + DAY, hb = homeBiz(); return S.rows.filter(r => r.followUp && r.followUp < e && canEdit(r) && (!hb || r.businessId === hb)).sort((a, b) => a.followUp - b.followUp); }
+// system admin: only the business that is open, nothing on the all-businesses pages
+function dueBiz() { return homeBiz() || (isSuper() ? (R && R.page === 'biz' ? R.bid : '-') : ''); }
+function dueRows() { const e = sod(Date.now()) + DAY, hb = dueBiz(); return S.rows.filter(r => r.followUp && r.followUp < e && canEdit(r) && (!hb || r.businessId === hb)).sort((a, b) => a.followUp - b.followUp); }
 ICON.sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'; ICON.moon = '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>'; ICON.monitor = '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/>';
 ICON.sliders = '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>'; ICON.help = '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/>'; ICON.side = '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 10l-2 2 2 2"/>'; ICON.users = '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.8 4 6"/>';
 /* ---------- theme (light / dark / system), remembered per user ---------- */
@@ -228,9 +230,9 @@ function applyTheme(p) { document.documentElement.dataset.accent = accentPref();
 function setTheme(p) { try { if (S && S.me) localStorage.setItem('rarevo-theme:' + S.me.id, p); localStorage.setItem('rarevo-theme', p); } catch (e) {} applyTheme(p); }
 try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme()); } catch (e) {}
 /* accent colour: each person picks theirs (default black / near-white in dark). Business colours left at the old default red follow it too. */
-const ACCENTS = [['graphite', 'Black'], ['blue', 'Blue'], ['indigo', 'Indigo'], ['violet', 'Violet'], ['teal', 'Teal'], ['emerald', 'Emerald'], ['slate', 'Slate'], ['amber', 'Amber']];
+const ACCENTS = [['graphite', 'Grey'], ['blue', 'Blue'], ['indigo', 'Indigo'], ['violet', 'Violet'], ['teal', 'Teal'], ['emerald', 'Emerald'], ['slate', 'Slate'], ['amber', 'Amber']];
 const bcol = b => (b && b.color && !/^#dc2626$/i.test(b.color)) ? esc(b.color) : 'var(--pri);color:var(--prifg)';
-function accentPref() { try { return localStorage.getItem('rarevo-accent:' + (S && S.me ? S.me.id : '')) || localStorage.getItem('rarevo-accent') || 'graphite'; } catch (e) { return 'graphite'; } }
+function accentPref() { try { return localStorage.getItem('rarevo-accent:' + (S && S.me ? S.me.id : '')) || localStorage.getItem('rarevo-accent') || 'blue'; } catch (e) { return 'blue'; } }
 function setAccent(a) { try { if (S && S.me) localStorage.setItem('rarevo-accent:' + S.me.id, a); localStorage.setItem('rarevo-accent', a); } catch (e) {} document.documentElement.dataset.accent = a; }
 const accentPicker = () => `<div class="accs" role="group" aria-label="Accent colour">${ACCENTS.map(([k, l]) => `<button class="acc acc-${k} ${accentPref() === k ? 'on' : ''}" data-act="setaccent" data-v="${k}" title="${l}" aria-label="${l}" aria-pressed="${accentPref() === k}"></button>`).join('')}</div>`;
 const sbCollapsed = () => { try { return localStorage.getItem('rarevo-sb') === '1'; } catch (e) { return false; } };
@@ -409,22 +411,16 @@ function vHome() {
   const fu = S.rows.filter(r => r.followUp && !r.fuDone), over = fu.filter(r => r.followUp < now);
   const st = (n, l, sub, cls, go, act) => `<div class="kpi ${cls || ''}" ${go ? `data-go="${go}" style="cursor:pointer"` : act ? `data-act="homef" data-v="${act}" style="cursor:pointer"` : ''}><small>${l}</small><b>${n}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
   const bad = list.filter(b => (b.rarevo && b.rarevo.status === 'error') || (b.meta && b.meta.status === 'error'));
-  // leads added per day, last 30 days (chart + small bars)
-  const D30 = [...Array(30)].map((_, k) => sod(now - (29 - k) * DAY)), per30 = D30.map(() => 0);
-  if (sup) for (const r of S.rows) { if (!r.added || r.added < D30[0]) continue; const k = D30.findIndex((d, n) => r.added >= d && (n === 29 || r.added < D30[n + 1])); if (k >= 0) per30[k]++; }
-  const new30 = sum(per30, x => x), open = X.followUps ?? fu.length, late = X.overdue ?? over.length, okPc = open ? Math.round((open - late) / open * 100) : 100;
-  const wk = [...Array(6)].map((_, k) => sum(per30.slice(k * 5, k * 5 + 5), x => x)), wm = Math.max(1, ...wk);
+  // the system admin home is about businesses, people and connections only — leads and follow-ups are shown inside each business
+  const tmp = S.users.filter(u => u.mustChange && !u.disabled).length;
   const big = (n, l, sub, icn, extra, attr, cls) => `<div class="kpi hvk ${cls || ''}" ${attr || ''}><small>${ic(icn)}${l}</small><div class="hvr"><b>${n}</b>${extra || ''}</div><span>${sub}</span></div>`;
   const mini = (n, l, attr, cls) => `<div class="hvm ${cls || ''}" ${attr || ''}><small>${l}</small><b>${n}</b></div>`, fa = k => `data-act="homef" data-v="${k}" role="button" tabindex="0"`, tm = 'data-go="/team" role="button" tabindex="0"';
-  let gt = ''; for (let k = 0; k <= 32; k++) { const a = Math.PI * (1 - k / 32), c = Math.cos(a), y = Math.sin(a); gt += `<line x1="${(60 + 40 * c).toFixed(1)}" y1="${(60 - 40 * y).toFixed(1)}" x2="${(60 + 53 * c).toFixed(1)}" y2="${(60 - 53 * y).toFixed(1)}" class="${open && k / 32 * 100 <= okPc ? 'on' : ''}"/>`; }
   const stats = sup ? `<div class="sgrid hvs">
-     ${big(num(X.leads ?? S.rows.length), 'Total leads', `${num(new30)} added in 30 days`, 'n_sheet', `<span class="hvb" aria-hidden="true">${wk.map(x => `<i style="height:${Math.max(8, Math.round(x / wm * 100))}%"></i>`).join('')}</span>`)}
-     ${big(num(open), 'Open follow-ups', late ? `${num(late)} overdue` : 'none overdue', 'n_cal', '', '', late ? 'warn' : '')}
      ${big(num(X.businesses ?? list.length), 'Businesses', `${num(X.active ?? cnt('active'))} active`, 'n_biz', '', fa('all'))}
-     ${big(num((X.admins ?? owners.length) + (X.members ?? members.length)), 'People', `${num(X.admins ?? owners.length)} admin${(X.admins ?? owners.length) === 1 ? '' : 's'} · ${num(X.members ?? members.length)} team`, 'n_team', '', tm)}</div>
-    <div class="hvc"><div class="card"><div class="ch"><h2>Leads added</h2><span class="sp"></span><span class="small muted">Last 30 days · all businesses</span></div>${areaChart([{ n: 'Leads', v: per30, c: 'var(--pri)', id: 'hv' }], D30.map(d => ({ l: fDs(d) })))}</div>
-     <div class="card hvg"><div class="ch"><h2>Follow-ups on time</h2></div><div class="hvgg"><svg viewBox="0 0 120 64" aria-hidden="true">${gt}</svg><b>${open ? okPc + '%' : '—'}</b><small>${open ? `${num(open - late)} of ${num(open)} open are not overdue` : 'No open follow-ups'}</small></div></div></div>
-    <div class="hvms">${mini(num(X.sheets ?? S.sheets.length), 'Sheets')}${mini(num(X.onboarding ?? cnt('onboarding')), 'Onboarding', fa('onboarding'))}${mini(num(X.paused ?? cnt('paused')), 'Paused' + ((X.revoked ?? cnt('revoked')) ? ` · ${X.revoked ?? cnt('revoked')} revoked` : ''), fa('paused'))}${mini(num(X.wa ?? list.filter(b => b.rarevo).length), 'WhatsApp connected')}${mini(num(X.meta ?? list.filter(b => b.meta).length), 'Meta connected')}${mini(num(X.web ?? list.filter(b => b.web && b.web.count).length), 'Websites connected' + (bad.length ? ` · ${bad.length} need attention` : ''), '', bad.length ? 'warn' : '')}
+     ${big(num(X.admins ?? owners.length), 'Business admins', 'run their own business', 'n_user', '', tm)}
+     ${big(num(X.members ?? members.length), 'Team members', 'managers · staff · viewers', 'n_team', '', tm)}
+     ${big(num(tmp), 'Temporary passwords', tmp ? 'not changed yet' : 'everyone has their own', 'lock', '', tm, tmp ? 'warn' : '')}</div>
+    <div class="hvms">${mini(num(X.active ?? cnt('active')), 'Active', fa('active'))}${mini(num(X.onboarding ?? cnt('onboarding')), 'Onboarding', fa('onboarding'))}${mini(num(X.paused ?? cnt('paused')), 'Paused' + ((X.revoked ?? cnt('revoked')) ? ` · ${X.revoked ?? cnt('revoked')} revoked` : ''), fa('paused'))}${mini(num(X.wa ?? list.filter(b => b.rarevo).length), 'WhatsApp connected')}${mini(num(X.meta ?? list.filter(b => b.meta).length), 'Meta connected')}${mini(num(X.web ?? list.filter(b => b.web && b.web.count).length), 'Websites connected' + (bad.length ? ` · ${bad.length} need attention` : ''), '', bad.length ? 'warn' : '')}
     </div>` : `<div class="kpis">${st(list.length, 'Businesses', '')}${st(num(S.rows.length), 'Total leads', `${S.rows.filter(open_).length} open`)}</div>`;
   const recent = sup && (X.recent || []).length ? `<div class="card recent"><div class="ch"><h2>Recent business activity</h2><span class="sp"></span>${sperm('audit') ? '<button class="btn sm" data-act="actall">All activity</button>' : ''}</div><div class="list">${X.recent.map(a => `<div class="li"><div class="tx"><b>${esc(a.what)}</b><small>${esc(a.name || '')}${a.bid && B(a.bid) ? ' · ' + esc(B(a.bid).name) : ''} · ${esc(rel(a.at))}</small></div></div>`).join('')}</div></div>` : '';
   return `<div class="hv"><div class="ph"><div class="t"><h1>${sup ? 'Welcome back, ' + esc(S.me.name) : 'Businesses'}</h1><p>${sup ? 'All your businesses in one place.' : 'Your businesses.'}</p></div>
@@ -445,13 +441,14 @@ function bcard(b) {
   const [wh, wt] = health(b.rarevo), [mh, mt] = health(b.meta), o = ownerOf(b.id), status = b.status || 'active';
   const team = S.users.filter(u => u.businessId === b.id && u.role !== 'owner').length, admins = S.users.filter(u => u.businessId === b.id && u.role === 'owner').length;
   const web = b.web && b.web.count ? ['ok', b.web.count + ' website leads'] : ['off', 'Not connected'];
+  const sup = isSuper();
   return `<div class="bcard ${status === 'revoked' ? 'revoked' : ''}">
    <div class="hd">${bav(b, 'lg')}<div style="flex:1;min-width:0"><b class="nowrap" style="overflow:hidden;text-overflow:ellipsis">${esc(b.name)}</b><span class="small muted bcat">${catOf(b.mainCat) ? esc(catOf(b.mainCat).n) + ' · ' : ''}${esc(b.industry || 'Business')}</span></div><span class="pill ${STATUS_P[status] || ''}">${esc(STATUS_N[status] || cap(status))}</span>${isSuper() ? `<button class="btn icon ghost sm" data-act="bizmenu" data-id="${b.id}" aria-label="Business actions" title="Actions">⋯</button>` : ''}</div>
    <div class="meta2"><span>ID <code>${esc(b.slug)}</code></span><span>Admin: ${o ? `<b>${esc(o.name)}</b> · <code>${esc(o.username)}</code>${o.disabled ? ' <span class="pill err">blocked</span>' : o.mustChange ? ' <span class="pill warn">temp password</span>' : ''}` : '<span class="muted">none yet</span>'}</span><span>Created ${esc(fD(b.createdAt))}</span></div>
    <div class="conn" style="margin-top:6px"><div>${ic('wa')}<span>WhatsApp</span><span class="sp"></span><span class="dot ${wh}"></span><span class="small muted">${wt}</span></div>
     <div>${ic('meta')}<span>${esc(b.meta ? (b.meta.accountName || b.meta.adAccountId) : 'Meta ads')}</span><span class="sp"></span><span class="dot ${mh}"></span><span class="small muted">${mt}</span></div>
     <div>${ic('globe')}<span>Website</span><span class="sp"></span><span class="dot ${web[0]}"></span><span class="small muted">${web[1]}</span></div></div>
-   <div class="st"><div><button class="lnk2" data-go="/b/${b.id}/master"><b>${num(leads)}</b><small>Leads</small></button></div><div><button class="lnk2" data-go="/b/${b.id}/sheets"><b>${P ? P.sheets : sheetsOf(b.id).length}</b><small>Sheets</small></button></div><div><button class="lnk2" data-go="/b/${b.id}/follow-ups"><b>${num(fuN)}</b><small>Follow-ups</small></button></div><div><button class="lnk2" data-act="gousers" data-id="${b.id}"><b>${admins} · ${team}</b><small>Admins · team</small></button></div></div>
+   ${sup ? `<div class="st st2"><div><button class="lnk2" data-act="gousers" data-id="${b.id}"><b>${admins}</b><small>Business admin${admins === 1 ? '' : 's'}</small></button></div><div><button class="lnk2" data-act="gousers" data-id="${b.id}"><b>${team}</b><small>Team member${team === 1 ? '' : 's'}</small></button></div></div>` : `<div class="st"><div><button class="lnk2" data-go="/b/${b.id}/master"><b>${num(leads)}</b><small>Leads</small></button></div><div><button class="lnk2" data-go="/b/${b.id}/sheets"><b>${P ? P.sheets : sheetsOf(b.id).length}</b><small>Sheets</small></button></div><div><button class="lnk2" data-go="/b/${b.id}/follow-ups"><b>${num(fuN)}</b><small>Follow-ups</small></button></div><div><button class="lnk2" data-act="gousers" data-id="${b.id}"><b>${admins} · ${team}</b><small>Admins · team</small></button></div></div>`}
    <div class="ft"><span class="small muted">${last ? 'Last activity ' + rel(last) : 'No activity yet'}${!o && isSuper() ? `<br><button class="lnk" data-act="clientlogin" data-id="${b.id}">+ Create business admin login</button>` : ''}</span><span class="sp"></span>${isSuper() && o ? `<button class="btn sm" data-act="bizcred" data-id="${b.id}" title="Login ID, password reset, sessions">${ic('lock')}Login</button>` : ''}${isSuper() && o && !isFull() ? '' : isSuper() && o ? `<button class="btn sm" data-act="viewas" data-id="${o.id}" title="Audited admin access: see the CRM exactly as the business admin">${ic('eye')}Client view</button>` : ''}<button class="btn sm pri" data-go="/b/${b.id}">Open ${ic('chev')}</button></div></div>`;
 }
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
@@ -1970,7 +1967,9 @@ const remKey = 'rarevo-crm-reminded';
 function tick() {
   if (!S) return; let seen = {}; try { seen = JSON.parse(localStorage.getItem(remKey) || '{}'); } catch (e) {}
   const now = Date.now(), due = [];
+  const only = dueBiz();
   S.rows.forEach(r => {
+    if (only && r.businessId !== only) return;
     if (!r.followUp || r.fuDone || seen[r.id] === r.followUp || r.followUp < now - 5 * MIN || r.followUp - now > 30 * MIN) return;
     if (!canEdit(r)) return;
     seen[r.id] = r.followUp; due.push(r);
@@ -2960,7 +2959,7 @@ function areaChart(series, B, unit) {
   const grid = [0, .25, .5, .75, 1].map(f => `<line x1="0" x2="${W}" y1="${Y(mx * f)}" y2="${Y(mx * f)}" class="gl" vector-effect="non-scaling-stroke"/>`).join('');
   const hit = B.map((b, i) => `<rect x="${(X(i) - W / n / 2).toFixed(1)}" y="0" width="${(W / n).toFixed(1)}" height="${H}" class="hit"><title>${esc(b.l)}\n${series.map(s => s.n + ': ' + (unit ? unit(s.v[i]) : num(s.v[i]))).join('\n')}</title></rect>`).join('');
   const step = Math.max(1, Math.ceil(B.length / 7)), ax = B.map((b, i) => i % step === 0 || i === B.length - 1 ? `<span style="left:${(i / n * 100).toFixed(2)}%">${esc(b.l)}</span>` : '').join('');
-  return `<div class="ach"><div class="ay"><span>${unit ? unit(mx) : num(mx)}</span><span>${unit ? unit(mx / 2) : num(Math.round(mx / 2))}</span><span>0</span></div><div class="ap"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${series.map((s, k) => `<defs><linearGradient id="ag${k}${s.id || ''}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.c}" stop-opacity=".28"/><stop offset="1" stop-color="${s.c}" stop-opacity="0"/></linearGradient></defs><path d="${path(s.v)}L${W},${H}L0,${H}Z" fill="url(#ag${k}${s.id || ''})"/><path d="${path(s.v)}" fill="none" stroke="${s.c}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`).join('')}${hit}</svg><div class="ax">${ax}</div></div></div>`;
+  return `<div class="ach"><div class="ay"><span>${unit ? unit(mx) : num(mx)}</span><span>${unit ? unit(mx / 2) : num(Math.round(mx / 2))}</span><span>0</span></div><div class="ap"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${grid}${series.map((s, k) => `<defs><linearGradient id="ag${k}${s.id || ''}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.c}" stop-opacity=".1"/><stop offset="1" stop-color="${s.c}" stop-opacity=".1"/></linearGradient></defs><path d="${path(s.v)}L${W},${H}L0,${H}Z" fill="url(#ag${k}${s.id || ''})"/><path d="${path(s.v)}" fill="none" stroke="${s.c}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`).join('')}${hit}</svg><div class="ax">${ax}</div></div></div>`;
 }
 function donut(parts, center, sub) {
   const tot = parts.reduce((a, p) => a + p[1], 0); let off = 25;

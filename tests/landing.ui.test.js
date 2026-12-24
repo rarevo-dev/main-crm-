@@ -33,7 +33,10 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   // system admin
   p = await page(); await p.goto(BASE + '/#/admin'); await p.waitForSelector('#lgE'); ok(await sign(p, 'admin', 'admin123'), 'system admin signs in');
   await p.waitForSelector('.hv'); const t = await p.textContent('.hv');
-  for (const w of ['Welcome back', 'Total leads', 'Open follow-ups', 'Businesses', 'People', 'Leads added', 'Follow-ups on time', 'Sheets', 'Onboarding', 'Paused', 'WhatsApp connected', 'Meta connected', 'Websites connected', 'Your businesses']) ok(t.includes(w), 'Businesses page shows ' + w);
+  for (const w of ['Welcome back', 'Businesses', 'Business admins', 'Team members', 'Temporary passwords', 'Active', 'Onboarding', 'Paused', 'WhatsApp connected', 'Meta connected', 'Websites connected', 'Your businesses']) ok(t.includes(w), 'Businesses page shows ' + w);
+  const dash = await p.$$eval('.hvs,.hvms,.bgrid', e => e.map(x => x.textContent).join(' ')); ok(!/lead|follow-up|sheets\b(?! *<)/i.test(dash.replace(/Details · WhatsApp · Meta · Sheets/, '').replace(/website leads/g, '')), 'no leads, follow-ups or sheet counts on the system admin dashboard');
+  await p.waitForTimeout(2200); ok(!(await p.$('.top .badge.nb')) && !(await p.$('.toast')), 'no lead bell count or reminder on the dashboard');
+  await p.goto(BASE + `/#/b/${db.businesses[0].id}/overview`); await p.waitForSelector('.dsh'); ok(/Total leads/.test(await p.textContent('.dsh')) && !!(await p.$('.top .badge.nb')), 'leads and the bell count show inside a business'); await p.goto(BASE + '/#/'); await p.waitForSelector('.hv');
   await p.waitForTimeout(500); await p.click('.hvm[data-v="paused"]'); await p.waitForTimeout(150); ok((await p.$$('.bcard')).length === db.businesses.filter(x => x.status === 'paused').length, 'Paused tile filters the cards');
   await p.click('.chip[data-v="all"]'); await p.fill('[data-act="homeq"]', db.businesses[1].name); await p.waitForTimeout(300); ok((await p.$$('.bcard')).length === 1, 'search finds one business');
   await p.fill('[data-act="homeq"]', ''); await p.waitForTimeout(300); await p.click('.hvk[data-go="/team"]'); await p.waitForSelector('.utbl'); ok(true, 'People tile opens Users');

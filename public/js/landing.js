@@ -10,41 +10,34 @@ window.RLanding = function ({ name, mark, esc }) {
   };
   const i = n => `<svg class="lpi" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`, N = esc(name);
   const go = (v, t, c, ic) => `<button type="button" class="lpb ${c || ''}" data-act="lplogin" data-v="${v}">${t}${ic ? i(ic) : ''}</button>`;
-  const nav = [['features', 'Features'], ['why', 'Why ' + N], ['connect', 'Integrations'], ['login', 'Login'], ['faq', 'Questions']];
+  const nav = [['login', 'Login'], ['features', 'Features'], ['why', 'Why ' + N], ['connect', 'Works with'], ['faq', 'Questions']];
   const links = () => nav.map(([k, l]) => `<button type="button" data-act="lpgo" data-v="${k}">${l}</button>`).join('');
-  const head = (tag, h, p) => `<div class="lph"><span class="lpt">${tag}</span><h2>${h}</h2>${p ? `<p>${p}</p>` : ''}</div>`;
-  const line = 'M0,92 C30,80 48,60 78,66 S128,100 158,78 S212,24 246,40 S298,86 330,64 S384,18 414,34 S470,66 520,26';
-  const chart = id => `<svg viewBox="0 0 520 120" preserveAspectRatio="none" class="lpc" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4F46E5" stop-opacity=".25"/><stop offset="1" stop-color="#4F46E5" stop-opacity="0"/></linearGradient></defs><path d="${line} L520,120 L0,120 Z" fill="url(#${id})"/><path d="${line}" fill="none" stroke="#4F46E5" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
-  const gauge = (pc, l) => { let t = ''; for (let k = 0; k <= 30; k++) { const a = Math.PI * (1 - k / 30), c = Math.cos(a), s = Math.sin(a); t += `<line x1="${(60 + 40 * c).toFixed(1)}" y1="${(60 - 40 * s).toFixed(1)}" x2="${(60 + 53 * c).toFixed(1)}" y2="${(60 - 53 * s).toFixed(1)}" class="${k / 30 * 100 <= pc ? 'on' : ''}"/>`; } return `<div class="lpg"><svg viewBox="0 0 120 64" aria-hidden="true">${t}</svg><b>${pc}%</b><small>${l}</small></div>`; };
-  const kpi = (l, v, ic, h) => `<div class="lpk"><small>${i(ic)}${l}</small><div><b>${v}</b><span class="lpbars">${h.map(x => `<i style="height:${x}%"></i>`).join('')}</span></div></div>`;
-  const row = (n, s, c, w) => `<div class="lprow"><span class="lpav">${n[0]}</span><b>${n}</b><span class="lpp ${c}">${s}</span><small>${w}</small></div>`;
-  const adv = (ic, h, p) => `<div class="lpa"><span>${i(ic)}</span><h3>${h}</h3><p>${p}</p></div>`;
-  const plan = (ic, h, p, li, btn, hot) => `<div class="lpl ${hot ? 'hot' : ''}"><span class="lpic">${i(ic)}</span><h3>${h}</h3><p>${p}</p>${btn}<ul>${li.map(x => `<li>${x}</li>`).join('')}</ul></div>`;
+  const head = (h, p) => `<div class="lph"><h2>${h}</h2>${p ? `<p>${p}</p>` : ''}</div>`;
+  const kpi = (l, v) => `<div class="lpk"><small>${l}</small><b>${v}</b></div>`;
+  const row = (n, s, c, w) => `<div class="lprow"><b>${n}</b><small>${w}</small><span class="lpp ${c}">${s}</span></div>`;
+  const tile = (ic, h, p) => `<div class="lpt2">${i(ic)}<h3>${h}</h3><p>${p}</p></div>`;
+  const plan = (ic, h, p, btn) => `<div class="lpl"><div><h3>${h}</h3><p>${p}</p></div>${i(ic)}${btn}</div>`;
   const faq = (q, a) => `<details><summary>${q}</summary><p>${a}</p></details>`;
+  const bars = [34, 48, 40, 62, 55, 72, 66, 84, 70, 92];
   return `<div class="lp" id="lp">
   <header class="lpn"><button type="button" class="lplogo" data-act="lpgo" data-v="top">${mark}<b>${N}</b></button><nav aria-label="Main">${links()}</nav><span class="lpsp"></span>${go('owner', 'Sign in', 'dark')}<button type="button" class="lpmenu" data-act="lpmenu" aria-label="Menu" aria-expanded="false">${i('menu')}</button></header>
   <main>
-  <section class="lphero" id="lp-top"><span class="lpt">CRM for sales teams</span><h1>Every lead, follow-up and payment in one place.</h1><p>Collect leads from WhatsApp, your website and your sheets. Give each one to the right person, and never miss a follow-up.</p>
-   <div class="lpcta">${go('owner', 'Sign in to your CRM', 'pri', 'arrow')}<button type="button" class="lpb" data-act="lpgo" data-v="features">See features</button></div>
-   <div class="lpshot" aria-label="Preview of the dashboard with sample data"><div class="lpside">${mark}${['chart', 'sheet', 'cal', 'bell', 'team', 'wallet'].map((x, k) => `<span class="${k ? '' : 'on'}">${i(x)}</span>`).join('')}</div>
-    <div class="lpmain"><div class="lptop"><b>Welcome back</b><span class="lpsample">Sample data</span></div>
-     <div class="lpks">${kpi('Total leads', '1,248', 'sheet', [30, 45, 38, 60, 72, 90])}${kpi('Won clients', '86', 'wallet', [40, 35, 55, 50, 70, 84])}${kpi('Appointments', '32', 'cal', [55, 40, 62, 48, 80, 68])}${kpi('Follow-ups today', '14', 'bell', [70, 60, 45, 66, 50, 78])}</div>
-     <div class="lp2"><div class="lpbox"><small>Leads over time</small>${chart('lpg1')}</div><div class="lpbox"><small>Follow-ups on time</small>${gauge(75, 'on time')}</div></div></div></div></section>
-  <section class="lpstrip" aria-label="Works with">${[['chat', 'WhatsApp'], ['meta', 'Meta ads'], ['sheet', 'Google Sheets'], ['form', 'Excel &amp; CSV'], ['globe', 'Websites'], ['cal', 'Google Calendar']].map(([a, b]) => `<span>${i(a)}${b}</span>`).join('')}</section>
-  <section id="lp-features">${head('Features', 'Smarter tools to grow your sales', 'Everything your team does with a lead, from the first message to the last payment.')}
-   <div class="lpf"><article><div class="lpv">${row('Asha', 'New', 'b', 'WhatsApp')}${row('Kiran', 'Interested', 'o', 'Website')}${row('Meena', 'Won', 'g', 'Google Sheet')}</div><h3>All leads together</h3><p>Leads from every sheet and source sit in one master sheet you can search, filter and edit like Excel.</p></article>
-    <article><div class="lpv"><small>Leads over time</small>${chart('lpg2')}</div><h3>Clear dashboard</h3><p>See new, won and lost leads, where they came from and how each person is doing.</p></article>
-    <article><div class="lpv"><div class="lpfu"><span>${i('bell')}</span><div><b>Call Asha</b><small>Today, 4:30 pm</small></div><em>In 30 min</em></div><div class="lpfu"><span>${i('cal')}</span><div><b>Meeting with Kiran</b><small>Tomorrow, 11:00 am</small></div><em>Confirmed</em></div></div><h3>Follow-ups and appointments</h3><p>A reminder comes 30 minutes before each follow-up while the CRM is open. Meetings are tracked too.</p></article>
-    <article><div class="lpv">${gauge(60, 'payment received')}</div><h3>Clients and payments</h3><p>Track the deal value, what is paid, what is still due, and the commission for each person.</p></article></div></section>
-  <section id="lp-why">${head('Why ' + N, 'What your team gets')}
-   <div class="lpas">${adv('shield', 'Access for each person', 'Decide who can view, edit, export or assign, down to single columns.')}${adv('bolt', 'Automatic rules', 'Assign new leads and set follow-ups by themselves when a lead arrives.')}${adv('chart', 'Reports', 'Leads, wins, revenue and marketing cost for any period.')}${adv('team', 'Team today', 'See what each person has done today and what is still pending.')}${adv('brief', 'Separate businesses', 'Each business has its own data, team and login page.')}${adv('lock', 'Safe sign-in', 'Passwords are stored scrambled, and 5 wrong tries lock the login for 15 minutes.')}</div></section>
-  <section id="lp-connect">${head('Integrations', 'Works with the tools you already use')}
-   <div class="lparc"><span class="r r1"></span><span class="r r2"></span><span class="r r3"></span>${[['chat', 'WhatsApp', 8, 62], ['sheet', 'Google Sheets', 21, 30], ['meta', 'Meta ads', 38, 9], ['mail', 'Email results', 62, 9], ['globe', 'Website forms', 79, 30], ['form', 'Excel &amp; CSV', 92, 62]].map(([a, b, x, y]) => `<span class="lpn2" style="left:${x}%;top:${y}%"><em>${i(a)}</em><small>${b}</small></span>`).join('')}<span class="lpcore">${mark}</span></div></section>
-  <section id="lp-login">${head('Login', 'Choose how you sign in', 'Your account decides what you can see and do.')}
-   <div class="lpls">${plan('team', 'Team member', 'For managers and team members.', ['Your leads and sheets', 'Your follow-ups and appointments', 'Your performance'], go('staff', 'Team login', ''))}${plan('brief', 'Business admin', 'For the person who runs the business.', ['All leads, clients and payments', 'Team and permissions', 'Reports and connections'], go('owner', 'Business login', 'pri', 'arrow'), 1)}${plan('shield', 'System admin', 'For the ' + N + ' team only.', ['All businesses', 'Users and logins', 'Server and usage'], go('super', 'System admin login', ''))}</div></section>
-  <section id="lp-faq">${head('Questions', 'Your questions answered')}
+  <section class="lphero" id="lp-top"><div><h1>Every lead, <span style="white-space:nowrap">follow-up</span> and payment in one place.</h1><p>Collect leads from WhatsApp, your website and your sheets. Give each one to the right person, and never miss a follow-up.</p>
+   <div class="lpcta">${go('owner', 'Sign in', 'pri')}<button type="button" class="lpb" data-act="lpgo" data-v="features">See features</button></div></div>
+   <div class="lpshot" aria-label="Preview of the dashboard with sample data"><div class="lptop"><b>Today</b><small>Sample data</small></div>
+    <div class="lpks">${kpi('Leads', '1,248')}${kpi('Won', '86')}${kpi('Meetings', '32')}${kpi('Follow-ups', '14')}</div>
+    <div class="lp2"><div class="lpbox"><small>Leads per day</small><div class="lpbar">${bars.map((x, k) => `<i class="${k === bars.length - 1 ? 'on' : ''}" style="height:${x}%"></i>`).join('')}</div></div><div class="lpbox lppc"><small>Follow-ups on time</small><b>75%</b><div class="lpmeter"><i style="width:75%"></i></div><small>9 of 12 done on time</small></div></div>
+    <div class="lpls2">${row('Asha', 'New', 'b', 'WhatsApp')}${row('Kiran', 'Interested', 'o', 'Website')}${row('Meena', 'Won', 'g', 'Google Sheet')}</div></div></section>
+  <section id="lp-login">${head('Choose how you sign in', 'Your account decides what you can see and do.')}
+   <div class="lpls">${plan('team', 'Team member', 'Your leads, sheets and follow-ups.', go('staff', 'Team login'))}${plan('brief', 'Business admin', 'All leads, payments, team and reports.', go('owner', 'Business login'))}${plan('shield', 'System admin', 'For the ' + N + ' team only.', go('super', 'System admin login'))}</div></section>
+  <section id="lp-features">${head('Features')}
+   <div class="lptl">${tile('sheet', 'All leads together', 'One master sheet you can search, filter and edit like Excel.')}${tile('bell', 'Follow-ups', 'A reminder 30 minutes before each one while the CRM is open.')}${tile('cal', 'Appointments', 'Arrange meetings and record how they went.')}${tile('wallet', 'Clients and payments', 'Deal value, paid, still due, and commission.')}</div></section>
+  <section id="lp-why">${head('Why ' + N)}
+   <div class="lptl">${tile('shield', 'Access for each person', 'Choose who can view, edit, export or assign.')}${tile('bolt', 'Automatic rules', 'Assign new leads and set follow-ups by themselves.')}${tile('chart', 'Reports', 'Leads, wins, revenue and cost for any period.')}${tile('lock', 'Safe sign-in', '5 wrong tries lock the login for 15 minutes.')}</div></section>
+  <section id="lp-connect">${head('Works with')}
+   <div class="lptl c6">${[['chat', 'WhatsApp'], ['meta', 'Meta ads'], ['sheet', 'Google Sheets'], ['form', 'Excel, CSV'], ['globe', 'Websites'], ['cal', 'Calendar']].map(([a, b]) => `<div class="lpt2">${i(a)}<span>${b}</span></div>`).join('')}</div></section>
+  <section id="lp-faq">${head('Questions')}
    <div class="lpq">${faq('How do I get an account?', 'Your business admin creates it and sends you a login ID and a temporary password. You choose your own password the first time you sign in.')}${faq('I forgot my password. What do I do?', 'Ask your business admin for a new temporary password. Business admins can ask ' + N + '.')}${faq('Can I bring in my old leads?', 'Yes. Upload an Excel or CSV file, or link a Google Sheet so new rows come in by themselves.')}${faq('Can other businesses see my leads?', 'No. Each business only sees its own data. Inside your business, the admin decides who sees what.')}${faq('Does it work on a phone?', 'Yes. Open the same address in your phone’s browser and sign in.')}</div></section>
-  <section class="lpend"><h2>Ready to work on your leads?</h2><p>Sign in and pick up where you left off.</p>${go('owner', 'Sign in', 'light', 'arrow')}</section>
   </main>
-  <footer class="lpft"><span class="lplogo">${mark}<b>${N} CRM</b></span><nav aria-label="Footer">${links()}</nav></footer></div>`;
+  <footer class="lpft"><span class="lplogo">${mark}<b>${N}</b></span><nav aria-label="Footer">${links()}</nav></footer></div>`;
 };

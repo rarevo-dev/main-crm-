@@ -82,7 +82,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   // 6. super admin: business card menu, credentials reset shown once, revoke
   p = await page(); await p.request.post(BASE + '/api/login', { data: { login: 'admin', password: 'admin123' } }); await p.goto(BASE + '/#/'); await p.waitForSelector('.bcard');
   await p.waitForTimeout(600);
-  ok(/Total leads/.test(await p.textContent('.sgrid')), 'super admin stats');
+  ok(/Business admins/.test(await p.textContent('.sgrid')) && !/leads/i.test(await p.textContent('.sgrid')), 'super admin stats, without leads');
   await p.click('.bcard [data-act="bizmenu"]'); await p.waitForSelector('.pop');
   const items = await p.$$eval('.pop .mi', els => els.map(e => e.textContent));
   ok(['Open business', 'Login ID', 'Revoke access', 'Delete business', 'Activity history', 'Manage users'].every(x => items.some(t => t.includes(x))), 'business card actions menu');
