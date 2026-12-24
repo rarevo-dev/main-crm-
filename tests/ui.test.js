@@ -19,14 +19,14 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   ok(await p.$('.sb [data-tip="Sheets"]') && await p.$('.sb [data-tip="Reports"]'), 'manager sees Sheets and Reports in the sidebar');
   await p.goto(BASE + `/#/b/${bid}/sheets/${leads.id}`); await p.waitForSelector('.gs tbody tr[data-rid]');
   // 2. edit a cell, Enter moves down, value saved on server
-  await p.click('.gs tbody tr[data-rid] td[data-k=email]'); await p.keyboard.type('maya@edit.com'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
-  ok((await p.inputValue('#nameBox')) === 'C2', 'Enter saves and moves down');
+  await p.click('.gs tbody tr[data-rid] td[data-k=email]'); const L = (await p.inputValue('#nameBox')).replace(/\d+$/, ''); await p.keyboard.type('maya@edit.com'); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+  ok((await p.inputValue('#nameBox')) === L + '2', 'Enter saves and moves down');
   const saved = await p.evaluate(async () => { const r = window.__crm.S.rows.find(x => x.email === 'maya@edit.com'); const j = await (await fetch('/api/rows/' + r.id)).json(); return j.email; });
   ok(saved === 'maya@edit.com', 'cell value saved on the server');
   // 3. keyboard navigation past the drawn rows (virtual scrolling)
   for (let i = 0; i < 80; i++) await p.keyboard.press('ArrowDown');
   await p.waitForTimeout(200);
-  ok((await p.inputValue('#nameBox')) === 'C82', 'arrow keys move through virtual rows (C82)');
+  ok((await p.inputValue('#nameBox')) === L + '82', 'arrow keys move through virtual rows (row 82)');
   ok(await p.evaluate(() => { const td = document.querySelector('.gs td.cur'); if (!td) return false; const r = td.getBoundingClientRect(), w = document.querySelector('.sheetwrap').getBoundingClientRect(); return r.top >= w.top && r.bottom <= w.bottom + 1; }), 'selected cell is scrolled into view');
   ok(await p.evaluate(() => document.querySelectorAll('.gs tbody tr[data-rid]').length < 120), 'only visible rows are in the page');
   // 4. undo
@@ -66,7 +66,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   ok(await p.evaluate(() => { const L = [...document.querySelectorAll('.gs tr.hd th .hl')].map(t => t.textContent.trim()); return L.slice(0, 5).join('|').startsWith('Date|Name|Phone|Sheet|Business') && !L.some(x => /Appointed by/.test(x)); }), 'master sheet starts with the fixed columns; extra columns hidden by default');
   await p.evaluate(() => { const g = Object.entries(window.__crm.UI.grid).find(([k]) => /master/.test(k)); g[1].hc = []; }); await p.evaluate(() => window.__crm.render && window.__crm.render());
   await p.waitForTimeout(300); ok(await p.evaluate(() => [...document.querySelectorAll('.gs thead th')].some(t => /Appointed by/.test(t.textContent))), 'hidden master columns can be shown again (Appointed by)');
-  const rid = await p.evaluate(() => window.__crm.S.rows.find(r => r.status !== 'Won' && r.owner).id);
+  const rid = await p.evaluate(() => window.__crm.S.rows.find(r => r.status !== 'Won').id);
   await p.evaluate(id => window.__crm.open(id), rid); await p.waitForSelector('#box [data-act="apnew"]');
   await p.click('#box [data-act="apnew"]'); await p.waitForSelector('#apAt'); await p.selectOption('#apSt', 'Completed'); await p.click('#box [data-act="apsave"]'); await p.waitForSelector('#box [data-act="cvnew"]');
   ok(/Appointed by/.test(await p.textContent('#box')), 'appointment shown in the record panel');
@@ -104,7 +104,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   ok(await o.evaluate(s => (window.__crm.S.sheets.find(x => x.id === s).colPerm || {}).phone.role.staff === 'hide', leads.id), 'column permissions saved from UI');
   ok(await o.$('th.hn:has-text("Priority") .lk'), 'locked column shows a lock');
   await o.screenshot({ path: '/tmp/ui-owner-sheet.png' });
-  // 7. staff sees no phone column; viewer is read-only
+  // 7. staff sees no phone column; viewer is read-only (team members only see sheets shared with them)
+  { const sam = db.users.find(u => u.username === 'varrun-bags.sam').id; await o.request.put(BASE + `/api/sheets/${leads.id}/access`, { data: { view: [], edit: [sam] } }); }
   const st = await page(); await st.request.post(BASE + '/api/login', { data: { login: 'varrun-bags.sam', password: 'pass1234' } }); await st.goto(BASE + `/#/b/${bid}/sheets/${leads.id}`); await st.waitForSelector('.gs tbody tr[data-rid]');
   ok(!(await st.$('th.hn:has-text("Phone")')), 'hidden column not shown to team member');
   ok(!(await st.evaluate(() => window.__crm.S.rows.some(r => r.phone))), 'hidden column data never reached the browser');
@@ -126,7 +127,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   ok(await v.evaluate(() => getComputedStyle(document.querySelector('.gs td.c')).backgroundColor !== 'rgb(255, 255, 255)'), 'grid cells follow the dark theme');
   await v.reload(); await v.waitForSelector('.sb'); ok(await v.evaluate(() => document.documentElement.dataset.theme === 'dark' && document.body.classList.contains('sb-c')), 'theme and sidebar remembered after reload');
   await v.evaluate(() => { localStorage.setItem('rarevo-sb', '0'); }); 
-  await v.goto(BASE + `/#/b/${bid}/follow-ups`); await v.waitForSelector('.fr2[data-rid], .fuc, .empty'); ok((await v.$$('.fr2[data-rid], .fc2')).length > 0, 'follow-ups list view (records)');
+  await v.goto(BASE + `/#/b/${bid}/follow-ups`); await v.waitForSelector('.fr2[data-rid], .fc2, .fuc, .empty'); ok((await v.$$('.fr2[data-rid], .fc2')).length > 0, 'follow-ups list view (records)');
   await v.goto(BASE + `/#/b/${bid}/reports`); await v.selectOption('select[data-act="rf"][data-v="range"]', 'all'); await v.waitForTimeout(400);
   const rec = await v.evaluate(() => [...document.querySelectorAll('table.t tfoot')].map(f => f.querySelector('th:nth-child(2)').textContent.replace(/,/g, '')));
   const added = await v.evaluate(() => document.querySelector('.kpis .kpi b').textContent.replace(/,/g, ''));

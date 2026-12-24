@@ -1304,7 +1304,7 @@
     const JUNK = /^(total|grand total|sub ?total|auto-?calculated|summary|numbers reached|note[:\s])/i;
     const isJunk = r => !(digits(r.phone).length >= 7) && !/@/.test(r.email || '') && (JUNK.test(String(r.name || '').trim()) || (!!r.name && r.name === r.phone));
     function snapshot(sh, label) { db.snaps = db.snaps || {}; db.snaps[sh.id] = { at: now(), label, sheet: clone(sh), rows: clone(db.rows.filter(r => r.sheetId === sh.id)) }; sh.undo = { at: now(), label }; }
-    on('POST', '/sheets/:id/sync', (u, p, b) => { const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); if (!(['staff', 'manager'].includes(u.role) && can(u, sh.businessId, 'lead.import') && sheetPerm(u, sh) === 'edit')) work(u, sh.businessId); return syncSheet(u, sh, b); });
+    on('POST', '/sheets/:id/sync', (u, p, b) => { const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); if (!(['staff', 'manager'].includes(u.role) && can(u, sh.businessId, 'lead.import') && sheetPerm(u, sh) === 'edit')) { work(u, sh.businessId); need(can(u, sh.businessId, 'lead.import'), 403, 'You do not have permission to import data for this business'); } return syncSheet(u, sh, b); });
     function syncSheet(u, sh, b) {
       const mode = ['add', 'update', 'replace'].includes(b.mode) ? b.mode : 'add';
       const heads = Array.isArray(b.heads) ? b.heads : [];   // [{name, target}] in Excel order
@@ -2134,7 +2134,7 @@
     const ALIAS = { name: /^(name|full ?name|customer( ?name)?|client( ?name)?|lead( ?name)?|contact( ?name)?|person|first ?name)$/i, phone: /(phone|mobile|whats ?app|contact ?(no|num)|^number$|cell|^tel)/i, email: /e-?mail/i, source: /^(lead ?)?source$|platform|channel|utm.?source/i, status: /status|stage/i, priority: /priority/i, owner: /^(poc|owner|assigned( ?to)?|sales ?(person|rep)|agent)$/i, added: /^(created|date( ?added)?|added|created ?(at|on|date)|timestamp|lead ?date)$/i, followUp: /follow/i, closed: /clos(ing|ed|ure) ?date/i, price: /deal ?value|sale ?price|^price$|^amount$|revenue/i, budget: /budget/i, notes: /notes?|remarks?|comments?|message/i, crmId: /^(crm ?(record ?)?id|record ?id)$/i };
     const nh = h => String(h || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const src = id => db.sources.find(s => s.id === id);
-    const canImportBiz = (u, bid) => canWork(u, bid) || (['staff', 'manager'].includes(u.role) && u.businessId === bid && can(u, bid, 'lead.import'));
+    const canImportBiz = (u, bid) => canManage(u, bid) || (['staff', 'manager'].includes(u.role) && u.businessId === bid && can(u, bid, 'lead.import'));
     const srcSee = (u, s) => { need(s, 404, 'Source sheet not found'); see(u, s.bid); need(canImportBiz(u, s.bid), 403, 'You do not have permission to import data for this business'); return s; };
     const cellStr = v => { let s = v == null ? '' : String(v); if (s.length > SRC_MAX_CELL) s = s.slice(0, SRC_MAX_CELL); return s; };
     const hashStr = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
@@ -2295,7 +2295,7 @@
         }
         if (p.act === 'update') {
           const r = row(p.match); if (!canRow(u, r)) { p.act = 'error'; p.errs.push('You cannot edit the matching record'); plan.push(p); return; }
-          need(canWork(u, s.bid) || can(u, s.bid, 'lead.edit'), 403, 'You do not have permission to update existing records');
+          need(can(u, s.bid, 'lead.edit'), 403, 'You do not have permission to update existing records');
           const last = (r.src && r.src.c === s.id && r.src.v) || {}, ch = {}, conf = [];
           for (const k of FIELDS_CMP) { if (!(k in t.vals)) continue; const nv = t.vals[k], cv = k === 'owner' ? r.owner : r[k];
             if (String(nv ?? '') === String(cv ?? '')) continue;
@@ -2337,7 +2337,7 @@
         try {
           const sr = s.rows[p.i];
           if (p.act === 'add') {
-            need(can(u, s.bid, 'lead.add') || canWork(u, s.bid), 403, 'You do not have permission to add leads');
+            need(can(u, s.bid, 'lead.add'), 403, 'You do not have permission to add leads');
             const d = { ...p.vals, data: { ...p.data, ...extraData(sr) }, source: p.vals.source || (s.type === 'gsheet' ? 'Google Sheet' : 'Excel / Sheets') };
             if (d.owner === undefined) d.owner = ''; delete d.crmId;
             for (const k in d) if (k.startsWith('m:')) delete d[k];

@@ -14,6 +14,8 @@ node tests/sources.test.js
 node tests/gsheet-delete.test.js
 node tests/push.test.js
 node tests/perms.test.js
+node tests/switches.test.js
+node tests/server.test.js
 node tests/sheetaccess.test.js
 node tests/gsauto.test.js
 node tests/master.test.js

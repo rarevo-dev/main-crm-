@@ -192,7 +192,7 @@ const mdFields = () => [...document.querySelectorAll('#box .bd input[id],#box .b
 function mdTag(st) { const t = $('#mdst'); if (!t) return; t.className = 'mdst ' + st; t.textContent = st === 'bad' ? '● Not saved' : st === 'ok' ? '● Saved' : st === 'draft' ? '● Draft saved' : ''; }
 function mDraft(title, foot) {
   UI.mTitle = null; if (!foot || !/btn pri/.test(foot)) return; UI.mTitle = title;
-  const ft = $('#box footer'); if (ft) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><button class="btn ghost" type="button" data-act="mdclear" title="Empty this form and forget the draft">Clear all</button><button class="btn" type="button" data-act="mddraft" title="Keep what is typed here for later, without submitting">Save draft</button><span class="sp"></span>');
+  const ft = $('#box footer'); if (ft && !(S && S.me && isViewer())) ft.insertAdjacentHTML('afterbegin', '<span id="mdst" class="mdst"></span><button class="btn ghost" type="button" data-act="mdclear" title="Empty this form and forget the draft">Clear all</button><button class="btn" type="button" data-act="mddraft" title="Keep what is typed here for later, without submitting">Save draft</button><span class="sp"></span>');
   UI.mDef = {}; mdFields().forEach(x => { UI.mDef[x.id] = x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; });
   const d = mdAll()[title];
   if (d && d.v) { mdFields().forEach(x => { if (!(x.id in d.v)) return; if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!d.v[x.id]; else x.value = d.v[x.id]; }); setTimeout(() => mdFields().forEach(x => x.dispatchEvent(new Event('input', { bubbles: true }))), 40); mdTag('bad'); }

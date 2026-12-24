@@ -68,10 +68,10 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   ok(/[1-9]/.test(await p.textContent('[aria-label="Notifications"]')), 'bell shows a column-change alert');
   await p.click('[data-act="srcren"][data-v="1"]'); await p.waitForTimeout(700);
   ok((await p.inputValue('.cbl[data-h="Mobile No"] .srcpick')) === 'Phone', 'accepting the rename keeps the Phone connection');
-  await p.selectOption('.srcban select[data-h="Lead Score"]', 'keep'); await p.waitForTimeout(700);
+  await p.selectOption('.srcban select[data-h="Lead Score"]', 'keep'); await p.waitForSelector('.srcban', { state: 'detached', timeout: 8000 }).catch(() => {});
   ok(!(await p.$('.srcban')), 'banner clears once every change is decided');
   // follow-up records: live timer, multi-select, multi-edit, inline edit
-  await p.goto(BASE + `/#/b/${bid}/follow-ups`); await p.waitForSelector('.fr2[data-rid]', { timeout: 8000 });
+  await p.goto(BASE + `/#/b/${bid}/follow-ups`); await p.click('[data-act="fumode"][data-v="rows"]'); await p.waitForSelector('.fr2[data-rid]', { timeout: 8000 });
   const t1 = await p.textContent('.fr2list .futimer'); await p.waitForTimeout(2600); const t2 = await p.textContent('.fr2list .futimer');
   ok(/^(In|Overdue) /.test(t1) && t1 !== t2, 'records show a live countdown: ' + t1 + ' → ' + t2);
   const ids = await p.$$eval('.fr2[data-rid] [data-act="fusel"]', e => e.slice(0, 3).map(x => x.dataset.id));
@@ -81,8 +81,8 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   await p.selectOption(`.fr2list select[data-act="fuset"][data-id="${ids[0]}"][data-k="status"]`, 'Interested'); await p.waitForTimeout(1200);
   ok(await p.evaluate(ids => ids.every(id => window.__crm.S.rows.find(r => r.id === id).status === 'Interested'), ids), 'changing one selected record edits every selected record');
   // multi-edit dialog
-  await p.click('[data-act="fuedit"]'); await p.selectOption('#feP', 'High'); await p.selectOption('#feNm', 'add'); await p.fill('#feN', 'called twice'); await p.click('[data-act="fueditgo"]'); await p.waitForTimeout(1500);
-  ok(await p.evaluate(ids => ids.every(id => { const r = window.__crm.S.rows.find(x => x.id === id); return r.priority === 'High' && /called twice/.test(r.notes); }), ids), 'Edit selected changes priority and notes on all records');
+  await p.click('[data-act="fuedit"]'); await p.selectOption('#feP', 'Hot'); await p.selectOption('#feNm', 'add'); await p.fill('#feN', 'called twice'); await p.click('[data-act="fueditgo"]'); await p.waitForTimeout(1500);
+  ok(await p.evaluate(ids => ids.every(id => { const r = window.__crm.S.rows.find(x => x.id === id); return r.priority === 'Hot' && /called twice/.test(r.notes); }), ids), 'Edit selected changes priority and notes on all records');
   // undo the multi-edit notes
   await p.keyboard.press('Control+z'); await p.waitForTimeout(1200);
   ok(await p.evaluate(ids => ids.every(id => !/called twice/.test(window.__crm.S.rows.find(x => x.id === id).notes || '')), ids), 'Ctrl+Z undoes the multi-edit');

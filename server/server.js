@@ -20,18 +20,18 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 /* ---------- storage ---------- */
 let db = {};
-try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch { db = {}; }
+// only a missing file means a new install. A file that is there but cannot be read must never be replaced by an empty database.
+try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); if (!db || typeof db !== 'object' || Array.isArray(db)) throw new Error('not a CRM database'); }
+catch (e) {
+  if (e.code !== 'ENOENT') { console.error(`[data] ${DB_FILE} could not be read (${e.message}). The CRM did not start and the file was not changed. Put a good copy from the backups folder in its place, then start again.`); process.exit(1); }
+  db = {};
+}
 // v8 upgrade: keep an untouched copy of the database before the one-time migration runs
 if (db && Array.isArray(db.rows) && (db.ver || 0) < 8) { try { const bk = path.join(DATA_DIR, `db.backup-before-v8-${Date.now()}.json`); fs.copyFileSync(DB_FILE, bk); console.log('[v8] database backed up to', bk); } catch (e) { console.warn('[v8] backup failed:', e.message); } }
 let timer = null;
-function save() {
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    const tmp = DB_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db));
-    fs.renameSync(tmp, DB_FILE);
-  }, 150);
-}
+// write to a temporary file first, so a stop halfway through never leaves a half-written database
+function writeDb() { const tmp = DB_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(db)); fs.renameSync(tmp, DB_FILE); }
+function save() { clearTimeout(timer); timer = setTimeout(writeDb, 150); }
 
 /* ---------- auth ---------- */
 const hash = (pw, salt = crypto.randomBytes(16).toString('hex')) => salt + ':' + crypto.scryptSync(String(pw), salt, 64).toString('hex');
@@ -163,7 +163,7 @@ async function api(req, res, p) {
 }
 
 http.createServer(async (req, res) => {
-  const p = new URL(req.url, 'http://x').pathname;
+  let p; try { p = new URL(req.url, 'http://x').pathname; } catch { return send(res, 400, { error: 'Bad address' }); }   // e.g. "//"
   try {
     if (p.startsWith('/api/')) return await api(req, res, p.slice(4));
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed' });
@@ -201,5 +201,5 @@ async function gsheetTick() {
     const b = db.businesses.find(x => x.id === so.bid); if (!b || b.status === 'paused') continue; await core.handle('POST', `/sources/${so.id}/sync`, {}, system).catch(() => {}); } } finally { gsBusy = false; }
 }
 if (SYNC_MIN > 0) setInterval(gsheetTick, 60000);
-process.on('SIGINT', () => { clearTimeout(timer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); process.exit(0); });
-process.on('SIGTERM', () => { clearTimeout(timer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); process.exit(0); });
+process.on('SIGINT', () => { clearTimeout(timer); writeDb(); process.exit(0); });
+process.on('SIGTERM', () => { clearTimeout(timer); writeDb(); process.exit(0); });

@@ -10,10 +10,10 @@ Rarevo WhatsApp platform.
 ## Install on the VPS (first time)
 ```
 ssh -p 7576 root@103.135.230.70
-git clone https://github.com/rarevo-dev/rarevo-crm.git /opt/rarevo-crm
-bash /opt/rarevo-crm/deploy/hostitsmart-setup.sh crm.rarevoindia.com you@email.com
+git clone https://github.com/rarevo-dev/main-crm-.git /opt/rarevo-crm
+bash /opt/rarevo-crm/deploy/hostitsmart-setup.sh mycrm.rarevoindia.com you@email.com
 ```
-DNS first: **A record `crm` → `103.135.230.70`** (DNS only).
+DNS first: **A record `mycrm` → `103.135.230.70`** (DNS only).
 The script installs Docker if missing, starts the CRM on a free local port (never touches other
 containers), adds an nginx site + HTTPS when port 80 is free or already nginx, sets a daily data
 backup (14 days) and a 1-minute container-usage job. It prints the first admin password.

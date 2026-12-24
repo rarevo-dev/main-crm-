@@ -46,6 +46,7 @@ let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; con
   await p.click('.gs th.rnh'); await p.waitForSelector('.selp'); ok(/rows selected/.test(await p.textContent('.selp')), 'top-left cell selects all rows');
   // move: select row 1, drag its number onto row 5 → the record moves, numbers stay in order
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await p.evaluate(() => { Object.values(window.__crm.UI.grid).forEach(g => { g.sort = 'pos'; g.dir = 1; }); window.__crm.render(); }); await p.waitForTimeout(400);   // rows move in sheet order (newest first is the default)
   const first = await p.evaluate(() => window.__crm.UI.vrows[0]);
   await p.click(num(1)); await p.waitForSelector('.selp');
   const m1 = await (await p.$(num(1))).boundingBox(), m5 = await (await p.$(num(5))).boundingBox();
