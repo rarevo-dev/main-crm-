@@ -1031,6 +1031,15 @@
         r.status = 'Repeated'; r.dupOf = o.id; const ck = copyFromOrig(r, o); r.updated = now(); n++; syncBack(r, ['status', ...ck]); }
       return n;
     }
+    // once (asked for by the admin, 29 Dec 2026): repeats found earlier whose status was set back to New are marked Repeated again.
+    // Only rows still New, and only while the first lead is there; nothing else on the row changes.
+    function repBack() {
+      if (db.repBack) return; db.repBack = 1; let n = 0;
+      for (const r of db.rows) { if (!r.dupOf || r.status !== 'New' || r.deleted) continue; const o = row(r.dupOf), os = o && sheet(o.sheetId);
+        if (!o || o.deleted || !os || os.deleted || ph10(o.phone) !== ph10(r.phone)) continue;
+        r.status = 'Repeated'; r.updated = now(); n++; log(r, null, `Status New → Repeated (same number as “${o.name || o.phone}” in ${os.name})`); syncBack(r, ['status']); }
+      if (n) console.log('marked ' + n + ' earlier repeats as Repeated again'); try { save(); } catch (e) {}
+    }
     function dupFix() {
       if (db.dupFixed) return; db.dupFixed = 1; let n = 0;
       for (const r of db.rows) { if ((r.status !== 'Duplicate' && r.status !== 'Repeated') || !r.dupOf) continue;
@@ -2864,7 +2873,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); if (!db.asnMig) { db.asnMig = 1; db.businesses.forEach(b => { if (b.assign && b.assign.mode === 'round') b.assign.mode = 'manual'; }); } dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); if (db.rcMig) repBack(); if (!db.asnMig) { db.asnMig = 1; db.businesses.forEach(b => { if (b.assign && b.assign.mode === 'round') b.assign.mode = 'manual'; }); } dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {

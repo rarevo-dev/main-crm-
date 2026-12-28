@@ -70,5 +70,10 @@ const RealNow = Date.now; let T = Date.UTC(2026, 11, 20, 6); Date.now = () => T;
   db.sessions = { a: { uid: s1.id }, b: { uid: mgr.id }, c: { uid: own.id }, d: { uid: 'u_admin' } }; ok((await M('POST', `/businesses/${b.id}/signout`)).status === 403, 'a manager cannot sign the team out');
   ok((await O('POST', `/businesses/${b.id}/signout`)).body.people === 2 && Object.keys(db.sessions).join() === 'c,d', 'admin signs the team out and stays signed in');
   { const q = await S1('GET', '/changes?since=' + (T + 6e5), null); ok(q.status !== 200 || (q.body.me && q.body.me.id === s1.id), 'every check says who is signed in, so a saved copy of someone else is thrown away'); }
+  { const q = (st, more) => { const r = { ...JSON.parse(JSON.stringify(a1)), id: 'q' + Math.random(), sheetId: jan.id, status: st, dupOf: a1.id, owner: '', ...more }; db.rows.push(r); return r; };
+    const back = q('New'), worked = q('Interested'), lost = q('New', { dupOf: 'gone' }), other = q('New', { phone: '9000000001' }), plain = q('New', { dupOf: undefined }); db.repBack = 0; await A('GET', '/bootstrap');
+    ok(back.status === 'Repeated' && !back.owner && a1.status !== 'Repeated', 'an earlier repeat set back to New is marked again; its first lead is not');
+    ok(worked.status === 'Interested' && lost.status === 'New' && other.status === 'New' && plain.status === 'New', 'worked-on rows, rows without a first lead and rows with another number stay as they are');
+    back.status = 'New'; await A('GET', '/bootstrap'); ok(back.status === 'New', 'it runs once only'); }
   Date.now = RealNow; console.log(`own leads: ${pass} passed, ${fail} failed`); out.forEach(l => console.log(l)); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
