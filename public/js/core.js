@@ -186,8 +186,14 @@
     const masterEdit = (u, bid) => { const x = biz(bid); return !!(x && u && u.role === 'staff' && u.businessId === bid && x.masterAccess && (x.masterAccess.edit || []).includes(u.id)); };
     const masterView = (u, bid) => { const x = biz(bid); return !!(x && x.masterAccess && (x.masterAccess.view || []).includes(u.id)) || masterEdit(u, bid); };
     const inMasterR = r => { const sh = sheet(r.sheetId); return !sh || !sh.master || sh.master.on !== false; };
-    const canSeeRow = (u, r) => canWork(u, r.businessId) || r.owner === u.id || sheetPerm(u, sheet(r.sheetId)) !== 'none' || (u.businessId === r.businessId && masterView(u, r.businessId) && (() => { const sh = sheet(r.sheetId); return !sh || !sh.master || sh.master.on !== false; })());
-    const canRow = (u, r) => !isViewer(u) && (canWork(u, r.businessId) || r.owner === u.id || sheetPerm(u, sheet(r.sheetId)) === 'edit' || (masterEdit(u, r.businessId) && inMasterR(r)));
+    // team members see and change only the leads assigned to them, whatever sheet or master access they have.
+    // The admin can open this up per business (Permissions & access → Team members see: all leads in their sheets).
+    const ownOnly = (u, bid) => { const x = biz(bid); return !!u && u.role === 'staff' && !!x && x.staffAll !== true; };
+    const canSeeRow = (u, r) => canWork(u, r.businessId) || r.owner === u.id || (!ownOnly(u, r.businessId) && canSeeShared(u, r));
+    const canSeeShared = (u, r) => sheetPerm(u, sheet(r.sheetId)) !== 'none' || (u.businessId === r.businessId && masterView(u, r.businessId) && (() => { const sh = sheet(r.sheetId); return !sh || !sh.master || sh.master.on !== false; })());
+    const canRow = (u, r) => !isViewer(u) && (canWork(u, r.businessId) || r.owner === u.id || (!ownOnly(u, r.businessId) && (sheetPerm(u, sheet(r.sheetId)) === 'edit' || (masterEdit(u, r.businessId) && inMasterR(r)))));
+    // WhatsApp contacts and chats follow the same rule: null = every contact, else the numbers of this person's own leads
+    const myNumbers = (u, bid) => ownOnly(u, bid) ? new Set(db.rows.filter(r => r.businessId === bid && r.owner === u.id).map(r => ph10(r.phone)).filter(Boolean)) : null;
 
     /* ---- column permissions: sh.colPerm[key] = { lock, req, role: {manager|staff|viewer: 'edit'|'view'|'hide'}, user: {uid: same} }
        key = built-in field name ('phone', 'status' …) or 'd:<customColumnId>'. Admins always edit; a locked column is admin-only. */
@@ -251,9 +257,10 @@
     };
     function log(r, u, text) { r.log = r.log || []; r.log.unshift({ t: now(), by: u ? u.name : 'System', text }); r.log = r.log.slice(0, 60); }
 
-    function autoOwner(b) {
+    // force: someone picked round-robin for this very action (whole sheet, automation rule), whatever the setting for new leads is
+    function autoOwner(b, force) {
       const a = b.assign || {};
-      if (a.mode !== 'round') return '';
+      if (a.mode !== 'round' && !force) return '';
       const pool = (a.pool || []).filter(id => canAssignTo(b.id, id) && userById(id));
       if (!pool.length) return '';
       const id = pool[(a.idx || 0) % pool.length];
@@ -311,8 +318,10 @@
       if (d.wa && typeof d.wa === 'object') r.wa = { msg: String(d.wa.msg || ''), at: d.wa.at || null, auto: String(d.wa.auto || '') };
       if (d.fmt && typeof d.fmt === 'object') { r.fmt = {}; for (const ck in d.fmt) { const o = cleanFmt(d.fmt[ck]); if (o) r.fmt[ck] = o; } }
       if (canWork(u, sh.businessId)) { const own = ownerFrom(d.owner, sh.businessId), viaSh = !own && (d.owner === undefined || d.owner === '') && sh.assignTo && sh.assignTo !== 'round' && canAssignTo(sh.businessId, sh.assignTo);
-        // new leads (WhatsApp, sheets, forms, imports) are never auto-assigned: they stay unassigned until a manager or admin assigns them
-        r.owner = own || '';
+        // new leads stay unassigned until a manager or admin assigns them, unless the admin chose otherwise: this sheet's
+        // new rows go to one person, or Settings → Lead assignment shares new leads out (not rows typed by hand, not repeats)
+        const real = !!(r.name || r.phone || r.email || Object.values(d.data || {}).some(Boolean)) && r.status !== 'Repeated';
+        r.owner = own || (viaSh && real ? sh.assignTo : (d.owner === undefined || d.owner === '') && real && r.source !== 'Manual' ? autoOwner(b) : '');
         if (r.owner) r.asg = own ? { by: u.id, at: now(), how: 'By hand' } : viaSh ? { by: sh.assignBy || u.id, at: now(), how: 'Whole sheet' } : { by: '', at: now(), how: 'Round-robin' }; }
       else r.owner = u.id;
       if (d.data && typeof d.data === 'object') for (const k in d.data) if (sh.columns.some(c => c.id === k)) r.data[k] = d.data[k];
@@ -363,7 +372,7 @@
         if (q.contains && !String(fieldVal(r, q.field)).toLowerCase().includes(q.contains.toLowerCase())) continue;
         const a = q.act, done = [];
         if (a.sheet && a.sheet !== r.sheetId) { r.sheetId = a.sheet; done.push('moved to ' + (sheet(a.sheet) || {}).name); }
-        if (a.owner) { const o = a.owner === 'round' ? autoOwner(b) : a.owner; if (o && o !== r.owner) { r.owner = o; r.asg = { by: '', at: now(), how: 'Automation' }; done.push('assigned to ' + uname(o)); } }
+        if (a.owner) { const o = a.owner === 'round' ? autoOwner(b, true) : a.owner; if (o && o !== r.owner) { r.owner = o; r.asg = { by: '', at: now(), how: 'Automation' }; done.push('assigned to ' + uname(o)); } }
         if (a.status && a.status !== r.status) { r.status = a.status; done.push('status ' + a.status); }
         if (a.priority) { r.priority = a.priority; done.push('priority ' + a.priority); }
         if (a.color) { r.color = a.color; done.push('colour'); }
@@ -524,7 +533,7 @@
     const EPOCH = Date.now().toString(36);
     on('GET', '/bootstrap', u => bootData(u, 0));
     // only what changed since the browser's copy: rows edited after `since`, the ids of every row still visible (to drop deleted ones), and the small lists
-    on('GET', '/changes', (u, p, b, q) => { const since = +(q && q.get('since')) || 0; need(since > 0, 400, 'since is required'); if ((db.wAt || 0) < since - 3000 && !db.rows.some(r => (r.updated || 0) >= since - 3000)) return { same: true, epoch: EPOCH, now: now() }; return bootData(u, since); });
+    on('GET', '/changes', (u, p, b, q) => { const since = +(q && q.get('since')) || 0; need(since > 0, 400, 'since is required'); if ((db.wAt || 0) < since - 3000 && !db.rows.some(r => (r.updated || 0) >= since - 3000)) return { same: true, epoch: EPOCH, now: now(), me: { id: u.id } }; return bootData(u, since); });
     function bootData(u, since) {
       const bizs = db.businesses.filter(b => canSeeBiz(u, b.id)), ids = new Set(bizs.map(b => b.id));
       const users = isFull(u) ? db.users : isSuper(u) ? db.users.filter(x => x.role === 'super' || ids.has(x.businessId) || x.id === u.id) : db.users.filter(x => x.id === u.id || (u.businessId && x.businessId === u.businessId) || (!x.businessId && x.role === 'staff' && db.rows.some(r => ids.has(r.businessId) && r.owner === x.id)));
@@ -565,7 +574,7 @@
       if (hash) x.password = await hash(b.password);
       x.mustChange = true;
       db.users.push(x); setPerms(u, x, b);
-      if (role === 'staff' && businessId && b.pool !== false) { const bb = biz(businessId); bb.assign = bb.assign || { mode: 'round', pool: [], idx: 0 }; bb.assign.pool = [...new Set([...(bb.assign.pool || []), x.id])]; }
+      if (role === 'staff' && businessId && b.pool !== false) { const bb = biz(businessId); bb.assign = bb.assign || { mode: 'manual', pool: [], idx: 0 }; bb.assign.pool = [...new Set([...(bb.assign.pool || []), x.id])]; }
       return pubUser(x);
     });
     const canEditUser = (u, t) => isFull(u) || t.id === u.id || (isSuper(u) && sp(u, 'users') && t.role !== 'super' && (!t.businessId || superIn(u, t.businessId))) || (u.role === 'owner' && t.businessId === u.businessId && t.role !== 'super');
@@ -647,7 +656,7 @@
       superPerm(u, 'businesses'); need(b && String(b.name || '').trim(), 400, 'Business name is required');
       const x = { id: uid(), slug: '', masterAccess: { view: [], edit: [] }, name: String(b.name).trim(), industry: b.industry || '', phone: b.phone || '', status: b.status || 'active', color: b.color || '', currency: b.currency || 'INR',
         meetEmails: b.meetEmails || '', colorLabels: { red: 'Hot', orange: 'Urgent', yellow: 'Waiting', green: 'Ready to close', blue: 'Info sent', purple: 'VIP' },
-        assign: { mode: 'round', pool: [], idx: 0 }, rarevo: null, meta: null, web: { key: newKey(), sheetId: '', enabled: true, count: 0, lastAt: null }, createdAt: now() };
+        assign: { mode: 'manual', pool: [], idx: 0 }, rarevo: null, meta: null, web: { key: newKey(), sheetId: '', enabled: true, count: 0, lastAt: null }, createdAt: now() };
       x.slug = uniqueSlug(b.slug || x.name, x.id);
       db.businesses.push(x); ensureFixed(); if (b.main) applyCategory(x, b.main, b.sub); if (u.limited && (u.bizIds || []).length) u.bizIds.push(x.id);
       const sh = { id: uid(), businessId: x.id, name: 'Sheet 1', category: 'General', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, source: 'manual', createdAt: now(), updated: now() };
@@ -661,6 +670,7 @@
       if (b.work && typeof b.work === 'object') { const n = (v, lo, hi, df) => { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : df; }; const c = workCfg(x); x.work = { newH: n(b.work.newH, 0.25, 72, c.newH), idleH: n(b.work.idleH, 0.5, 12, c.idleH), targetAll: n(b.work.targetAll, 0, 1000, c.targetAll), fuTarget: n(b.work.fuTarget, 0, 1000, c.fuTarget) }; }
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
       if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
+      if (canManage(u, x.id)) for (const k of ['staffAll', 'waMonthly', 'repMark', 'repColor']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
       return pubBiz(x);
     });
@@ -705,14 +715,14 @@
         return { count: list.length, ...auto };
       }).then(r => { r.business = pubBiz(x); return r; });
     });
-    on('GET', '/businesses/:id/contacts', (u, p) => { const x = see(u, p.id); return { contacts: db.contacts[x.id] || [], summary: db.summaries[x.id] || null }; });
+    on('GET', '/businesses/:id/contacts', (u, p) => { const x = see(u, p.id), mine = myNumbers(u, x.id); return { contacts: (db.contacts[x.id] || []).filter(c => !mine || mine.has(ph10(c.number))), summary: db.summaries[x.id] || null }; });
     on('GET', '/businesses/:id/contacts/:number/messages', async (u, p) => {
-      const x = see(u, p.id); const c = rvConf(x);
+      const x = see(u, p.id), mine = myNumbers(u, x.id); need(!mine || mine.has(ph10(decodeURIComponent(p.number))), 403, 'This lead is not assigned to you'); const c = rvConf(x);
       return guard(x, 'rarevo', async () => ({ messages: await integ.rarevo.messages(c, decodeURIComponent(p.number)) }));
     });
     on('POST', '/businesses/:id/contacts/import', (u, p, b) => {
       const x = see(u, p.id); const sh = sheet(b.sheetId); need(sh && sh.businessId === x.id, 400, 'Choose a sheet');
-      const nums = new Set((b.numbers || []).map(String));
+      const mine = myNumbers(u, x.id), nums = new Set((b.numbers || []).map(String).filter(n => !mine || mine.has(ph10(n))));
       const list = (db.contacts[x.id] || []).filter(c => nums.has(String(c.number))).map(c => ({ name: c.name || c.number, phone: c.number, source: 'WhatsApp', notes: c.lastMessage ? 'Last WhatsApp: ' + c.lastMessage : '', added: c.firstAt || c.lastAt || null, ref: 'wa:' + digits(c.number) }));
       return bulkInsert(sh, list, u, true);
     });
@@ -865,9 +875,9 @@
       const all = db.sheets.filter(s => s.businessId === b.id && s.source === 'whatsapp' && !s.deleted), key = waMonthKey();
       if (!all.length) { const sh = { master: { on: false, raw: false, map: {} }, id: uid(), businessId: b.id, name: b.waMonthly === false ? 'WhatsApp' : waMonthName(key, b), category: 'WhatsApp', columns: [], labels: {}, hidden: [], widths: {}, order: [], bin: [], access: { view: [], edit: [] }, source: 'whatsapp', waMonth: key, createdAt: now(), updated: now() }; db.sheets.push(sh); return sh; }
       const first = all.slice().sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))[0];
-      if (b.waMonthly === false) return first;
       for (const s of all) if (!s.waMonth) s.waMonth = waMonthKey(s.createdAt);   // sheets from before: the month they were made in
       const cur = all.find(s => s.waMonth === key); if (cur) return cur;
+      if (b.waMonthly === false) return all.slice().sort((x, y) => String(y.waMonth).localeCompare(String(x.waMonth)))[0];   // one sheet: keep using the newest
       // new month: copy the newest WhatsApp sheet's set-up (it carries any changes made since the first one)
       const tpl = all.slice().sort((x, y) => String(y.waMonth).localeCompare(String(x.waMonth)) || (y.createdAt || 0) - (x.createdAt || 0))[0] || first, cp = x => JSON.parse(JSON.stringify(x ?? null));
       const sh = { ...cp(tpl), id: uid(), name: waMonthName(key, b), waMonth: key, createdAt: now(), updated: now(), bin: [], live: undefined, gsrc: undefined, waFrom: tpl.id };
@@ -881,7 +891,8 @@
       return { business: pubBiz(x), sheet: renamed, next: waNameFrom(pat, waMonthKey(now() + 32 * 864e5)) }; });
     // a repeat lead takes what was already set on the first lead with that number (only fields it has empty)
     function copyFromOrig(r, o) { const k = [];
-      for (const f of ['owner', 'email', 'priority', 'color', 'budget', 'price', 'followUp']) if (o[f] && (!r[f] || (f === 'priority' && r[f] === 'Warm' && o[f] !== 'Warm'))) { r[f] = o[f]; k.push(f); }
+      if (o.owner && r.owner && r.owner !== o.owner && r.asg && r.asg.how === 'Round-robin') r.owner = '';   // a repeat goes to the person who has the first lead
+      for (const f of ['owner', 'email', 'priority', 'color', 'budget', 'price', 'followUp']) if (o[f] && (!r[f] || (f === 'priority' && r[f] === 'Warm' && o[f] !== 'Warm'))) { r[f] = o[f]; k.push(f); if (f === 'owner') r.asg = { by: '', at: now(), how: 'Repeat of an earlier lead' }; }
       if (o.m) { r.m = r.m || {}; for (const c in o.m) if (o.m[c] != null && o.m[c] !== '' && (r.m[c] == null || r.m[c] === '')) { r.m[c] = o.m[c]; if (!k.includes('m')) k.push('m'); } }
       return k; }
     // What Rarevo knows about the person: the ad they came from and their category. Only empty fields, and values this
@@ -921,7 +932,9 @@
           if (!ex && dm.match.includes('phone')) ex = db.rows.find(r => r.businessId === b.id && !r.deleted && inMasterR(r) && ph10(r.phone) === d) || db.rows.find(r => r.businessId === b.id && ph10(r.phone) === d) || null;
           const wa = { msg: c.lastMessage || '', at: c.lastAt || null, auto: c.automation || c.flow || c.automationName || '' };
           // same phone number already saved in another sheet of the master (an earlier month, the master, an upload): add it here marked Duplicate
-          if (ex && ex.sheetId !== sh.id && !ex.deleted && inMasterR(ex) && !(sheet(ex.sheetId) || {}).deleted) {
+          // … but only once they chat in this month: someone who last wrote in an earlier month stays in that month's sheet
+          const thisMonth = b.repMark !== false && (!c.lastAt || waMonthKey(c.lastAt) >= sh.waMonth);
+          if (ex && thisMonth && ex.sheetId !== sh.id && !ex.deleted && inMasterR(ex) && !(sheet(ex.sheetId) || {}).deleted) {
             const os = sheet(ex.sheetId);
             const r = makeRow(sh, { name: c.name || ex.name || '', phone: c.number, source: 'WhatsApp', status: 'Repeated', added: c.lastAt || c.firstAt || null, ref: 'wa:' + d, wa, notes: `Repeat contact — already in “${os ? os.name : 'another sheet'}” (status ${ex.status || 'New'})` }, WEB_SYS);
             r.dupOf = ex.id; { const ck = copyFromOrig(r, ex); if (ck.length) syncBack(r, ck); } waInfo(b, r, c); waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
@@ -1012,6 +1025,7 @@
       for (const r of todo) { const d = ph10(r.phone); r.rc = d; if (d.length < 7 || !ok(r)) continue;
         const k = r.businessId + '|' + d, o = first.get(k);
         if (!o || o.id === r.id) { if (!o) first.set(k, r); continue; }
+        if ((biz(r.businessId) || {}).repMark === false) continue;   // switched off in Settings
         if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
         const os = sheet(o.sheetId); log(r, null, `Status ${r.status || 'New'} → Repeated (same number as “${o.name || o.phone}” in ${os ? os.name : 'another sheet'})`);
         r.status = 'Repeated'; r.dupOf = o.id; const ck = copyFromOrig(r, o); r.updated = now(); n++; syncBack(r, ['status', ...ck]); }
@@ -1055,6 +1069,8 @@
       const r = waAuto(x, list); syncLog(x, 'WhatsApp retry', !r.failed, `${r.added} added · ${r.updated} updated · ${r.failed} still failing`);
       return { ...r, business: pubBiz(x) };
     });
+    // sign the whole team of a business out on every device (the admin who does it stays signed in)
+    on('POST', '/businesses/:id/signout', (u, p) => { const x = manage(u, p.id); let people = 0; db.users.forEach(t => { if (t.businessId === x.id && t.id !== u.id && revokeSessions(t.id)) people++; }); return { ok: true, people }; });
     on('PUT', '/businesses/:id/wa-auto', (u, p, b) => { const x = manage(u, p.id); x.waAuto = !!b.on; return pubBiz(x); });
 
     // categories
@@ -1335,6 +1351,7 @@
     on('POST', '/sheets/:id/sync', (u, p, b) => { const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); if (!(['staff', 'manager'].includes(u.role) && can(u, sh.businessId, 'lead.import') && sheetPerm(u, sh) === 'edit')) { work(u, sh.businessId); need(can(u, sh.businessId, 'lead.import'), 403, 'You do not have permission to import data for this business'); } return syncSheet(u, sh, b); });
     function syncSheet(u, sh, b) {
       const mode = ['add', 'update', 'replace'].includes(b.mode) ? b.mode : 'add';
+      need(mode === 'add' || !ownOnly(u, sh.businessId), 403, 'Only an admin or manager can update or replace a whole sheet');
       const heads = Array.isArray(b.heads) ? b.heads : [];   // [{name, target}] in Excel order
       const items = Array.isArray(b.rows) ? b.rows.slice(0, 50000) : [];
       const existing = db.rows.filter(r => r.sheetId === sh.id);
@@ -1427,7 +1444,7 @@
     const canDel = (u, r) => canManage(u, r.businessId);   // only the business admin (or RAREVO admin) deletes records
     on('DELETE', '/rows/:id', (u, p) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canDel(u, r), 403, 'You do not have permission to delete rows'); trashRows([r], u); return { ok: true }; });
     on('POST', '/rows/:id/duplicate', (u, p) => {
-      const r = row(p.id); need(r, 404, 'Record not found'); const sh = sheet(r.sheetId); need(sh && (sheetPerm(u, sh) === 'edit' || canRow(u, r)), 403, 'You can only view this sheet');
+      const r = row(p.id); need(r, 404, 'Record not found'); const sh = sheet(r.sheetId); need(sh && canRow(u, r), 403, 'You can only copy leads you can edit');
       const c = clone(r); c.id = uid(); c.log = []; c.updated = now(); c.added = now(); c.pos = (r.pos || 0) + 0.5; c.ref = '';
       db.rows.push(c); return c;
     });
@@ -1580,7 +1597,7 @@
       const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); work(u, sh.businessId); need(can(u, sh.businessId, 'lead.assign'), 403, 'You do not have permission to assign leads');
       const owner = String(b.owner || ''), bz = biz(sh.businessId); need(owner === 'round' || owner === 'none' || canAssignTo(sh.businessId, owner), 400, 'That person is not part of this business');
       const only = b.only === 'unassigned', out = [];
-      for (const r of db.rows) { if (r.sheetId !== sh.id || (only && r.owner)) continue; const o = owner === 'round' ? (autoOwner(bz) || '') : owner === 'none' ? '' : owner; if (r.owner === o) continue; patchRow(r, { owner: o }, u, { how: owner === 'round' ? 'Round-robin' : owner === 'none' ? 'Unassigned' : 'Whole sheet' }); out.push(r); }
+      for (const r of db.rows) { if (r.sheetId !== sh.id || (only && r.owner)) continue; const o = owner === 'round' ? (autoOwner(bz, true) || '') : owner === 'none' ? '' : owner; if (r.owner === o) continue; patchRow(r, { owner: o }, u, { how: owner === 'round' ? 'Round-robin' : owner === 'none' ? 'Unassigned' : 'Whole sheet' }); out.push(r); }
       if (owner !== 'none') { sh.assignBy = u.id; sh.assignAt = now(); } const prev = sh.assignTo; if (owner === 'none') { sh.assignTo = ''; delete sh.assignBy; } else if (b.newRows !== undefined) sh.assignTo = b.newRows ? owner : '';
       // unassign: the person the sheet was given to loses the sheet access that came with it (when the box is ticked)
       let removed = false; if (owner === 'none' && b.access && prev && prev !== 'round' && canManage(u, sh.businessId) && sh.access) { const t = db.users.find(x => x.id === prev); if (t && ['staff', 'viewer'].includes(t.role)) { sh.access.view = (sh.access.view || []).filter(i => i !== t.id); sh.access.edit = (sh.access.edit || []).filter(i => i !== t.id); removed = true; } }
@@ -2847,7 +2864,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); if (!db.asnMig) { db.asnMig = 1; db.businesses.forEach(b => { if (b.assign && b.assign.mode === 'round') b.assign.mode = 'manual'; }); } dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {

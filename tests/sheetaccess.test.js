@@ -7,7 +7,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   const db = {}; const core = createCore(db, {});
   db.users.push({ id: 'u_admin', name: 'Admin', username: 'admin', role: 'super', businessId: '' });
   const as = u => (m, p, b) => core.handle(m, p, b || {}, u), A = as(db.users[0]);
-  const b = (await A('POST', '/businesses', { name: 'Biz' })).body.business;
+  const b = (await A('POST', '/businesses', { name: 'Biz' })).body.business; db.businesses.find(q => q.id === b.id).staffAll = true;   // the open mode: all leads in their sheets (own leads only: ownleads.test.js)
   const mkSh = async n => (await A('POST', '/sheets', { businessId: b.id, name: n, columns: [{ name: 'City', type: 'text' }] })).body;
   const shE = await mkSh('Edit sheet'), shV = await mkSh('View sheet'), shN = await mkSh('No access sheet');
   const mk = async (name, role) => { const id = (await A('POST', '/users', { name, role, businessId: b.id })).body.id; return db.users.find(u => u.id === id); };

@@ -98,7 +98,7 @@ async function dataSync(first) {
   liveBusy = true;
   try {
     if (obAll().length) await obFlush();   // offline edits go up before fresh data comes down
-    let d; try { d = await api('GET', '/changes?since=' + UI.liveAt); } catch (e) { if (!S) cacheClear(); return; }
+    let d; try { d = await api('GET', '/changes?since=' + UI.liveAt); } catch (e) { if (!S) cacheClear(); else if (!(e instanceof TypeError) && !UI.syncBad) { UI.syncBad = 1; await refresh(); try { mustChangeCheck(); } catch (e2) {} } return; }   // refused (not offline): the copy on screen may belong to another login, so load it fresh once
     if (d.epoch !== UI.epoch || (d.me && S.me && d.me.id !== S.me.id)) { await refresh(); return; }
     UI.liveAt = d.now; if (d.same) { if (first) mustChangeCheck(); return; }
     const sig = k => JSON.stringify(S[k] ?? null, (x, v) => LIVE_NOISE.has(x) ? undefined : v), before = Object.fromEntries(LIST_KEYS.map(k => [k, sig(k)]));
@@ -770,7 +770,7 @@ function gbody(sc, rows, cols) {
   return shown.map((r, i) => rowHtml(r, i, cols, extra)).join('');
 }
 function rowHtml(r, i, cols, extra) {
-  return `<tr data-rid="${r.id}" class="${UI.sel.has(r.id) ? 'chk' : ''}" style="${r.color ? `--rb:var(--t-${r.color});` : ''}${r.h ? `height:${r.h}px` : ''}"><td class="rn"><span class="rnum2" title="Click to select · drag to select more · Shift / Ctrl+click">${i + 1}</span><span class="rzr" title="Drag to change row height · double-click to reset"></span></td>${cols.map(c => cellHtml(r, c)).join('')}${extra ? '<td class="c" data-ro="1"></td>' : ''}</tr>`;
+  return `<tr data-rid="${r.id}" class="${UI.sel.has(r.id) ? 'chk' : ''}" style="${r.color ? `--rb:var(--t-${r.color});` : r.status === 'Repeated' && (B(r.businessId) || {}).repColor !== false ? '--rb:var(--t-purple);' : ''}${r.h ? `height:${r.h}px` : ''}"><td class="rn"><span class="rnum2" title="Click to select · drag to select more · Shift / Ctrl+click">${i + 1}</span><span class="rzr" title="Drag to change row height · double-click to reset"></span></td>${cols.map(c => cellHtml(r, c)).join('')}${extra ? '<td class="c" data-ro="1"></td>' : ''}</tr>`;
 }
 function cellType(c) {
   if (['status', 'priority', 'owner', 'source', 'sheet'].includes(c.k)) return 'select';
@@ -1659,6 +1659,19 @@ function vRep(b) {
 function repCsv(b) { const Rp = report(b); return `Report,${csvq(b.name)},${csvq(Rp.label)},${csvq(fD(Rp.from))},${csvq(fD(Rp.to))}\r\nRecords added,${Rp.added.length}\r\nWon,${Rp.won.length}\r\nLost,${Rp.lost.length}\r\nRevenue,${Rp.rev}\r\nMeta spend,${Rp.spend}\r\nEmail cost,${Rp.ecost}\r\n\r\n` + toCsv(['Person', 'Added', 'Won', 'Lost', 'Win rate', 'Revenue'], Rp.byP.map(x => [x.name, x.a, x.w, x.l, x.rate, x.rev])) + '\r\n\r\n' + toCsv(['Sheet', 'Added', 'Won', 'Lost', 'Win rate', 'Revenue'], Rp.byS.map(x => [x.name, x.a, x.w, x.l, x.rate, x.rev])) + '\r\n\r\n' + toCsv(['Source', 'Added', 'Won', 'Lost', 'Win rate', 'Revenue'], Rp.bySrc.map(x => [x.name, x.a, x.w, x.l, x.rate, x.rev])) + '\r\n\r\n' + rowsCsv(Rp.act); }
 
 /* ---------------- settings ---------------- */
+// one admin option: what it does + two choices; saved at once
+const optRow = (b, k, title, hint, val, on, off) => `<div class="row optrow" style="gap:12px;flex-wrap:wrap;padding:10px 0"><div style="flex:1;min-width:240px"><b>${title}</b><div class="hint">${hint}</div></div><div class="seg" role="group" aria-label="${title}">${[[true, on], [false, off]].map(([x, l]) => `<button class="${val === x ? 'on' : ''}" aria-pressed="${val === x}" data-act="bizopt" data-id="${b.id}" data-k="${k}" data-v="${x ? 1 : 0}">${l}</button>`).join('')}</div></div>`;
+const optSee = b => optRow(b, 'own', 'Team members see', b.staffAll === true ? 'Every lead in the sheets they can open, also leads of other people. Admins and managers always see everything.' : 'Only the leads assigned to them. Unassigned leads and other people’s leads stay hidden in every sheet, the master sheet and WhatsApp. Admins and managers always see everything.', b.staffAll !== true, 'Only their own leads', 'All leads in their sheets');
+function vAdminOpts(b) {
+  const team = bizUsers(b.id).filter(u => !u.disabled);
+  return `<div class="card" style="margin-bottom:14px"><h2>Admin options</h2><p class="hint">Only admins see this. A change works at once for the whole team.</p>
+   ${optSee(b)}
+   ${optRow(b, 'waMonthly', 'WhatsApp sheet', b.waMonthly === false ? 'All chats go into one sheet.' : 'A new sheet starts by itself on the 1st of every month, with the same columns and access. People who wrote earlier stay in their month.', b.waMonthly !== false, 'New sheet every month', 'One sheet')}
+   ${optRow(b, 'repMark', 'Same number again', b.repMark === false ? 'Nothing is marked. A WhatsApp contact who writes again only updates the first row.' : 'The new row gets the status Repeated and takes the POC and details of the first lead. The first lead stays as it is.', b.repMark !== false, 'Mark as Repeated', 'Do not mark')}
+   ${optRow(b, 'repColor', 'Colour of Repeated rows', 'The whole row is shown in light purple, unless you gave it a colour yourself.', b.repColor !== false, 'Purple row', 'No colour')}
+   ${b.rarevo ? optRow(b, 'waAuto', 'New WhatsApp chats', 'New chats are added to the WhatsApp sheet every minute.', b.waAuto !== false, 'Add to the CRM', 'Do not add') : ''}
+   <div class="row optrow" style="gap:12px;flex-wrap:wrap;padding:10px 0"><div style="flex:1;min-width:240px"><b>Logins</b><div class="hint">${team.length} login${team.length === 1 ? '' : 's'} in this business. Signing the team out ends every session except yours; they sign in again with the same password.</div></div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" data-go="/b/${b.id}/team">Team &amp; logins</button><button class="btn sm" data-go="/b/${b.id}/permissions">Permissions</button><button class="btn sm danger" data-act="signoutteam" data-id="${b.id}">Sign out the team</button></div></div></div>`;
+}
 function vSet(b) {
   if (!canManage(b.id)) return '<div class="empty">Only the business admin can change settings.</div>';
   const a = b.assign || { mode: 'manual', pool: [] }, owners = bizUsers(b.id).filter(u => u.role === 'owner'), tp = themePref(), sc = sbCollapsed();
@@ -1667,7 +1680,7 @@ function vSet(b) {
     <div><span class="small muted">Accent colour</span>${accentPicker()}</div>
     <div><span class="small muted">Sidebar</span><div class="seg"><button class="${!sc ? 'on' : ''}" data-act="sbset" data-v="0">Expanded</button><button class="${sc ? 'on' : ''}" data-act="sbset" data-v="1">Icons only</button></div></div>
     <div><span class="small muted">Account</span><div class="row" style="margin-top:6px"><button class="btn sm" data-act="pw">Change password</button><button class="btn sm" data-act="ucred" data-id="${S.me.id}">Sessions</button></div></div></div></div>`;
-  return app + `<div class="g2"><div class="stack"><div class="card stack"><h2>Business details</h2><div class="form">
+  return app + vAdminOpts(b) + `<div class="g2"><div class="stack"><div class="card stack"><h2>Business details</h2><div class="form">
    <label class="f">Name<input class="inp" id="bsName" value="${esc(b.name)}"></label><label class="f">Industry<input class="inp" id="bsInd" value="${esc(b.industry)}"></label>
    <div class="full wsec" style="margin:4px 0"><b>Business category</b>${catOf(b.mainCat) ? ` <span class="pill ok">${esc(catOf(b.mainCat).n)}${b.subCat ? ' · ' + esc(b.subCat) : ''}</span>` : ' <span class="pill warn">Not set</span>'}<div class="form" style="margin-top:6px">${catPicker('bsc', b.mainCat || '', b.subCat || '')}</div>
    <div class="row" style="margin-top:6px;gap:8px"><button class="btn sm pri" data-act="applycat" data-id="${b.id}">Apply category</button><span class="hint">Adds this category's master sheet columns and lead sources. Nothing you already have is removed or changed.</span></div>
@@ -3901,6 +3914,7 @@ function vPerms(b) {
   const fields = `<p class="hint" style="margin-bottom:8px">Choose per sheet who can see or edit each column (hidden columns never leave the server). Finance fields follow the Finance permissions above: without “View client budget” / “View final deal value” those values are removed before data is sent.</p><div class="list">${shs.map(s => `<div class="li"><span class="ni">${ic('n_sheet')}</span><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.category)} · ${Object.keys(s.colPerm || {}).length} column rules</small></div><button class="btn xs" data-act="colperm" data-id="${s.id}">Column access</button><button class="btn xs" data-act="access" data-id="${s.id}">Sheet access</button></div>`).join('')}</div>`;
   return `<div class="ph"><div class="t"><p>Decide exactly what each role and each person can do. Everything is checked again on the server — hiding a button here is never the only protection.</p></div><div class="row"><div class="seg" role="group">${[['emp', 'Employee access'], ['roles', 'Roles'], ['users', 'People'], ['fields', 'Sheets & fields']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="pmtab" data-v="${k}">${l}</button>`).join('')}</div>${!['fields', 'emp'].includes(tab) ? `<button class="btn" data-act="pmreset" data-id="${b.id}">Discard</button><button class="btn pri" data-act="pmsave" data-id="${b.id}">Save permissions</button>` : ''}</div></div>
    <div class="alert info" style="margin-bottom:10px">Business admins always have full access to their business${(b.ownerCan || {}).approve === false ? ', except commission approval (turned off by RAREVO)' : ''}. Viewers can never be given actions that change data.</div>
+   ${canManage(b.id) ? `<div class="card" style="margin-bottom:12px">${optSee(b)}</div>` : ''}
    ${tab === 'emp' ? vEmp(b) : `<div class="card tblc">${tab === 'roles' ? roles : tab === 'users' ? users : fields}</div>`}`;
 }
 const LISTN = { status: 'Lead status', prio: 'Priority', apptStatus: 'Appointment status', apptOutcome: 'Appointment outcome', meetType: 'Meeting type', convType: 'Conversion type', lostReason: 'Lost reason', fuType: 'Follow-up type' };
@@ -5006,6 +5020,9 @@ document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.p
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
 A.mdclear = mdClear;
+A.bizopt = el => run(async () => { const on = el.dataset.v === '1', k = el.dataset.k, id = el.dataset.id; putBiz(k === 'waAuto' ? await api('PUT', `/businesses/${id}/wa-auto`, { on }) : await api('PUT', '/businesses/' + id, k === 'own' ? { staffAll: !on } : { [k]: on })); render(); }, 'Saved');
+A.signoutteam = el => modal('Sign out the team?', '<p style="margin:0">Everyone in this business is signed out on every device, except you. Nothing is deleted. They sign in again with their login ID and password.</p>', `<button class="btn" data-act="close">Cancel</button><button class="btn danger" data-act="signoutgo" data-id="${el.dataset.id}">Sign out the team</button>`);
+A.signoutgo = el => run(async () => { const r = await api('POST', `/businesses/${el.dataset.id}/signout`, {}); closeModal(); toast(`${r.people} ${r.people === 1 ? 'person' : 'people'} signed out`); });
 A.mddraft = () => { if (!UI.mKeep) return; UI.mKeep(); mdTag('draft'); toast('Draft saved', 'It comes back when you open this form again'); };
 // open a lead in the master sheet (its row is scrolled to and highlighted); without master access, the record opens as before
 A.opm = el => { const r = RW(el.dataset.id); if (r && canMaster(r.businessId)) jumpTo(`/b/${r.businessId}/master`, r.id); else A.open(el); };

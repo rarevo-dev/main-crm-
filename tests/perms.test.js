@@ -61,6 +61,7 @@ const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } }
   // column hidden for one member only
   const cp = { phone: { role: { staff: 'hide', viewer: 'hide', manager: 'hide' }, user: { [staff.id]: 'view' } } };
   ok((await O('PUT', `/sheets/${sh.id}/colperm`, { colPerm: cp })).status === 200, 'admin sets "phone visible only to Staff"');
+  db.businesses.find(q => q.id === b.id).staffAll = true;   // r2 is not theirs: show it, to test the column rule
   const ph = async (C) => ((await C('GET', '/bootstrap')).body.rows.find(r => r.id === r2.id) || {}).phone;
   ok(await ph(S) === '9000000002', 'that member sees the column');
   ok(!(await ph(M)) && !(await ph(V)), 'everyone else gets it hidden (removed on the server)');

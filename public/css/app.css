@@ -1844,3 +1844,17 @@ body.app-on .sb{border-right:1px solid var(--line)}
 .top .avatar{background:var(--prisel)!important;color:var(--pri2)!important}
 .acc-graphite{background:#52606D}
 .dsh .kpi.kx:first-child em.up{background:var(--greenbg);color:var(--okink)}.dsh .kpi.kx:first-child em.dn{background:var(--redbg);color:var(--red)}
+
+/* sidebar: light black, full height, in the light and the dark theme */
+[data-theme=light],[data-theme=dark]{--sbBg:#25282D;--sbInk:#E6E8EB;--sbIcon:#AEB4BC;--sbHover:rgba(255,255,255,.07);--sbBadge:rgba(255,255,255,.14);--sbBadgeInk:#FFFFFF}
+.sb{margin:0;height:100%;border-radius:0!important}
+body.app-on .sb{border-right:0}
+.sb .brand .bt small,.sb .sbbiz small{color:#A3A9B2}
+.sb .brand .mk{border:1px solid rgba(255,255,255,.18)}
+.sb .sbbiz,[data-theme=dark] .sb .sbbiz{background:rgba(255,255,255,.08);border-color:transparent}
+.sb .sbbiz select{background-color:transparent;color:var(--sbInk)}
+.sb .sbbiz select option{background:#25282D;color:#E6E8EB}
+.sb .sbi.on,body.sb-c .sb .sbi.on{background:rgba(255,255,255,.13)!important;color:#fff!important}
+.sb .sbi.on svg.i,body.sb-c .sb .sbi.on svg.i{color:#fff!important}
+.sb :focus-visible{outline-color:#fff}
+.sbn{scrollbar-color:rgba(255,255,255,.25) transparent}
