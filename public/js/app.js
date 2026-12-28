@@ -1085,6 +1085,14 @@ async function applyChanges(changes, label, noUndo) {
 }
 // two-finger sideways swipe over a sheet scrolls the sheet only — the browser never goes back / forward from inside it
 document.addEventListener('wheel', e => { if (!e.deltaX || Math.abs(e.deltaX) < Math.abs(e.deltaY)) return; const w = e.target && e.target.closest && e.target.closest('.sheetwrap,.scroll,.tblc'); if (!w) return; const atL = w.scrollLeft <= 0 && e.deltaX < 0, atR = w.scrollLeft + w.clientWidth >= w.scrollWidth - 1 && e.deltaX > 0; if (atL || atR) e.preventDefault(); }, { passive: false });
+// mouse wheel over the sidebar or the top bar: a long menu scrolls first, then the page itself goes on (not while a box or menu is open)
+document.addEventListener('wheel', e => {
+  if (e.ctrlKey || e.defaultPrevented || !e.deltaY || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  const t = e.target, md = $('#modal'); if (!t || !t.closest || (md && !md.hidden) || t.closest('.pop,.menu,.drawer,select,textarea')) return;
+  const page = [$('.bmain'), $('main')].find(x => x && x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY)); if (!page || page.contains(t)) return;
+  for (let n = t; n && n !== document.body; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY) && (e.deltaY < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1)) return;
+  page.scrollBy(0, e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * page.clientHeight : e.deltaY);
+}, { passive: true });
 const OB_KEY = 'rarevo-outbox';
 const obAll = () => { try { return JSON.parse(localStorage.getItem(OB_KEY) || '[]'); } catch (e) { return []; } };
 function obPush(body) { const q = obAll(); q.push({ at: Date.now(), body }); try { localStorage.setItem(OB_KEY, JSON.stringify(q.slice(-500))); } catch (e) {} }
