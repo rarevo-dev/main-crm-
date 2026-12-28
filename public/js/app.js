@@ -113,7 +113,8 @@ async function dataSync(first) {
     if (!listChanged && !gone.length && !changed.length) return;
     UI.rev = d.rev;
     const quiet = !UI.editing && $('#modal').hidden && !typing() && !UI.popEl;
-    if (!listChanged && (gone.length || changed.some(r => !have.has(r.id))) && onSheetTab() && !UI.editing) { let ok = false; try { ok = liveBody(); } catch (e) {} if (!ok) { if (quiet) softRender(); else UI.stale = true; } }
+    const given = changed.filter(r => !have.has(r.id) && r.owner === S.me.id && r.asg && r.asg.by && r.asg.by !== S.me.id).length; if (given && S.me.role === 'staff') toast(given === 1 ? '1 new lead for you' : given + ' new leads for you', 'It is in your master sheet now');
+    if (!listChanged && S.me.role !== 'staff' && (gone.length || changed.some(r => !have.has(r.id))) && onSheetTab() && !UI.editing) { let ok = false; try { ok = liveBody(); } catch (e) {} if (!ok) { if (quiet) softRender(); else UI.stale = true; } }
     else if (listChanged || gone.length || changed.some(r => !have.has(r.id))) { if (quiet) (onSheetTab() ? softRender : render)(); else UI.stale = true; }
     else if (onSheetTab()) changed.forEach(r => { try { redrawRow(r.id); } catch (e) {} });
     else if (quiet) render(); else UI.stale = true;   // other pages (clients, commissions, reports…) show the change right away too
@@ -246,14 +247,13 @@ function navGroups() {
   const it = (key, label, icon, go, opt) => ({ key, label, icon, go, on: !!(opt && opt.on), badge: opt && opt.badge, act: opt && opt.act });
   const T = (k, label, icon, badge) => tabs.includes(k) ? it(k, label, icon, `/b/${cb}/${k}`, { on: onBiz && R.bid === cb && R.tab === k, badge }) : null;
   const G = [
-    ['CRM', b ? [T('master', 'Master sheet', 'n_master'), T('sheets', 'Sheets', 'n_sheet'), T('appointments', 'Appointments', 'n_appt', V8L(S.appts).filter(a => a.bid === cb && a.at >= sod(Date.now()) && a.at < sod(Date.now()) + DAY && !['Cancelled', 'Completed', 'No show'].includes(a.status)).length), T('follow-ups', 'Follow-ups', 'n_cal', due.filter(r => r.businessId === cb).length)] : []],
-    ['Workspace', [b ? T('today', canManage(cb) || CAN(cb, 'perf.viewAll') ? 'Team today' : 'My day', 'n_perf') : null, b ? T('overview', 'Overview', 'n_overview') : null, isSuper() ? it('home', 'Businesses', 'n_biz', '/', { on: R.page === 'home' }) : null]],
-    ['Performance', b ? [T('reports', 'Reports', 'n_report'), T('performance', 'POC performance', 'n_perf')] : []],
-    ['Finance', b ? [T('clients', 'Clients', 'n_conv'), T('commissions', 'Commissions', 'n_comm', CAN(cb, 'comm.approve') ? V8L(S.comms).filter(c => c.bid === cb && c.status === 'Pending approval').length : 0)] : []],
-    ['Integrations', b ? [T('sources', 'Connect to master', 'n_link', canWork(cb) ? sheetsOf(cb).filter(x => !inMasterSh(x)).length + (S.srcAlerts || []).filter(x => x.bid === cb).length : 0), T('whatsapp', 'WhatsApp', 'n_chat'), T('web', 'Website & forms', 'n_globe'), T('meta', 'Meta ads', 'n_meta'), T('email', 'Email marketing', 'n_mail'), T('live', 'Live sheet sync', 'n_link')] : []],
-    ['People', [isSuper() && sperm('users') ? it('users', 'Users', 'n_user', '/team', { on: R.page === 'team' }) : null, b ? T('team', 'Team & access', 'n_team', reqN) : null, b ? T('permissions', 'Permissions & access', 'n_perm') : null]],
-    ['Management', b ? [T('auto', 'Automation', 'n_auto'), T('config', 'Business configuration', 'n_cfg')] : []],
-    ['Administration', [b ? T('activity', 'Activity log', 'n_activity') : (isSuper() && sperm('audit') ? it('actall', 'Activity log', 'n_activity', '', { act: 'actall' }) : null), b ? T('syncs', 'Sync history', 'n_sync') : null, isFull() && !homeBiz() ? it('server', 'Server & usage', 'n_report', '/server', { on: R.page === 'server' }) : null]],
+    ['', [isSuper() ? it('home', 'Businesses', 'n_biz', '/', { on: R.page === 'home' }) : null, b ? T('overview', 'Overview', 'n_overview') : null, b ? T('today', canManage(cb) || CAN(cb, 'perf.viewAll') ? 'Team today' : 'My day', 'n_perf') : null]],
+    ['Leads', b ? [T('master', 'Master sheet', 'n_master'), T('sheets', 'Sheets', 'n_sheet'), T('whatsapp', 'WhatsApp', 'n_chat'), T('follow-ups', 'Follow-ups', 'n_cal', due.filter(r => r.businessId === cb).length), T('appointments', 'Appointments', 'n_appt', V8L(S.appts).filter(a => a.bid === cb && a.at >= sod(Date.now()) && a.at < sod(Date.now()) + DAY && !['Cancelled', 'Completed', 'No show'].includes(a.status)).length)] : []],
+    ['Clients & money', b ? [T('clients', 'Clients', 'n_conv'), T('commissions', 'Commissions', 'n_comm', CAN(cb, 'comm.approve') ? V8L(S.comms).filter(c => c.bid === cb && c.status === 'Pending approval').length : 0)] : []],
+    ['Results', b ? [T('reports', 'Reports', 'n_report'), T('performance', 'POC performance', 'n_perf')] : []],
+    ['Lead sources', b ? [T('sources', 'Connect to master', 'n_link', canWork(cb) ? sheetsOf(cb).filter(x => !inMasterSh(x)).length + (S.srcAlerts || []).filter(x => x.bid === cb).length : 0), T('live', 'Live sheet sync', 'n_link'), T('web', 'Website & forms', 'n_globe'), T('meta', 'Meta ads', 'n_meta'), T('email', 'Email marketing', 'n_mail')] : []],
+    ['Team', [b ? T('team', 'Team & access', 'n_team', reqN) : null, b ? T('permissions', 'Permissions & access', 'n_perm') : null, isSuper() && sperm('users') ? it('users', 'Users', 'n_user', '/team', { on: R.page === 'team' }) : null]],
+    ['Set-up & history', [b ? T('config', 'Business configuration', 'n_cfg') : null, b ? T('auto', 'Automation', 'n_auto') : null, b ? T('activity', 'Activity log', 'n_activity') : (isSuper() && sperm('audit') ? it('actall', 'Activity log', 'n_activity', '', { act: 'actall' }) : null), b ? T('syncs', 'Sync history', 'n_sync') : null, isFull() && !homeBiz() ? it('server', 'Server & usage', 'n_report', '/server', { on: R.page === 'server' }) : null]],
   ];
   return G.map(([g, list]) => [g, list.filter(Boolean)]).filter(([, l]) => l.length);
 }
@@ -264,7 +264,7 @@ function sidebar() {
    <div class="sbh"><button class="brand" data-go="${hb ? '/b/' + hb : '/'}" aria-label="${esc(brandOf().name)} home">${logoMark()}<span class="bt"><b>${esc(brandOf().name)}</b><small>${esc(brandOf().sub)}</small></span></button><button class="sbx" data-act="sbtoggle" aria-label="Collapse or expand sidebar" title="Collapse / expand">${ic('n_side')}</button></div>
    <div class="sbctx">${hb ? `<div class="sbbiz" title="${esc(b.name)}">${bav(b, 'sm')}<span class="sbl"><b>${esc(b.name)}</b><small>${esc(ROLE_N[S.me.role])}</small></span></div>`
      : `<label class="sbbiz sel" title="Business">${b ? bav(b, 'sm') : `<span class="avatar sm" style="--c:var(--soft2);color:var(--mute)">${ic('n_biz')}</span>`}<span class="sbl"><select data-act="bizsel" aria-label="Choose business"><option value="">All businesses</option>${S.businesses.map(x => `<option value="${esc(x.id)}" ${x.id === cb ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></span></label>`}</div>
-   <nav class="sbn">${navGroups().map(([g, l]) => `<div class="sbg"><div class="sbgt">${esc(g)}</div>${l.map(item).join('')}</div>`).join('')}</nav>
+   <nav class="sbn">${navGroups().map(([g, l]) => `<div class="sbg">${g ? `<div class="sbgt">${esc(g)}</div>` : ''}${l.map(item).join('')}</div>`).join('')}</nav>
    <div class="sbf">${item({ label: 'Help & Support', icon: 'n_help', act: 'help' })}${b && canManage(cb) ? item({ label: 'Settings', icon: 'n_settings', go: `/b/${cb}/settings`, on: R.page === 'biz' && R.tab === 'settings' }) : item({ label: 'Settings', icon: 'n_settings', act: 'prefs' })}</div>
   </aside><div class="sbov" data-act="sbclose" aria-hidden="true"></div>`;
 }
@@ -513,7 +513,7 @@ function connLine(b, k) {
 function vSheets(b, mode) {
   const all = sheetsOf(b.id), cats = [...new Set(all.map(s => s.category))].sort(), m = canWork(b.id), own = canManage(b.id);
   let cat = UI.cat[b.id] || ''; if (cat && !cats.includes(cat)) cat = UI.cat[b.id] = '';
-  const mine = id => S.rows.some(r => r.sheetId === id && r.owner === S.me.id);
+  const mine = id => ownSheets(b.id) && S.rows.some(r => r.sheetId === id && r.owner === S.me.id);
   const shs = all.filter(s => (!cat || s.category === cat) && (canManage(b.id) || sheetPerm(s) !== 'none' || mine(s.id)));
   let sub;
   if (mode === 'master') sub = 'master';
@@ -524,11 +524,11 @@ function vSheets(b, mode) {
   const sc = { bid: b.id, sid: sub, cat: sub === 'master' ? cat : '' };
   const perm = sh ? sheetPerm(sh) : (canMaster(b.id) ? (m && !isViewer() ? 'edit' : 'view') : 'none');
   const ownN = scopeRows(sc).length;
-  const locked = sh ? (perm === 'none' && !ownN) : perm === 'none';
+  const locked = sh ? (perm === 'none' && (!ownN || !ownSheets(b.id))) : perm === 'none';
   const count = id => S.rows.filter(r => r.sheetId === id).length;
   const tabs = `<div class="xltabs">${m ? `<button class="tb ic" data-act="newsheet" data-id="${b.id}" title="Add sheet" aria-label="Add sheet">${ic('plus')}</button>` : ''}<button class="tb ic" data-act="allsheets" data-id="${b.id}" title="All sheets" aria-label="All sheets">${ic('menu')}</button>
    <div class="tbs">${canMaster(b.id) ? `<button class="tb master ${sub === 'master' ? 'on' : ''}" data-go="/b/${b.id}/master">${ic('sheet')}Master sheet${m ? `<span class="tm" data-act="tabmenu" data-id="master" data-b="${b.id}">▾</span>` : ''}</button>` : ''}
-   ${shs.map(s => { const p = sheetPerm(s); return `<button class="tb ${sub === s.id ? 'on' : ''}" data-go="/b/${b.id}/sheets/${s.id}" ${m ? `draggable="true" data-tabid="${s.id}" data-b="${b.id}" title="Hold and drag to move this tab"` : ''}>${s.live && s.live.url ? `<span class="livedot ${s.live.status === 'error' ? 'err' : ''}" title="Live sheet connected"></span>` : ''}${p === 'none' ? ic('lock') : ''}${!inMasterSh(s) ? '<span class="tbwait" title="Not connected to the master sheet"></span>' : ''}${esc(s.name)}${s.assignTo ? `<span class="tbasg" title="New and assigned rows go to ${esc(s.assignTo === 'round' ? 'round-robin' : uname(s.assignTo))}${s.assignBy ? ' · assigned by ' + esc(uname(s.assignBy)) + (s.assignAt ? ' on ' + esc(fDT(s.assignAt)) : '') + ' (whole sheet)' : ''}">👤 ${esc(s.assignTo === 'round' ? 'Round-robin' : uname(s.assignTo).split(' ')[0])}${s.assignBy ? `<small class="tbby">by ${esc(uname(s.assignBy).split(' ')[0])}</small>` : ''}</span>` : ''}${m ? `<span class="tm" data-act="tabmenu" data-id="${s.id}">▾</span>` : `<span class="tn">${count(s.id)}</span>`}</button>`; }).join('')}</div>
+   ${shs.map(s => { const p = sheetPerm(s); return `<button class="tb ${sub === s.id ? 'on' : ''}" data-go="/b/${b.id}/sheets/${s.id}" ${m ? `draggable="true" data-tabid="${s.id}" data-b="${b.id}" title="Hold and drag to move this tab"` : ''}>${s.live && s.live.url ? `<span class="livedot ${s.live.status === 'error' ? 'err' : ''}" title="Live sheet connected"></span>` : ''}${p === 'none' && !mine(s.id) ? ic('lock') : ''}${m && !inMasterSh(s) ? '<span class="tbwait" title="Not connected to the master sheet"></span>' : ''}${esc(s.name)}${s.assignTo ? `<span class="tbasg" title="New and assigned rows go to ${esc(s.assignTo === 'round' ? 'round-robin' : uname(s.assignTo))}${s.assignBy ? ' · assigned by ' + esc(uname(s.assignBy)) + (s.assignAt ? ' on ' + esc(fDT(s.assignAt)) : '') + ' (whole sheet)' : ''}">👤 ${esc(s.assignTo === 'round' ? 'Round-robin' : uname(s.assignTo).split(' ')[0])}${s.assignBy ? `<small class="tbby">by ${esc(uname(s.assignBy).split(' ')[0])}</small>` : ''}</span>` : ''}${m ? `<span class="tm" data-act="tabmenu" data-id="${s.id}">▾</span>` : `<span class="tn">${count(s.id)}</span>`}</button>`; }).join('')}</div>
    <span class="sp"></span><span class="small muted nowrap" id="cnt-${esc(sk(sc))}">${locked ? '' : rowsInfo(sc)}</span></div>`;
   const gm = sub === 'master' ? gs(sk(sc)) : null, mr = sub === 'master' ? scopeRows(sc) : [];
   const catChips = cats.length > 1 ? `<div class="chips">${['', ...cats].map(c => `<button class="chip ${cat === c ? 'on' : ''}" data-act="cat" data-id="${b.id}" data-v="${esc(c)}">${c ? esc(c) : 'All categories'} <span class="n">${c ? all.filter(s => s.category === c).length : all.length}</span>${c && m ? `<span class="tm" data-act="catmenu" data-id="${b.id}" data-v="${esc(c)}">▾</span>` : ''}</button>`).join('')}</div>` : (m && cats.length === 1 ? `<span class="small muted">Category: <b>${esc(cats[0])}</b> <button class="lnk" data-act="catmenu" data-id="${b.id}" data-v="${esc(cats[0])}">rename</button></span>` : '');
@@ -543,7 +543,7 @@ function vSheets(b, mode) {
   } else {
     let note = '';
     if (isViewer()) note = `<div class="xlnote">${ic('eye')} Read-only account — you can look, search, filter and export, but not change anything.</div>`;
-    else if (sh && perm === 'none') note = `<div class="xlnote">You only see the ${ownN} records assigned to you. ${myReq(sub) ? '<b>Access requested — waiting for approval.</b>' : `<button class="lnk" data-act="reqaccess" data-id="${b.id}" data-v="${sh.id}" data-l="view">Request access to the whole sheet</button>`}</div>`;
+    else if (sh && perm === 'none') note = ownOnly(b.id) ? `<div class="xlnote">${ic('eye')} ${ownN === 1 ? 'This lead is' : `These ${ownN} leads are`} assigned to you. Your changes here also show in the master sheet.</div>` : `<div class="xlnote">You only see the ${ownN} records assigned to you. ${myReq(sub) ? '<b>Access requested — waiting for approval.</b>' : `<button class="lnk" data-act="reqaccess" data-id="${b.id}" data-v="${sh.id}" data-l="view">Request access to the whole sheet</button>`}</div>`;
     else if (sh && perm === 'view') note = `<div class="xlnote">${ic('eye')} View only — you can edit only the records assigned to you. ${myReq(sub) ? '<b>Edit access requested.</b>' : `<button class="lnk" data-act="reqaccess" data-id="${b.id}" data-v="${sh.id}" data-l="edit">Request edit access</button>`}</div>`;
     body = note + grid(sc);
   }
@@ -572,7 +572,10 @@ const byName = id => (U(id) || {}).name || 'Admin';   // team members do not get
 const asgText = r => { const a = r.asg; if (!a) return ''; return (a.by ? byName(a.by) + ' · ' : '') + a.how + (a.at ? ' · ' + fDT(a.at) : ''); };
 const shortT = t => { if (!t) return ''; const d = Date.now() - t; if (d < 60e3) return 'just now'; if (d < 36e5) return Math.round(d / 60e3) + 'm ago'; if (d < 864e5) return Math.round(d / 36e5) + 'h ago'; return fD(t); };
 const editText = r => { const e = editInfo(r); return (e.eBy ? 'Last edited by ' + e.eBy + ' · ' + fDT(e.eAt) : '') + (e.cBy ? ' | First: ' + e.cBy + ' · ' + fDT(e.cAt) : ''); };
-const canOpenSheet = sh => !!sh && (canWork(sh.businessId) || sheetPermOf(S.me, sh) !== 'none');
+// leads given to a team member also open in their own sheet, only those rows (Settings → Admin options → Assigned leads in sheets)
+const ownSheets = bid => S.me.role !== 'staff' || (B(bid) || {}).staffSheets !== false;
+const hasOwn = sh => S.rows.some(r => r.sheetId === sh.id && r.owner === S.me.id);
+const canOpenSheet = sh => !!sh && (canWork(sh.businessId) || sheetPermOf(S.me, sh) !== 'none' || (ownSheets(sh.businessId) && hasOwn(sh)));
 // open a page (a sheet or the master sheet) and jump to one row: scrolled into view, selected and flashed
 function jumpTo(path, rid) {
   UI.cur = null; const old = UI.vrows; go(path); let n = 0;
@@ -1643,11 +1646,13 @@ function repCsv(b) {
 // one admin option: what it does + two choices; saved at once
 const optRow = (b, k, title, hint, val, on, off) => `<div class="row optrow" style="gap:12px;flex-wrap:wrap;padding:10px 0"><div style="flex:1;min-width:240px"><b>${title}</b><div class="hint">${hint}</div></div><div class="seg" role="group" aria-label="${title}">${[[true, on], [false, off]].map(([x, l]) => `<button class="${val === x ? 'on' : ''}" aria-pressed="${val === x}" data-act="bizopt" data-id="${b.id}" data-k="${k}" data-v="${x ? 1 : 0}">${l}</button>`).join('')}</div></div>`;
 const optSee = b => optRow(b, 'own', 'Team members see', b.staffAll === true ? 'Every lead in the sheets they can open, also leads of other people. Admins and managers always see everything.' : 'Only the leads assigned to them. Unassigned leads and other people’s leads stay hidden in every sheet, the master sheet and WhatsApp. Admins and managers always see everything.', b.staffAll !== true, 'Only their own leads', 'All leads in their sheets');
+const optSheets = b => optRow(b, 'staffSheets', 'Assigned leads in sheets', b.staffSheets === false ? 'Team members find their leads in the master sheet only. Sheets open only for people who have sheet access.' : 'When you give a lead to a team member, its sheet opens for them too, with only their own leads in it.', b.staffSheets !== false, 'Show in the sheet too', 'Master sheet only');
 const optUpd = b => optRow(b, 'upd', 'Team members can', b.staffFull === true ? 'Change and clear every field of their leads. Only admins delete leads.' : 'Update their leads: comments, status, priority, category, follow-up and payments. They cannot clear a filled field, change the name, phone, email, source or date, or move a lead to another sheet. Empty fields can be filled. Only admins delete leads.', b.staffFull !== true, 'Update only', 'Change everything');
 function vAdminOpts(b) {
   const team = bizUsers(b.id).filter(u => !u.disabled);
   return `<div class="card" style="margin-bottom:14px"><h2>Admin options</h2><p class="hint">Only admins see this. A change works at once for the whole team.</p>
    ${optSee(b)}
+   ${optSheets(b)}
    ${optUpd(b)}
    ${optRow(b, 'waMonthly', 'WhatsApp sheet', b.waMonthly === false ? 'All chats go into one sheet.' : 'A new sheet starts by itself on the 1st of every month, with the same columns and access. People who wrote earlier stay in their month.', b.waMonthly !== false, 'New sheet every month', 'One sheet')}
    ${optRow(b, 'repMark', 'Same number again', b.repMark === false ? 'Nothing is marked. A WhatsApp contact who writes again only updates the first row.' : 'The new row gets the status Repeated and takes the POC and details of the first lead. The first lead stays as it is.', b.repMark !== false, 'Mark as Repeated', 'Do not mark')}
@@ -2070,7 +2075,7 @@ const A = {
     <div class="nbs"><h3>Team logins <span class="muted small">optional</span></h3><p class="hint">Manager: sees and assigns every lead. Team member: works on the leads given to them.</p><div id="nbTm">${[0, 1, 2].map(nbPerson).join('')}</div><button class="btn sm" type="button" data-act="nbmore">${ic('plus')}Add another person</button></div>
     <div class="nbs"><h3>WhatsApp <span class="muted small">optional, can be connected later</span></h3><p class="hint">In Rarevo WhatsApp open this business → CRM and copy these three. Chats then come in every minute.</p><div class="form"><label class="f full">API URL<input class="inp" id="nbWU" placeholder="https://wa.rarevoindia.com/api/crm/v1"></label><label class="f">API key<input class="inp" id="nbWK" type="password" autocomplete="off" placeholder="rvk_live_…"></label><label class="f">API password<input class="inp" id="nbWP" type="password" autocomplete="new-password"></label></div></div>
     <div class="nbs"><h3>Options</h3><p class="hint">The owner finds all of these in Settings and can change them there.</p><div class="nbo">
-     ${two('nbOwn', 'Team members see', 'Other people’s and unassigned leads stay hidden', 'Only their own leads', 'All leads in their sheets')}${two('nbUpd', 'Team members can', 'Update only: no clearing, no changing name, phone or date', 'Update only', 'Change everything')}${two('nbMan', 'New leads', 'Unassigned until an admin or manager gives them to someone', 'Leave unassigned', 'Share out to the team')}${two('nbMon', 'WhatsApp sheet', 'A new sheet starts by itself on the 1st', 'New sheet every month', 'One sheet')}${two('nbRep', 'Same number again', 'The new row gets the status Repeated', 'Mark as Repeated', 'Do not mark')}${two('nbCol', 'Colour of Repeated rows', 'Light purple row', 'Purple row', 'No colour')}</div></div>`,
+     ${two('nbOwn', 'Team members see', 'Other people’s and unassigned leads stay hidden', 'Only their own leads', 'All leads in their sheets')}${two('nbUpd', 'Team members can', 'Update only: no clearing, no changing name, phone or date', 'Update only', 'Change everything')}${two('nbShs', 'Assigned leads in sheets', 'The sheet of a lead opens for its person, with only their leads', 'Show in the sheet too', 'Master sheet only')}${two('nbMan', 'New leads', 'Unassigned until an admin or manager gives them to someone', 'Leave unassigned', 'Share out to the team')}${two('nbMon', 'WhatsApp sheet', 'A new sheet starts by itself on the 1st', 'New sheet every month', 'One sheet')}${two('nbRep', 'Same number again', 'The new row gets the status Repeated', 'Mark as Repeated', 'Do not mark')}${two('nbCol', 'Colour of Repeated rows', 'Light purple row', 'Purple row', 'No colour')}</div></div>`,
       `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savenewbiz">Create business</button>`, { wide: true }); },
   nbmore: () => { const t = $('#nbTm'), n = t.children.length; if (n < 30) t.insertAdjacentHTML('beforeend', nbPerson(n)); $('#nbT' + n) && $('#nbT' + n).focus(); },
   // everything is checked before the business is made; after that a step that fails is shown in the summary, nothing is made twice
@@ -2081,7 +2086,7 @@ const A = {
     if (wn && wn < 3) throw new Error('WhatsApp needs all three: API URL, key and password. Or leave all three empty');
     const people = [...$('#nbTm').children].map((x, i) => ({ name: v('nbT' + i).trim(), role: v('nbR' + i) })).filter(x => x.name), cv = catVal('nbc'); if (!cv.main) throw new Error('Choose the main category');
     if (v('nbMan') === '0' && !people.length) throw new Error('To share out new leads, add at least one person to the team');
-    const opt = { staffAll: v('nbOwn') === '0', staffFull: v('nbUpd') === '0', waMonthly: v('nbMon') === '1', repMark: v('nbRep') === '1', repColor: v('nbCol') === '1' }, share = v('nbMan') === '0', head = { name, main: cv.main, sub: cv.sub, industry: cv.sub, status: v('nbS'), phone: v('nbP'), color: v('nbC') };
+    const opt = { staffAll: v('nbOwn') === '0', staffFull: v('nbUpd') === '0', staffSheets: v('nbShs') === '1', waMonthly: v('nbMon') === '1', repMark: v('nbRep') === '1', repColor: v('nbCol') === '1' }, share = v('nbMan') === '0', head = { name, main: cv.main, sub: cv.sub, industry: cv.sub, status: v('nbS'), phone: v('nbP'), color: v('nbC') };
     if (v('nbL')) people.unshift({ name: on, email: oe, role: 'owner' });
     el.disabled = true; el.textContent = 'Creating…';
     let r; try { r = await api('POST', '/businesses', head); } catch (e) { el.disabled = false; el.textContent = 'Create business'; throw e; }
@@ -3878,7 +3883,7 @@ function vPerms(b) {
   const fields = `<p class="hint" style="margin-bottom:8px">Choose per sheet who can see or edit each column (hidden columns never leave the server). Finance fields follow the Finance permissions above: without “View client budget” / “View final deal value” those values are removed before data is sent.</p><div class="list">${shs.map(s => `<div class="li"><span class="ni">${ic('n_sheet')}</span><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.category)} · ${Object.keys(s.colPerm || {}).length} column rules</small></div><button class="btn xs" data-act="colperm" data-id="${s.id}">Column access</button><button class="btn xs" data-act="access" data-id="${s.id}">Sheet access</button></div>`).join('')}</div>`;
   return `<div class="ph"><div class="t"><p>Decide exactly what each role and each person can do. Everything is checked again on the server — hiding a button here is never the only protection.</p></div><div class="row"><div class="seg" role="group">${[['emp', 'Employee access'], ['roles', 'Roles'], ['users', 'People'], ['fields', 'Sheets & fields']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="pmtab" data-v="${k}">${l}</button>`).join('')}</div>${!['fields', 'emp'].includes(tab) ? `<button class="btn" data-act="pmreset" data-id="${b.id}">Discard</button><button class="btn pri" data-act="pmsave" data-id="${b.id}">Save permissions</button>` : ''}</div></div>
    <div class="alert info" style="margin-bottom:10px">Business admins always have full access to their business${(b.ownerCan || {}).approve === false ? ', except commission approval (turned off by RAREVO)' : ''}. Viewers can never be given actions that change data.</div>
-   ${canManage(b.id) ? `<div class="card" style="margin-bottom:12px">${optSee(b)}${optUpd(b)}</div>` : ''}
+   ${canManage(b.id) ? `<div class="card" style="margin-bottom:12px">${optSee(b)}${optSheets(b)}${optUpd(b)}</div>` : ''}
    ${tab === 'emp' ? vEmp(b) : `<div class="card tblc">${tab === 'roles' ? roles : tab === 'users' ? users : fields}</div>`}`;
 }
 const LISTN = { status: 'Lead status', prio: 'Priority', apptStatus: 'Appointment status', apptOutcome: 'Appointment outcome', meetType: 'Meeting type', convType: 'Conversion type', lostReason: 'Lost reason', fuType: 'Follow-up type' };

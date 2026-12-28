@@ -55,6 +55,7 @@ const RealNow = Date.now; let T = Date.UTC(2026, 11, 20, 6); Date.now = () => T;
     await M('PUT', '/rows/' + id, { notes: '', name: 'Ravi K' }); ok(r.notes === '' && r.name === 'Ravi K', 'a manager still changes and clears everything');
     await S1('PUT', `/businesses/${b.id}`, { staffFull: true }); ok(!x.staffFull, 'a team member cannot switch it'); await O('PUT', `/businesses/${b.id}`, { staffFull: true }); await cell({ data: { [cc]: '' }, name: 'Y' }); ok(r.data[cc] === '' && r.name === 'Y', 'admin can allow everything'); await O('PUT', `/businesses/${b.id}`, { staffFull: false });
     db.rows = db.rows.filter(q => q.id !== id); }
+  await S1('PUT', `/businesses/${b.id}`, { staffSheets: false }); ok(x.staffSheets === undefined, 'a team member cannot switch the sheets option'); await O('PUT', `/businesses/${b.id}`, { staffSheets: false }); ok(x.staffSheets === false, 'admin switches it'); await O('PUT', `/businesses/${b.id}`, { staffSheets: true });
   // new month
   await O('PUT', '/rows/' + a1.id, { priority: 'Hot', email: 'a@b.co' });
   T = Date.UTC(2027, 0, 1, 1); await sync();

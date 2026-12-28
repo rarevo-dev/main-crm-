@@ -689,7 +689,7 @@
       if (b.work && typeof b.work === 'object') { const n = (v, lo, hi, df) => { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : df; }; const c = workCfg(x); x.work = { newH: n(b.work.newH, 0.25, 72, c.newH), idleH: n(b.work.idleH, 0.5, 12, c.idleH), targetAll: n(b.work.targetAll, 0, 1000, c.targetAll), fuTarget: n(b.work.fuTarget, 0, 1000, c.fuTarget) }; }
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
       if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
-      if (canManage(u, x.id)) for (const k of ['staffAll', 'staffFull', 'waMonthly', 'repMark', 'repColor']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
+      if (canManage(u, x.id)) for (const k of ['staffAll', 'staffSheets', 'staffFull', 'waMonthly', 'repMark', 'repColor']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
       return pubBiz(x);
     });
