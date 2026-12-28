@@ -34,18 +34,19 @@ const normContact = c => ({
 const normMessage = m => {
   const dir = pick(m, 'direction', 'dir');
   const out = /out|sent|outbound/i.test(dir) || m.from_me === true || m.fromMe === true || m.outgoing === true;
-  return { dir: out ? 'out' : 'in', text: String(pick(m, 'text', 'body', 'message', 'content.text', 'text.body', 'caption') || '[' + (m.type || 'media') + ']'), t: time(pick(m, 'timestamp', 'created_at', 'createdAt', 'sent_at', 'time')), by: String(pick(m, 'sender', 'agent', 'by') || '') };
+  return { dir: out ? 'out' : 'in', text: String(pick(m, 'text', 'body', 'message', 'content.text', 'text.body', 'caption') || '[' + (m.type || 'media') + ']'), t: time(pick(m, 'timestamp', 'at', 'created_at', 'createdAt', 'sent_at', 'time')), by: String(pick(m, 'sender', 'agent', 'by') || '') };
 };
 const rarevo = {
   async summary(conf) { return await rq(conf, '/summary'); },
   async contacts(conf) {
-    const seen = new Map();
-    for (let page = 1; page <= 100; page++) {
-      const j = await rq(conf, '/contacts', { page, limit: 200, per_page: 200 });
+    const seen = new Map(); let after = 0;   // Rarevo gives the next page as nextAfter
+    for (let page = 1; page <= 500; page++) {
+      const j = await rq(conf, '/contacts', { page, limit: 200, per_page: 200, ...(after ? { after } : {}) });
       const a = list(j).map(normContact).filter(c => c.number);
       let added = 0; for (const c of a) if (!seen.has(c.number)) { seen.set(c.number, c); added++; }
       const p = j.pagination || j.meta || j;
-      const more = j.next_page || j.nextPage || j.has_more || j.hasMore || (p && p.next) || (p && p.page && (p.pages || p.total_pages || p.totalPages) && p.page < (p.pages || p.total_pages || p.totalPages));
+      after = j.nextAfter || 0;
+      const more = after || j.next_page || j.nextPage || j.has_more || j.hasMore || (p && p.next) || (p && p.page && (p.pages || p.total_pages || p.totalPages) && p.page < (p.pages || p.total_pages || p.totalPages));
       if (!a.length || !added || !more) break;
     }
     return [...seen.values()];
