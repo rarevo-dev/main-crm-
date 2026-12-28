@@ -21,6 +21,7 @@ node tests/gsauto.test.js
 node tests/master.test.js
 node tests/waad.test.js
 node tests/ownleads.test.js
+node tests/report.test.js
 node tests/sync.test.js
 if node -e "require(process.env.PLAYWRIGHT || 'playwright')" 2>/dev/null; then
   node tests/seed.js test-data/ui 3000 > /dev/null
