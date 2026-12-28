@@ -1879,12 +1879,11 @@ body.app-on .sb{border-right:0}
 @media(max-width:1100px){.rpx .rpk{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.rpx .rpk,.rpx .rpk.rpmoney{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* setup guide of a new business */
-.stl{list-style:none;margin:6px 0 0;padding:0}
-.stl li{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.stl .stn{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:600;border:1px solid var(--line2);color:var(--mute)}
-.stl .stx{flex:1;min-width:0}.stl .stx small{display:block;color:var(--mute);margin-top:2px}
-.stl .done .stn{background:#16A34A;border-color:#16A34A;color:#fff}.stl .done b{color:var(--mute);font-weight:500}
-.stl .next .stn{border-color:var(--pri);color:var(--pri)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-@media(max-width:640px){.stl li{flex-wrap:wrap}.stl .stx{flex-basis:calc(100% - 40px)}.stl .btn{margin-left:38px}}
+/* create a business: everything in one form */
+.nbs{border-top:1px solid var(--line);padding:14px 0 4px;margin-top:12px}
+.nbs h3{margin:0 0 2px;font-size:14px}.nbs .hint{margin:0 0 8px}
+.nbt{display:grid;grid-template-columns:1fr 170px;gap:8px;margin-bottom:8px}
+.nbo{display:grid;grid-template-columns:1fr 230px;gap:8px 14px;align-items:center}
+.nbl{display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.nbl code{font-size:12.5px;word-break:break-all}.nbl small{display:block;color:var(--mute)}
+@media(max-width:640px){.nbt,.nbo,.nbl{grid-template-columns:1fr}}

@@ -673,7 +673,7 @@
     on('PUT', '/businesses/:id/category', (u, p, b) => { const x = manage(u, p.id); ensureFixed(); const added = applyCategory(x, b.main, b.sub); const n = detectAll(x); return { business: pubBiz(x), added, detected: n, rows: n ? db.rows.filter(r => r.businessId === x.id) : [] }; });
     on('POST', '/businesses', (u, p, b) => {
       superPerm(u, 'businesses'); need(b && String(b.name || '').trim(), 400, 'Business name is required');
-      const x = { id: uid(), slug: '', setup: 1, masterAccess: { view: [], edit: [] }, name: String(b.name).trim(), industry: b.industry || '', phone: b.phone || '', status: b.status || 'active', color: b.color || '', currency: b.currency || 'INR',
+      const x = { id: uid(), slug: '', masterAccess: { view: [], edit: [] }, name: String(b.name).trim(), industry: b.industry || '', phone: b.phone || '', status: b.status || 'active', color: b.color || '', currency: b.currency || 'INR',
         meetEmails: b.meetEmails || '', colorLabels: { red: 'Hot', orange: 'Urgent', yellow: 'Waiting', green: 'Ready to close', blue: 'Info sent', purple: 'VIP' },
         assign: { mode: 'manual', pool: [], idx: 0 }, rarevo: null, meta: null, web: { key: newKey(), sheetId: '', enabled: true, count: 0, lastAt: null }, createdAt: now() };
       x.slug = uniqueSlug(b.slug || x.name, x.id);
@@ -689,7 +689,7 @@
       if (b.work && typeof b.work === 'object') { const n = (v, lo, hi, df) => { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : df; }; const c = workCfg(x); x.work = { newH: n(b.work.newH, 0.25, 72, c.newH), idleH: n(b.work.idleH, 0.5, 12, c.idleH), targetAll: n(b.work.targetAll, 0, 1000, c.targetAll), fuTarget: n(b.work.fuTarget, 0, 1000, c.fuTarget) }; }
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
       if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
-      if (canManage(u, x.id)) for (const k of ['setupHide', 'setupOpt', 'staffAll', 'staffFull', 'waMonthly', 'repMark', 'repColor']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
+      if (canManage(u, x.id)) for (const k of ['staffAll', 'staffFull', 'waMonthly', 'repMark', 'repColor']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
       return pubBiz(x);
     });

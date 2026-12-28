@@ -464,23 +464,6 @@ function bizHead(b) {
   return `<div class="bh"><div class="t"><b>${esc(tl)}</b><span class="small muted bsub">${bav(b, 'xs')}${esc(b.name)} <span class="pill ${STATUS_P[b.status || 'active'] || ''}">${esc(STATUS_N[b.status || 'active'] || cap(b.status))}</span> ${TAB_DESC[R.tab] ? ' · ' + esc(TAB_DESC[R.tab]) : ''}${!isSuper() ? ' · signed in as ' + esc(ROLE_N[S.me.role]) : ''}</span></div>
    <div class="conns"><button data-go="/b/${b.id}/whatsapp"><span class="dot ${wh}"></span>WhatsApp · ${wt}</button>${m ? `<button data-go="/b/${b.id}/meta"><span class="dot ${mh}"></span>Meta · ${mt}</button><button data-act="connect" data-id="${b.id}">${ic('link')}Connect</button>` : ''}</div></div>`;
 }
-// setup guide for a new business, for its admins: each step ticks itself off from what is really there
-function setupSteps(b) {
-  const rows = rowsOf(b.id), team = bizUsers(b.id).filter(u => ['manager', 'staff'].includes(u.role) && !u.disabled);
-  return [
-    { t: 'Choose the business type', h: 'Adds the right columns, categories and lead sources, for example for real estate, education or fashion.', done: !!b.mainCat, l: 'Choose type', a: `data-go="/b/${b.id}/settings"` },
-    { t: 'Connect WhatsApp', h: 'In Rarevo WhatsApp open this business → CRM, copy the API URL, key and password, and paste them here. New chats then come in every minute.', done: !!b.rarevo, l: 'Connect', a: `data-act="connect" data-id="${b.id}" data-v="wa"` },
-    { t: 'Add the leads you already have', h: 'Upload an Excel or CSV file. You can also link a Google Sheet, a website form or Meta ads. WhatsApp leads count too.', done: rows.some(r => !isBlankRow(r)), l: 'Upload a file', a: `data-act="import" data-id="${b.id}"` },
-    { t: 'Add your team', h: 'Make a login for each person: Manager sees and assigns every lead, Team member sees only their own leads.', done: team.length > 0, l: 'Add people', a: `data-go="/b/${b.id}/team"` },
-    { t: 'Give leads to your team', h: 'Tick rows in the master sheet and choose a person, or turn on sharing out new leads in Settings → Lead assignment.', done: rows.some(r => r.owner && team.some(u => u.id === r.owner)) || (b.assign || {}).mode === 'round', l: 'Open master sheet', a: `data-go="/b/${b.id}/master"` },
-    { t: 'Check the admin options', h: 'What team members see and may change, monthly WhatsApp sheets, repeated numbers.', done: !!b.setupOpt, l: 'Open options', a: `data-act="setupopt" data-id="${b.id}"` }];
-}
-function setupCard(b) {
-  if (!canManage(b.id) || b.setupHide) return ''; const L = setupSteps(b), n = L.filter(x => x.done).length, next = L.findIndex(x => !x.done);
-  if (next < 0 || (!b.setup && L.slice(0, 4).every(x => x.done))) return '';   // a business from before this guide that already runs does not get it
-  return `<div class="card setup" style="margin-bottom:14px"><div class="ch"><h2>Set up ${esc(b.name)}</h2><span class="pill ${n ? 'ok' : ''}">${n} of ${L.length} done</span><span class="sp"></span><button class="btn xs ghost" data-act="setuphide" data-id="${b.id}">Hide</button></div>
-   <ol class="stl">${L.map((x, i) => `<li class="${x.done ? 'done' : i === next ? 'next' : ''}"><span class="stn" aria-hidden="true">${x.done ? '✓' : i + 1}</span><div class="stx"><b>${x.t}</b>${x.done ? '<span class="sr"> (done)</span>' : `<small>${x.h}</small>`}</div>${x.done ? '' : `<button class="btn sm ${i === next ? 'pri' : ''}" ${x.a}>${x.l}</button>`}</li>`).join('')}</ol></div>`;
-}
 function vOver(b) {
   const rows = rowsOf(b.id), now = Date.now(), m1 = new Date(); m1.setDate(1); m1.setHours(0, 0, 0, 0);
   const due = rows.filter(r => r.followUp && r.followUp < sod(now) + DAY).sort((a, c) => a.followUp - c.followUp);
@@ -488,7 +471,7 @@ function vOver(b) {
   const t30 = ymd(now - 29 * DAY), sp = spendOf(b.id, t30), spend = sum(sp, s => s.spend);
   const metaLeads = rows.filter(r => r.source === 'Meta Ads' && r.added >= now - 30 * DAY).length;
   const days = [...Array(14)].map((_, i) => ymd(now - (13 - i) * DAY)), dv = days.map(d => sum(sp.filter(s => s.date === d), s => s.spend)), mx = Math.max(1, ...dv);
-  return setupCard(b) + dash(b) + `<h3 class="dsec">Business at a glance</h3><div class="kpis kbz">
+  return dash(b) + `<h3 class="dsec">Business at a glance</h3><div class="kpis kbz">
    <div class="kpi"><small>Records</small><b>${num(rows.length)}</b><span>${num(rows.filter(open_).length)} open · ${num(rows.filter(r => !r.owner).length)} unassigned</span></div>
    <div class="kpi"><small>New this week</small><b>${num(rows.filter(r => r.added > now - 7 * DAY).length)}</b><span>last 7 days</span></div>
    <div class="kpi ${due.some(r => r.followUp < now) ? 'warn' : ''}"><small>Follow-ups due today</small><b>${due.length}</b><span>${due.filter(r => r.followUp < now).length} overdue</span></div>
@@ -1651,7 +1634,7 @@ const optSee = b => optRow(b, 'own', 'Team members see', b.staffAll === true ? '
 const optUpd = b => optRow(b, 'upd', 'Team members can', b.staffFull === true ? 'Change and clear every field of their leads. Only admins delete leads.' : 'Update their leads: comments, status, priority, category, follow-up and payments. They cannot clear a filled field, change the name, phone, email, source or date, or move a lead to another sheet. Empty fields can be filled. Only admins delete leads.', b.staffFull !== true, 'Update only', 'Change everything');
 function vAdminOpts(b) {
   const team = bizUsers(b.id).filter(u => !u.disabled);
-  return `<div class="card" style="margin-bottom:14px"><div class="ch" style="margin:0"><h2>Admin options</h2><span class="sp"></span>${b.setupHide && setupSteps(b).some(x => !x.done) ? `<button class="btn xs" data-act="setupshow" data-id="${b.id}">Show the setup guide</button>` : ''}</div><p class="hint">Only admins see this. A change works at once for the whole team.</p>
+  return `<div class="card" style="margin-bottom:14px"><h2>Admin options</h2><p class="hint">Only admins see this. A change works at once for the whole team.</p>
    ${optSee(b)}
    ${optUpd(b)}
    ${optRow(b, 'waMonthly', 'WhatsApp sheet', b.waMonthly === false ? 'All chats go into one sheet.' : 'A new sheet starts by itself on the 1st of every month, with the same columns and access. People who wrote earlier stay in their month.', b.waMonthly !== false, 'New sheet every month', 'One sheet')}
@@ -1877,9 +1860,21 @@ function shareModal(bid) {
      <td class="nowrap"><a class="btn xs" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(invite(u))}">${ic('wa')}Link</a><button class="btn xs" data-act="copyv" data-v="${esc(invite(u))}">Copy invite</button><button class="btn xs pri" data-act="shresend" data-id="${u.id}" title="Makes a new password and shows the full message to send">New password &amp; send</button><button class="btn xs ${u.disabled ? '' : 'danger'}" data-act="shblock" data-id="${u.id}">${u.disabled ? 'Unblock' : 'Block'}</button></td></tr>`).join('') || `<tr><td colspan="4" class="muted">No logins yet for ${esc(b.name)}.</td></tr>`}</tbody></table>`,
     `${isSuper() && !S.users.some(u => u.role === 'owner' && u.businessId === bid) ? `<button class="btn pri" data-act="clientlogin" data-id="${bid}">+ Create client login</button>` : ''}<span class="sp"></span><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(invite(null))}">${ic('wa')}Send link on WhatsApp</a><button class="btn pri" data-act="close">Done</button>`, { wide: true, nofocus: true });
 }
+const nbPerson = i => `<div class="nbt"><input class="inp" id="nbT${i}" placeholder="Name of person ${i + 1}" aria-label="Name of person ${i + 1}"><select class="sel" id="nbR${i}" aria-label="Role of person ${i + 1}"><option value="staff">Team member</option><option value="manager">Manager</option></select></div>`;
+const loginLink = u => { const b = B(u.businessId); return b ? gateLink(b) : appLink() + '#/admin'; };
+// after creating a business: what was made, every login once, and anything that did not work
+function nbDone(b, made, bad, waMsg) {
+  UI.nbMade = made; UI.nbLink = gateLink(B(b.id) || b);
+  modal(b.name + ' is ready', `${bad.length ? `<div class="alert err" style="margin-bottom:10px"><b>The business was created, but this did not work:</b><br>${bad.map(esc).join('<br>')}</div>` : ''}
+   <div class="alert ok" style="margin-bottom:10px">Copy the logins now: the passwords are shown only once. Everyone sets their own password at the first sign-in.</div>
+   <div class="small" style="margin-bottom:6px"><b>Login page</b> <code>${esc(UI.nbLink)}</code></div>
+   ${made.map((x, i) => `<div class="nbl"><div><b>${esc(x.u.name)}</b><small>${esc(ROLE_N[x.u.role])}</small></div><div><small>Login ID</small><code>${esc(x.u.username)}</code></div><div><small>Password</small><code>${esc(x.pw)}</code></div><button class="btn sm" data-act="nbcopy" data-i="${i}">Copy message</button></div>`).join('') || '<p class="muted">No logins were made.</p>'}
+   <p class="small" style="margin:12px 0 0"><b>WhatsApp:</b> ${esc(waMsg)}</p>`, `<button class="btn" data-act="nbopen" data-id="${b.id}">Open its settings</button><span class="sp"></span>${made.length ? '<button class="btn" data-act="nbcopyall">Copy all logins</button>' : ''}<button class="btn pri" data-act="close">Done</button>`, { wide: true, nofocus: true });
+}
+const loginMsg = (u, pw) => { const b = B(u.businessId); return `Hi ${u.name},\n\nYour ${b ? b.name + ' ' : ''}CRM login is ready.\n\nLogin page: ${loginLink(u)}\nLogin ID: ${u.username}\nPassword: ${pw}\n\nYou will be asked to set your own password the first time you sign in.\n\n— RAREVO MEDIA`; };
 function credModal(u, pw) {
-  const b = B(u.businessId), link = b ? gateLink(b) : appLink() + '#/admin';
-  const msg = `Hi ${u.name},\n\nYour ${b ? b.name + ' ' : ''}CRM login is ready.\n\nLogin page: ${link}\nLogin ID: ${u.username}\nPassword: ${pw}\n\nYou will be asked to set your own password the first time you sign in.\n\n— RAREVO MEDIA`;
+  const b = B(u.businessId), link = loginLink(u);
+  const msg = loginMsg(u, pw);
   UI.cred = msg;
   const line = (l, x) => `<label class="f">${l}<span class="row"><input class="inp" style="flex:1" readonly value="${esc(x)}"><button class="btn" data-act="copyv" data-v="${esc(x)}">Copy</button></span></label>`;
   modal('Login ready — share with ' + u.name, `<div class="alert ok" style="margin-bottom:12px">${esc(ROLE_N[u.role])}${b ? ' for ' + esc(b.name) : ''}. Copy the details now — the password is not shown again (you can always create a new one).</div>
@@ -2056,17 +2051,38 @@ const A = {
   shnew: el => { closeModal(); A.clientlogin ? A.clientlogin(el) : userModal('', el.dataset.id, 'owner'); },
   savepw: () => run(async () => { await api('PUT', '/me/password', { current: v('pwC'), password: v('pwN') }); closeModal(); }, 'Password changed'),
   homef: el => { UI.home.f = el.dataset.v; render(); },
-  addbiz: () => modal('Add business', `<div class="form"><label class="f full">Business name<input class="inp" id="nbN" placeholder="e.g. kittu"></label>${catPicker('nbc', '', '')}<label class="f">Status<select class="sel" id="nbS"><option value="active">Active</option><option value="onboarding">Onboarding</option><option value="paused">Paused</option></select></label><label class="f">WhatsApp number<input class="inp" id="nbP" placeholder="+91…"></label><label class="f">Colour<input class="inp" type="color" id="nbC" value="#dc2626" style="padding:2px"></label></div>
-    <div class="wsec" style="margin-top:12px"><label class="sw"><input type="checkbox" id="nbL" checked><b>Create a client login (business admin)</b></label><div class="form" style="margin-top:8px"><label class="f">Owner name<input class="inp" id="nbON" placeholder="Client's name"></label><label class="f">Email (optional)<input class="inp" id="nbOE" type="email" placeholder="client@company.com"></label></div><p class="hint" style="margin-top:6px">The login ID (for example <code>businessname.admin</code>) and a password are generated, and shown once so you can send them to your client.</p></div>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savenewbiz">Create business</button>`),
-  savenewbiz: () => run(async () => {
-    if (!v('nbN').trim()) throw new Error('Business name is required');
-    const mk = v('nbL'), on = v('nbON').trim(), oe = v('nbOE').trim();
-    if (mk && !on) throw new Error('Enter the owner name, or untick “Create a client login”');
-    const cv = catVal('nbc'); if (!cv.main) throw new Error('Choose the main category'); const r = await api('POST', '/businesses', { name: v('nbN'), main: cv.main, sub: cv.sub, industry: cv.sub, status: v('nbS'), phone: v('nbP'), color: v('nbC') }); putBiz(r.business); putSheet(r.sheet);
-    if (mk) { const pw = genPw(); const u = await api('POST', '/users', { name: on, email: oe, role: 'owner', businessId: r.business.id, password: pw }); S.users.push(u); render(); credModal(u, pw); }
-    else { closeModal(); render(); }
-    toast('Business created', r.business.name);
+  addbiz: () => {
+    const two = (id, t, h, a, b2) => `<div><b class="small">${t}</b><div class="hint" style="margin:0">${h}</div></div><select class="sel" id="${id}" aria-label="${t}"><option value="1">${a}</option><option value="0">${b2}</option></select>`;
+    modal('Add business', `<div class="form"><label class="f full">Business name<input class="inp" id="nbN" placeholder="e.g. City Homes"></label>${catPicker('nbc', '', '')}<label class="f">Status<select class="sel" id="nbS"><option value="active">Active</option><option value="onboarding">Onboarding</option><option value="paused">Paused</option></select></label><label class="f">WhatsApp number<input class="inp" id="nbP" placeholder="+91…"></label><label class="f">Colour<input class="inp" type="color" id="nbC" value="#2563eb" style="padding:2px"></label></div>
+    <div class="nbs"><h3>Owner login</h3><p class="hint">The business admin. Sees and changes everything of this business, nothing of other businesses.</p><label class="sw"><input type="checkbox" id="nbL" checked>Create the owner login</label><div class="form" style="margin-top:8px"><label class="f">Owner name<input class="inp" id="nbON" placeholder="Client's name"></label><label class="f">Email (optional)<input class="inp" id="nbOE" type="email" placeholder="client@company.com"></label></div></div>
+    <div class="nbs"><h3>Team logins <span class="muted small">optional</span></h3><p class="hint">Manager: sees and assigns every lead. Team member: works on the leads given to them.</p><div id="nbTm">${[0, 1, 2].map(nbPerson).join('')}</div><button class="btn sm" type="button" data-act="nbmore">${ic('plus')}Add another person</button></div>
+    <div class="nbs"><h3>WhatsApp <span class="muted small">optional, can be connected later</span></h3><p class="hint">In Rarevo WhatsApp open this business → CRM and copy these three. Chats then come in every minute.</p><div class="form"><label class="f full">API URL<input class="inp" id="nbWU" placeholder="https://wa.rarevoindia.com/api/crm/v1"></label><label class="f">API key<input class="inp" id="nbWK" type="password" autocomplete="off" placeholder="rvk_live_…"></label><label class="f">API password<input class="inp" id="nbWP" type="password" autocomplete="new-password"></label></div></div>
+    <div class="nbs"><h3>Options</h3><p class="hint">The owner finds all of these in Settings and can change them there.</p><div class="nbo">
+     ${two('nbOwn', 'Team members see', 'Other people’s and unassigned leads stay hidden', 'Only their own leads', 'All leads in their sheets')}${two('nbUpd', 'Team members can', 'Update only: no clearing, no changing name, phone or date', 'Update only', 'Change everything')}${two('nbMan', 'New leads', 'Unassigned until an admin or manager gives them to someone', 'Leave unassigned', 'Share out to the team')}${two('nbMon', 'WhatsApp sheet', 'A new sheet starts by itself on the 1st', 'New sheet every month', 'One sheet')}${two('nbRep', 'Same number again', 'The new row gets the status Repeated', 'Mark as Repeated', 'Do not mark')}${two('nbCol', 'Colour of Repeated rows', 'Light purple row', 'Purple row', 'No colour')}</div></div>`,
+      `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="savenewbiz">Create business</button>`, { wide: true }); },
+  nbmore: () => { const t = $('#nbTm'), n = t.children.length; if (n < 30) t.insertAdjacentHTML('beforeend', nbPerson(n)); $('#nbT' + n) && $('#nbT' + n).focus(); },
+  // everything is checked before the business is made; after that a step that fails is shown in the summary, nothing is made twice
+  savenewbiz: el => run(async () => {
+    const name = v('nbN').trim(), on = v('nbON').trim(), oe = v('nbOE').trim(), wa = { url: v('nbWU').trim(), key: v('nbWK').trim(), password: v('nbWP').trim() }, wn = Object.values(wa).filter(Boolean).length;
+    if (!name) throw new Error('Business name is required');
+    if (v('nbL') && !on) throw new Error('Enter the owner name, or untick “Create the owner login”');
+    if (wn && wn < 3) throw new Error('WhatsApp needs all three: API URL, key and password. Or leave all three empty');
+    const people = [...$('#nbTm').children].map((x, i) => ({ name: v('nbT' + i).trim(), role: v('nbR' + i) })).filter(x => x.name), cv = catVal('nbc'); if (!cv.main) throw new Error('Choose the main category');
+    if (v('nbMan') === '0' && !people.length) throw new Error('To share out new leads, add at least one person to the team');
+    const opt = { staffAll: v('nbOwn') === '0', staffFull: v('nbUpd') === '0', waMonthly: v('nbMon') === '1', repMark: v('nbRep') === '1', repColor: v('nbCol') === '1' }, share = v('nbMan') === '0', head = { name, main: cv.main, sub: cv.sub, industry: cv.sub, status: v('nbS'), phone: v('nbP'), color: v('nbC') };
+    if (v('nbL')) people.unshift({ name: on, email: oe, role: 'owner' });
+    el.disabled = true; el.textContent = 'Creating…';
+    let r; try { r = await api('POST', '/businesses', head); } catch (e) { el.disabled = false; el.textContent = 'Create business'; throw e; }
+    const id = r.business.id, made = [], bad = [], step = async (what, f) => { try { return await f(); } catch (e) { bad.push(what + ': ' + e.message); return null; } }; putBiz(r.business); putSheet(r.sheet);
+    for (const p of people) { const pw = genPw(), u = await step('Login for ' + p.name, () => api('POST', '/users', { name: p.name, email: p.email || '', role: p.role, businessId: id, password: pw })); if (u) { S.users.push(u); made.push({ u, pw }); } }
+    const pool = made.filter(x => ['manager', 'staff'].includes(x.u.role)).map(x => x.u.id), b2 = await step('Options', () => api('PUT', '/businesses/' + id, { ...opt, assign: { mode: share ? 'round' : 'manual', pool, idx: 0 } })); if (b2) putBiz(b2);
+    let waMsg = 'Not connected yet. The owner or you can do it in Settings → WhatsApp connection';
+    if (wn) { const w = await step('WhatsApp', () => api('PUT', `/businesses/${id}/rarevo`, wa)); if (w) { putBiz(w); if (w.rarevo && w.rarevo.status === 'error') { bad.push('WhatsApp was saved, but the check failed: ' + w.rarevo.error); waMsg = 'Saved, but not working yet'; } else { waMsg = 'Connected'; const sy = await step('First WhatsApp sync', () => api('POST', `/businesses/${id}/rarevo/sync`)); if (sy && sy.business) putBiz(sy.business); } } }
+    render(); nbDone(r.business, made, bad, waMsg);
   }),
+  nbcopy: el => { const x = (UI.nbMade || [])[+el.dataset.i]; if (x) copyText(loginMsg(x.u, x.pw), 'Login message copied'); },
+  nbcopyall: () => copyText((UI.nbMade || []).map(x => `${x.u.name} (${ROLE_N[x.u.role]})\nLogin ID: ${x.u.username}\nPassword: ${x.pw}`).join('\n\n') + `\n\nLogin page: ${UI.nbLink}`, 'All logins copied'),
+  nbopen: el => { closeModal(); refresh().then(() => go(`/b/${el.dataset.id}/settings`)); },
   connect: el => connectModal(el.dataset.id, el.dataset.v),
   saveconn: el => run(async () => {
     const id = el.dataset.id, w = el.dataset.v, b = B(id); el.disabled = true; el.textContent = 'Checking…';
@@ -5008,9 +5024,6 @@ document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.p
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
 A.mdclear = mdClear;
-A.setuphide = el => run(async () => { putBiz(await api('PUT', '/businesses/' + el.dataset.id, { setupHide: true })); render(); }, 'Hidden. You find it again in Settings → Admin options');
-A.setupshow = el => run(async () => { putBiz(await api('PUT', '/businesses/' + el.dataset.id, { setupHide: false })); go(`/b/${el.dataset.id}`); });
-A.setupopt = el => run(async () => { putBiz(await api('PUT', '/businesses/' + el.dataset.id, { setupOpt: true })); go(`/b/${el.dataset.id}/settings`); });
 A.bizopt = el => run(async () => { const on = el.dataset.v === '1', k = el.dataset.k, id = el.dataset.id; putBiz(k === 'waAuto' ? await api('PUT', `/businesses/${id}/wa-auto`, { on }) : await api('PUT', '/businesses/' + id, k === 'own' ? { staffAll: !on } : k === 'upd' ? { staffFull: !on } : { [k]: on })); render(); }, 'Saved');
 A.signoutteam = el => modal('Sign out the team?', '<p style="margin:0">Everyone in this business is signed out on every device, except you. Nothing is deleted. They sign in again with their login ID and password.</p>', `<button class="btn" data-act="close">Cancel</button><button class="btn danger" data-act="signoutgo" data-id="${el.dataset.id}">Sign out the team</button>`);
 A.signoutgo = el => run(async () => { const r = await api('POST', `/businesses/${el.dataset.id}/signout`, {}); closeModal(); toast(`${r.people} ${r.people === 1 ? 'person' : 'people'} signed out`); });
