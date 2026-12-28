@@ -150,9 +150,9 @@ let RIX = null, RREF = null, RLEN = -1;
 const rix = () => { if (RREF !== S.rows || RLEN !== S.rows.length) { RIX = new Map(); S.rows.forEach((r, i) => RIX.set(r.id, i)); RREF = S.rows; RLEN = S.rows.length; } return RIX; };
 const RW = id => { if (!id || !S) return undefined; const i = rix().get(id), r = i != null ? S.rows[i] : null; return r && r.id === id ? r : S.rows.find(x => x.id === id); };
 const masterEd = bid => S.me.role === 'staff' && (((B(bid) || {}).masterAccess || {}).edit || []).includes(S.me.id);
-const canMaster = bid => canWork(bid) || masterEd(bid) || (((B(bid) || {}).masterAccess || {}).view || []).includes(S.me.id);
+const canMaster = bid => canWork(bid) || masterEd(bid) || (S.me.businessId === bid && ownOnly(bid)) || (((B(bid) || {}).masterAccess || {}).view || []).includes(S.me.id);
 const mLevel = (b, id) => ((b.masterAccess || {}).edit || []).includes(id) ? 'edit' : ((b.masterAccess || {}).view || []).includes(id) ? 'view' : 'none';
-const mSel = (b, id) => `<select class="sel sm" id="ua-master">${[['none', 'No access'], ['view', 'Can view'], ...((U(id) || {}).role === 'viewer' ? [] : [['edit', 'Can edit (all rows)']])].map(([x, l]) => `<option value="${x}" ${mLevel(b, id) === x ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+const mSel = (b, id) => `<select class="sel sm" id="ua-master">${[['none', (U(id) || {}).role === 'staff' && b.staffAll !== true ? 'Own leads only' : 'No access'], ['view', 'Can view'], ...((U(id) || {}).role === 'viewer' ? [] : [['edit', 'Can edit (all rows)']])].map(([x, l]) => `<option value="${x}" ${mLevel(b, id) === x ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 async function saveMaster(b, uid, lvl) { const ma = b.masterAccess || {}, view = (ma.view || []).filter(i => i !== uid), edit = (ma.edit || []).filter(i => i !== uid); if (lvl === 'view') view.push(uid); if (lvl === 'edit') edit.push(uid); putBiz(await api('PUT', `/businesses/${b.id}/master-access`, { view, edit })); }
 const gateLink = b => b ? location.origin + '/login/' + b.slug : appLink() + '#/admin';
 const myReq = sid => (S.requests || []).find(q => q.userId === S.me.id && q.sheetId === sid && q.status === 'pending');
@@ -546,7 +546,7 @@ function vMasterAll() {
 /* grid */
 const sk = sc => (sc.bid || 'all') + ':' + sc.sid + ':' + (sc.cat || '') + (sc.fu ? ':fu' : '');
 const gs = k => UI.grid[k] || (UI.grid[k] = /:fu$/.test(k) ? { q: '', st: '', pr: '', ow: '', col: '', src: '', sort: 'followUp', dir: 1, limit: 2000, allCols: false, merge: false, fw: 'all' } : { q: '', st: '', pr: '', ow: '', col: '', src: '', sort: 'added', dir: -1, limit: 2000, allCols: false, merge: false });
-function scopeSheets(sc) { return sc.sid === 'master' ? S.sheets.filter(s => (!sc.bid || s.businessId === sc.bid) && (!sc.cat || s.category === sc.cat) && inMasterSh(s)) : [SH(sc.sid)].filter(Boolean); }
+function scopeSheets(sc) { return sc.sid === 'master' ? S.sheets.filter(s => (!sc.bid || s.businessId === sc.bid) && (!sc.cat || s.category === sc.cat) && (inMasterSh(s) || ownOnly(s.businessId))) : [SH(sc.sid)].filter(Boolean); }
 const isBlankRow = r => !r.name && !r.phone && !r.email && !r.notes && !r.followUp && !r.price && !r.company && !Object.values(r.data || {}).some(x => x !== '' && x != null && x !== false) && !Object.values(r.m || {}).some(x => x !== '' && x != null && x !== false);
 function scopeRows(sc) { const ids = new Set(scopeSheets(sc).map(s => s.id)), dn = sc.fu && (UI.grid[sk(sc)] || {}).fw === 'done', ms = sc.sid === 'master'; return S.rows.filter(r => ids.has(r.sheetId) && (!ms || !isBlankRow(r) || (UI.keepBlank && UI.keepBlank.has(r.id))) && (!sc.fu || (dn ? (r.fuDone && r.fuDone > Date.now() - 30 * DAY && canEdit(r)) : (r.followUp && canEdit(r))))); }
 const FUW = [['all', 'All pending'], ['over', 'Overdue'], ['today', 'Today'], ['tom', 'Tomorrow'], ['week', 'This week'], ['done', 'Completed']];
@@ -556,7 +556,8 @@ function editInfo(r) {
   const lg = r.log || [], first = lg[lg.length - 1], last = lg.find(x => x.by && x.by !== 'Automation' && x.by !== 'System') || lg[0];
   return { cBy: r.cBy || (first && first.by) || '', cAt: r.cAt || (first && first.t) || r.added || null, eBy: r.eBy || (last && last.by) || '', eAt: r.eAt || (last && last.t) || r.updated || null };
 }
-const asgText = r => { const a = r.asg; if (!a) return ''; return (a.by ? uname(a.by) + ' · ' : '') + a.how + (a.at ? ' · ' + fDT(a.at) : ''); };
+const byName = id => (U(id) || {}).name || 'Admin';   // team members do not get the RAREVO admin in their people list
+const asgText = r => { const a = r.asg; if (!a) return ''; return (a.by ? byName(a.by) + ' · ' : '') + a.how + (a.at ? ' · ' + fDT(a.at) : ''); };
 const shortT = t => { if (!t) return ''; const d = Date.now() - t; if (d < 60e3) return 'just now'; if (d < 36e5) return Math.round(d / 60e3) + 'm ago'; if (d < 864e5) return Math.round(d / 36e5) + 'h ago'; return fD(t); };
 const editText = r => { const e = editInfo(r); return (e.eBy ? 'Last edited by ' + e.eBy + ' · ' + fDT(e.eAt) : '') + (e.cBy ? ' | First: ' + e.cBy + ' · ' + fDT(e.cAt) : ''); };
 const canOpenSheet = sh => !!sh && (canWork(sh.businessId) || sheetPermOf(S.me, sh) !== 'none');
@@ -589,6 +590,7 @@ function gcols(sc) {
   if (one) one.columns.forEach(x => c.push({ k: 'd:' + x.id, l: x.name, w: W('d:' + x.id, x.type === 'check' ? 90 : 150), def: x }));
   if (one && inMasterSh(one) && one.businessId) { const fed = new Set(Object.values((one.master || {}).map || {})); const at = c.findIndex(x => x.k === 'phone') + 1 || c.length; c.splice(at, 0, ...mcolsOf(one.businessId).filter(x => !fed.has('m:' + x.id)).map(x => ({ k: 'm:' + x.id, l: x.name, w: W('m:' + x.id, 150), mcol: x, mlink: true }))); }
   else if (gs(sk(sc)).allCols) { const m = new Map(); shs.forEach(s => s.columns.forEach(x => { const n = x.name.trim().toLowerCase(); if (!m.has(n)) m.set(n, { k: 'x:' + n, l: x.name, w: W('x:' + n, 150), def: x }); })); c.push(...m.values()); }
+  else if (sc.sid === 'master' && sc.bid) masterExtra(sc, shs).forEach(x => c.push({ ...x, w: W(x.k, x.w) }));
   // the POC dropdown is always on the sheet; where it was hidden it starts first, and the admin can drag it anywhere (saved order wins)
   if (hid.has('owner')) { const i = c.findIndex(x => x.k === 'owner'); if (i > 1) c.splice(1, 0, ...c.splice(i, 1)); }
   if (!hid.has('notes')) c.push({ k: 'notes', l: lb('notes'), w: W('notes', 260), built: true });
@@ -600,8 +602,8 @@ function gcols(sc) {
   c.push({ k: 'asg', l: 'Assigned by', w: W('asg', 170) }, { k: 'edited', l: 'Edited', w: W('edited', 150) }, { k: 'act', l: '', w: (sc.sid !== 'master' && one && inMasterSh(one) && canMaster(one.businessId)) || sc.sid === 'master' ? 146 : 118 });
   if (sc.sid === 'master' && sc.bid) { // fixed master layout: Date, Name, Phone, Sheet, Business, Category, Assignee, Status, Source, Priority, Next follow-up, Notes
     const fx = f => { const m = mcolsOf(sc.bid).find(x => x.fx === f); return m ? 'm:' + m.id : ''; };
-    const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), fx('product'), 'owner', 'status', fx('temp'), 'source', 'priority', 'followUp', 'notes'].filter(Boolean);
-    c.forEach(x => { if (FX.includes(x.k)) x.fixed = true; });
+    const FX = [fx('date'), 'name', 'phone', 'sheet', fx('business'), fx('category'), fx('product'), 'owner', 'status', fx('temp'), 'source', 'priority', 'followUp', 'notes', ...c.filter(x => x.unm && x.note).map(x => x.k)].filter(Boolean);
+    c.forEach(x => { if (FX.includes(x.k) && !x.unm) x.fixed = true; });
     const po = colOrderGet(sc, srvAt);
     if (!(Array.isArray(po) && po.length) && !((B(sc.bid) || {}).masterOrder || []).length) { const idx = k => { const i = FX.indexOf(k); return i < 0 ? 100 : i; }; const fixed = c.filter(x => x.k === 'color'), act = c.filter(x => x.k === 'act'), rest = c.filter(x => x.k !== 'color' && x.k !== 'act'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c = [...fixed, ...rest, ...act]; }
     const g0 = gs(sk(sc)); if (g0.hc && !g0.shv) g0.hc = g0.hc.filter(k => k !== 'sheet'); g0.shv = 1;   // the Sheet column (which sheet a row comes from) is shown by default
@@ -617,7 +619,18 @@ function gcols(sc) {
   return c;
 }
 const colLetter = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-function colDef(r, col) { if (col.k.startsWith('d:')) return col.def; const n = col.k.slice(2); return ((SH(r.sheetId) || {}).columns || []).find(x => x.name.trim().toLowerCase() === n); }
+function colDef(r, col) { if (col.k.startsWith('d:')) return col.def; const n = col.k.slice(2), sh = SH(r.sheetId) || {}, d = (sh.columns || []).find(x => x.name.trim().toLowerCase() === n); return d && col.unm && mLinked(sh, d.id) ? undefined : d; }
+// columns of the sheets that are not linked to a master column but hold data for the rows on screen (second comment columns and so on):
+// the master sheet shows them too, so nothing written about a lead is missing there. Admins get the comment columns; team members get all.
+const mLinked = (sh, id) => !!(((sh.master || {}).map || {})[id]);
+const IS_NOTE = n => /comment|remark|note|update|feedback|response/i.test(n) || /^\s*\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\s*$/.test(n);
+function masterExtra(sc, shs) {
+  const key = [sc.bid, sc.cat, S.rows.length, S.sheets.length, S.me.id].join('|'), M = UI.mxt; if (M && M.key === key && M.rows === S.rows && Date.now() - M.at < 4000) return M.cols;
+  const ids = new Map(); shs.forEach(s => { const l = s.columns.filter(x => !mLinked(s, x.id) && (IS_NOTE(x.name) || (S.me.role === 'staff' && !/assignee/i.test(x.name)))); if (l.length) ids.set(s.id, l); });
+  const m = new Map(); S.rows.forEach(r => { const l = ids.get(r.sheetId); if (l) l.forEach(x => { const n = x.name.trim().toLowerCase(), v = (r.data || {})[x.id]; if (!m.has(n) && v != null && String(v).trim() !== '') m.set(n, x); }); });
+  const cols = [...m].map(([n, x]) => ({ k: 'x:' + n, l: x.name, w: IS_NOTE(x.name) ? 240 : 150, def: x, unm: true, note: IS_NOTE(x.name) })).sort((a, b) => b.note - a.note);
+  UI.mxt = { key, rows: S.rows, at: Date.now(), cols }; return cols;
+}
 function sval(r, k, col) {
   if (k.startsWith('m:')) return (r.m || {})[k.slice(2)] ?? '';
   if (k === 'wa') return r.wa ? r.wa.msg : ''; if (k === 'waAt') return r.wa ? r.wa.at : null; if (k === 'edited') return editInfo(r).eAt; if (k === 'asg') return r.asg ? r.asg.at : null;
@@ -823,7 +836,7 @@ function cellHtml(r, c) {
   const base = `class="c t-${t}${c.k === 'name' || fm.b ? ' bold' : ''}${fm.i ? ' ital' : ''}${fm.u ? ' und' : ''}${fm.a ? ' al-' + fm.a : ''}${fm.c ? ' tc-' + fm.c : ''}${c.k === 'followUp' && r.followUp && r.followUp < Date.now() ? ' over' : ''}" data-k="${esc(c.k)}" data-c="${c.letter || ''}"${ed ? '' : ' data-ro="1"'}${xs ? ` style="${xs}"` : ''}`;
   if (c.k === 'color') return `<td class="c cc" data-k="color" data-ro="1"><button class="cbtn" data-act="color" data-id="${r.id}" ${canEdit(r) && !isViewer() ? '' : 'disabled'} title="${esc(labelsOf(r.businessId)[r.color] || 'No colour')} — click to change"><i class="cd" ${r.color ? `style="--c:var(--c-${r.color})"` : ''}></i></button></td>`;
   if (c.k === 'sheet') { const s0 = SH(r.sheetId); return `<td ${base}>${s0 ? (canOpenSheet(s0) ? `<button class="shlink" data-act="rowsheet" data-id="${r.id}" title="Open this row in “${esc(s0.name)}”">${esc(s0.name)} <span aria-hidden="true">↗</span></button>` : `<span class="muted" title="You do not have access to this sheet">${esc(s0.name)}</span>`) : ''}</td>`; }
-  if (c.k === 'asg') { const a = r.asg; return `<td class="c t-ro ced" data-k="asg" data-ro="1" title="${esc(asgText(r))}"><div class="ed1">${a && a.by ? `<b>${esc(uname(a.by))}</b> · ${esc(shortT(a.at))}` : a ? `<b>${esc(a.how)}</b> · ${esc(shortT(a.at))}` : '<span class="muted">—</span>'}</div><div class="ed2">${a && a.by ? esc(a.how) : ''}</div></td>`; }
+  if (c.k === 'asg') { const a = r.asg; return `<td class="c t-ro ced" data-k="asg" data-ro="1" title="${esc(asgText(r))}"><div class="ed1">${a && a.by ? `<b>${esc(byName(a.by))}</b> · ${esc(shortT(a.at))}` : a ? `<b>${esc(a.how)}</b> · ${esc(shortT(a.at))}` : '<span class="muted">—</span>'}</div><div class="ed2">${a && a.by ? esc(a.how) : ''}</div></td>`; }
   if (c.k === 'edited') { const e = editInfo(r); return `<td class="c t-ro ced" data-k="edited" data-ro="1" title="${esc(editText(r))}"><div class="ed1">${e.eBy ? `<b>${esc(e.eBy)}</b> · ${esc(shortT(e.eAt))}` : '<span class="muted">—</span>'}</div><div class="ed2">${e.cBy ? `first: ${esc(e.cBy)} · ${esc(shortT(e.cAt))}` : ''}</div></td>`; }
   if (c.k === 'act') { const ph = rowPhone(r); return `<td class="c ca" data-k="act" data-ro="1"><div class="acts"><button class="abtn wa ${ph ? '' : 'off'}" data-act="chat" data-id="${r.id}" title="${ph ? 'WhatsApp ' + esc(ph) : 'No phone number in this row'}" aria-label="WhatsApp">${icl('wa')}</button><button class="abtn" data-act="meet" data-id="${r.id}" title="Meeting / calendar" aria-label="Meeting">${icl('cal')}</button>${R.tab !== 'master' && inMasterSh(SH(r.sheetId)) && canMaster(r.businessId) ? `<button class="abtn" data-act="gomaster" data-id="${r.id}" title="Show this row in the master sheet" aria-label="Show in master sheet">M</button>` : ''}${R.tab === 'master' && canOpenSheet(SH(r.sheetId)) ? `<button class="abtn" data-act="rowsheet" data-id="${r.id}" title="Go to this row in “${esc(SH(r.sheetId).name)}”" aria-label="Go to this row in its sheet">S</button>` : ''}<button class="abtn op" data-act="open" data-id="${r.id}" title="Open record" aria-label="Open record">Open</button></div></td>`; }
   if ((c.k.startsWith('d:') || c.k.startsWith('x:')) && !colDef(r, c)) return `<td class="c" data-k="${esc(c.k)}" data-c="${c.letter || ''}" data-ro="1"><span class="muted">—</span></td>`;
