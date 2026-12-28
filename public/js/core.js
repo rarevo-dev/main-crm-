@@ -131,6 +131,9 @@
   }
   const dateLike = c => c && (c.type === 'date' || /(^|[^a-z])(date|dob)([^a-z]|$)/i.test(String(c.name || '')));
 
+  // columns where the team writes what happened on a call ("Comments", "Remarks", "19/11/26"); a lead with something there was already called
+  const IS_NOTE = n => /comment|remark|note|update|feedback|response/i.test(n) || /^\s*\d{1,2}[\/.-]\d{1,2}([\/.-]\d{2,4})?\s*$/.test(n);
+  const hasComment = (r, sh) => ((sh && sh.columns) || []).some(c => IS_NOTE(c.name) && String((r.data || {})[c.id] ?? '').trim() !== '');
   function createCore(db, opt) {
     opt = opt || {};
     const save = opt.save || (() => {});
@@ -384,10 +387,22 @@
       }
     }
     // cell history (old -> new) for every user edit; capped so the database stays small
-    const HIST_KEYS = ['name', 'phone', 'email', 'source', 'status', 'priority', 'owner', 'followUp', 'closed', 'price', 'notes', 'sheetId', 'budget'];
-    const HIST_MAX = 15000;
+    const HIST_KEYS = ['name', 'phone', 'email', 'source', 'status', 'priority', 'owner', 'followUp', 'closed', 'price', 'notes', 'sheetId', 'budget', 'added', 'color'];
+    const HIST_MAX = 40000, HIST_SYS = 10000;   // edits by people are kept longest; changes by a sheet sync are the first to go
     let deniedCount = 0;
-    function histPush(e) { db.hist = db.hist || []; db.hist.push(e); if (db.hist.length > HIST_MAX + 1000) db.hist.splice(0, db.hist.length - HIST_MAX); }
+    function histPush(e) {
+      db.hist = db.hist || []; db.hist.push(e); if (db.hist.length <= HIST_MAX + 1000) return;
+      const sys = db.hist.filter(h => h.uid === 'system'), cut = sys.length > HIST_SYS ? sys[sys.length - HIST_SYS].at : 0;
+      if (cut) db.hist = db.hist.filter(h => h.uid !== 'system' || h.at >= cut);
+      if (db.hist.length > HIST_MAX) db.hist.splice(0, db.hist.length - HIST_MAX);
+    }
+    // changes that live outside the row itself (deal, payments, appointments, commission): same history, same "last update"
+    // k: 'x:Label' everybody, 'v:Label' deal money, 'c:Label' commission
+    function recTouch(u, r, list, counted) {
+      const ch = list.filter(([k, o, n]) => JSON.stringify(o ?? '') !== JSON.stringify(n ?? '')); if (!r || !ch.length) return;
+      const t = now(); ch.forEach(([k, o, n]) => histPush({ at: t, bid: r.businessId, sid: r.sheetId, rid: r.id, uid: u ? u.id : 'system', by: u ? u.name : 'System', k, o: o ?? null, n: n ?? null }));
+      r.updated = t; if (u && u.id !== 'system') { r.eBy = u.name; r.eAt = t; if (!counted) try { workHit(u, r, {}, r.status); } catch (e) {} }
+    }
     const emptyV = v => v == null || v === '' || (Array.isArray(v) && !v.length);
     // which keys of a patch this person may not change (column permissions + required columns)
     // Settings → Admin options → Team members can: "Update only" (default). A team member updates comments, status, priority,
@@ -442,14 +457,14 @@
         den.forEach(k => { if (k.startsWith('d:')) delete p.data[k.slice(2)]; else if (k.startsWith('m:')) delete p.m[k.slice(2)]; else delete p[k]; });
         deniedCount += den.length;
       }
-      const hist = o.hist !== false && u && u.id !== 'system';
-      const before = hist ? HIST_KEYS.reduce((m, k) => { m[k] = r[k]; return m; }, {}) : null, bdata = hist ? { ...(r.data || {}) } : null;
+      const hist = !!u;
+      const before = hist ? HIST_KEYS.reduce((m, k) => { m[k] = r[k]; return m; }, {}) : null, bdata = hist ? { ...(r.data || {}) } : null, bm = hist ? { ...(r.m || {}) } : null, bDone = r.fuDone || null;
       const sh = sh0, mBefore = mSnap(r), wSt0 = r.status;
       for (const k of Object.keys(p)) {
         const v = p[k];
         if (k === 'data') { for (const c in v) if (sh && sh.columns.some(x => x.id === c)) r.data[c] = v[c]; continue; }
         if (k === 'owner') { if (!can(u, r.businessId, 'lead.assign')) continue; if (!canAssignTo(r.businessId, v)) throw E(400, 'That person is not part of this business'); if (r.owner !== v) { r.owner = v || ''; r.asg = { by: u && u.id || '', at: now(), how: o.how || (r.owner ? 'By hand' : 'Unassigned') }; log(r, u, 'Assigned to ' + uname(r.owner)); } continue; }
-        if (k === 'status') { const s = normStatus(v); if (!s || s === r.status) continue; log(r, u, `Status: ${r.status} → ${s}`); r.status = s; if (['Won', 'Lost'].includes(s)) { if (!r.closed) r.closed = now(); r.followUp = null; } else r.closed = null; try { applyRules(r, 'status'); } catch (e) {} continue; }
+        if (k === 'status') { const s = normStatus(v); if (!s || s === r.status) continue; log(r, u, `Status: ${r.status} → ${s}`); r.status = s; if (['Won', 'Lost'].includes(s)) { if (!r.closed) r.closed = now(); } else r.closed = null; if (['Won', 'Lost', 'Junk'].includes(s) && r.followUp) { r.followUp = null; try { fuSync(r, u); } catch (e) {} } try { applyRules(r, 'status'); } catch (e) {} continue; }
         if (k === 'followUp') { if (u && u.id !== 'system' && r.businessId && biz(r.businessId) && !can(u, r.businessId, 'fu.edit')) { deniedCount++; continue; } r.followUp = parseTime(v); if (r.followUp) delete r.fuDone; try { fuSync(r, u); } catch (e) {} log(r, u, r.followUp ? 'Follow-up set: ' + new Date(r.followUp).toLocaleString('en-IN') : 'Follow-up cleared'); continue; }
         if (k === 'closed' || k === 'added') { r[k] = parseTime(v); continue; }
         if (k === 'price') { if (u && u.id !== 'system' && r.businessId && biz(r.businessId) && !can(u, r.businessId, 'fin.viewDeal')) { deniedCount++; continue; } r.price = num(v); if (r.price != null) log(r, u, 'Sale price: ' + r.price); continue; }
@@ -480,7 +495,9 @@
       if (hist) {
         const base = { at: r.updated, bid: r.businessId, sid: r.sheetId, rid: r.id, uid: u.id, by: u.name };
         for (const k of HIST_KEYS) if (String(before[k] ?? '') !== String(r[k] ?? '')) histPush({ ...base, k, o: before[k] ?? null, n: r[k] ?? null });
-        for (const c in r.data || {}) if (JSON.stringify(bdata[c] ?? null) !== JSON.stringify(r.data[c] ?? null)) histPush({ ...base, k: 'd:' + c, o: bdata[c] ?? null, n: r.data[c] ?? null });
+        for (const c in r.data || {}) if (JSON.stringify(bdata[c] ?? null) !== JSON.stringify(r.data[c] ?? null)) { if (emptyV(bdata[c]) && emptyV(r.data[c])) continue; histPush({ ...base, k: 'd:' + c, o: bdata[c] ?? null, n: r.data[c] ?? null }); }
+        for (const c in r.m || {}) if (String(bm[c] ?? '') !== String(r.m[c] ?? '')) histPush({ ...base, by: (r.mAuto || {})[c] ? 'Filled automatically' : base.by, k: 'm:' + c, o: bm[c] ?? null, n: r.m[c] ?? null });
+        if (r.fuDone && r.fuDone !== bDone) histPush({ ...base, k: 'fuDone', o: null, n: r.fuDone });
       }
       return r;
     }
@@ -1485,7 +1502,7 @@
       o.v8 = { appts: db.appts.filter(a => a.rid === r.id), convs: db.convs.filter(c => c.rid === r.id).map(c => maskConv(u, c)), comms: db.comms.filter(c => c.rid === r.id).map(c => maskComm(u, c)).filter(Boolean), fus: db.fus.filter(f => f.rid === r.id).slice(-40) };
       return o; });
     // cell history for one record, or a whole sheet (optionally one column)
-    const histOut = (u, list) => { const cache = new Map(); return list.filter(h => { const sh = sheet(h.sid); if (!cache.has(h.sid)) cache.set(h.sid, colMask(u, sh).hide); return !cache.get(h.sid).includes(h.k); }); };
+    const histOut = (u, list) => { const cache = new Map(); return list.filter(h => { const sh = sheet(h.sid); if (!cache.has(h.sid)) cache.set(h.sid, colMask(u, sh).hide); const mask = cache.get(h.sid); return !mask.includes(h.k) && !(h.k.startsWith('v:') && (mask.includes('price') || !can(u, h.bid, 'fin.viewDeal'))) && !(h.k.startsWith('c:') && !can(u, h.bid, 'comm.viewAll')); }); };
     on('GET', '/rows/:id/history', (u, p) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canSeeRow(u, r), 403, 'You cannot see this record'); return { items: histOut(u, (db.hist || []).filter(h => h.rid === r.id)).reverse().slice(0, 300) }; });
     on('GET', '/sheets/:id/history', (u, p, b, q) => {
       const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); work(u, sh.businessId); const k = (q && q.get('k')) || '';
@@ -1848,29 +1865,31 @@
     });
     // ---------- appointments ----------
     const apptRow = (u, rid) => { const r = row(rid); need(r, 404, 'Lead not found'); need(canSeeRow(u, r), 403, 'You cannot see this lead'); return r; };
+    const AP_F = [['at', 'x:Appointment'], ['status', 'x:Appointment status'], ['outcome', 'x:Appointment outcome'], ['by', 'x:Appointment by'], ['type', 'x:Appointment type'], ['location', 'x:Appointment place'], ['notes', 'x:Appointment note']];
+    const apSnap = a => AP_F.map(([k]) => k === 'by' ? (a.by ? uname(a.by) : null) : a[k] ?? null), apDiff = (o, a) => { const n = apSnap(a); return AP_F.map(([, l], i) => [l, o[i], n[i]]); };
     on('POST', '/appts', (u, p, b) => {
       const r = apptRow(u, b.rid); needCan(u, r.businessId, 'appt.create'); need(canRow(u, r) || canWork(u, r.businessId), 403, 'This lead is assigned to someone else');
       const at = parseTime(b.at); need(at, 400, 'Choose the appointment date and time');
       let by = u.id; if (b.by && b.by !== u.id) { needCan(u, r.businessId, 'appt.changeBy'); need(memberOf(r.businessId, b.by), 400, 'That person is not part of this business'); by = b.by; }
       const C = cfgOf(r.businessId);
       const a = { id: 'ap' + uid(), bid: r.businessId, sid: r.sheetId, rid: r.id, at, by, status: C.apptStatus.includes(b.status) ? b.status : 'Scheduled', outcome: '', type: C.meetType.includes(b.type) ? b.type : C.meetType[0], location: String(b.location || '').slice(0, 300), notes: String(b.notes || '').slice(0, 2000), createdBy: u.name, createdById: u.id, createdAt: now(), updated: now(), hist: [] };
-      hpush(a, u, 'created', { to: at }); db.appts.push(a); log(r, u, `Appointment arranged for ${new Date(at).toLocaleString('en-IN')} by ${uname(by)}`);
+      hpush(a, u, 'created', { to: at }); db.appts.push(a); log(r, u, `Appointment arranged for ${new Date(at).toLocaleString('en-IN')} by ${uname(by)}`); recTouch(u, r, apDiff(AP_F.map(() => null), a));
       audit8(u, r.businessId, `Appointment created for ${r.name || 'a lead'} (appointed by ${uname(by)})`, r.id); return a;
     });
     on('PUT', '/appts/:id', (u, p, b) => {
       const a = db.appts.find(x => x.id === p.id); need(a, 404, 'Appointment not found'); const r = apptRow(u, a.rid); needCan(u, a.bid, 'appt.edit'); need(canRow(u, r) || canWork(u, a.bid) || a.by === u.id, 403, 'You cannot change this appointment');
-      const C = cfgOf(a.bid), ch = [];
+      const C = cfgOf(a.bid), ch = [], was = apSnap(a);
       if (b.at !== undefined) { const at = parseTime(b.at); need(at, 400, 'Invalid date'); if (at !== a.at) { hpush(a, u, 'rescheduled', { from: a.at, to: at, reason: String(b.reason || '') }); a.at = at; if (!b.status) a.status = 'Rescheduled'; ch.push('rescheduled'); } }
       if (b.status !== undefined && b.status !== a.status) { need(C.apptStatus.includes(b.status), 400, 'Unknown appointment status'); hpush(a, u, 'status', { from: a.status, to: b.status }); a.status = b.status; ch.push('status ' + b.status); }
       if (b.outcome !== undefined && b.outcome !== a.outcome) { need(!b.outcome || C.apptOutcome.includes(b.outcome), 400, 'Unknown outcome'); hpush(a, u, 'outcome', { from: a.outcome, to: b.outcome }); a.outcome = b.outcome; ch.push('outcome ' + b.outcome); }
       if (b.by !== undefined && b.by !== a.by) { needCan(u, a.bid, 'appt.changeBy'); need(memberOf(a.bid, b.by), 400, 'That person is not part of this business'); need(String(b.reason || '').trim(), 400, 'Give a reason for changing “Appointed by”'); hpush(a, u, 'appointed by changed', { from: uname(a.by), to: uname(b.by), reason: String(b.reason) }); audit8(u, a.bid, `Appointed by changed: ${uname(a.by)} → ${uname(b.by)} — ${b.reason}`, a.rid); a.by = b.by; ch.push('appointed by'); }
       for (const k of ['type', 'location', 'notes']) if (b[k] !== undefined) a[k] = String(b[k]).slice(0, k === 'notes' ? 2000 : 300);
-      a.updated = now(); if (ch.length) { log(r, u, 'Appointment ' + ch.join(', ')); audit8(u, a.bid, `Appointment ${ch.join(', ')} — ${r.name || ''}`, a.rid); }
+      a.updated = now(); recTouch(u, r, apDiff(was, a)); if (ch.length) { log(r, u, 'Appointment ' + ch.join(', ')); audit8(u, a.bid, `Appointment ${ch.join(', ')} — ${r.name || ''}`, a.rid); }
       return a;
     });
     on('DELETE', '/appts/:id', (u, p) => {
       const a = db.appts.find(x => x.id === p.id); need(a, 404, 'Appointment not found'); const r = apptRow(u, a.rid); needCan(u, a.bid, 'appt.edit'); need(canWork(u, a.bid) || a.by === u.id, 403, 'You cannot delete this appointment');
-      db.appts = db.appts.filter(x => x.id !== a.id); log(r, u, `Appointment on ${new Date(a.at).toLocaleString('en-IN')} deleted`); audit8(u, a.bid, `Appointment deleted — ${r.name || ''}`, a.rid); return { ok: true };
+      db.appts = db.appts.filter(x => x.id !== a.id); recTouch(u, r, [['x:Appointment', a.at, 'Deleted']]); log(r, u, `Appointment on ${new Date(a.at).toLocaleString('en-IN')} deleted`); audit8(u, a.bid, `Appointment deleted — ${r.name || ''}`, a.rid); return { ok: true };
     });
     // ---------- conversions + commission ----------
     function apptFor(rid) { const L = db.appts.filter(a => a.rid === rid && !['Cancelled', 'No show', 'Not started'].includes(a.status)); return L.filter(a => a.status === 'Completed').sort((x, y) => y.at - x.at)[0] || L.sort((x, y) => y.at - x.at)[0] || null; }
@@ -1894,6 +1913,9 @@
       if ('paidFull' in b) o.paidFull = b.paidFull ? now() : null;
       return o;
     }
+    const CV_F = [['value', 'v:Deal value'], ['payInit', 'v:Initial payment'], ['payInitAt', 'x:Initial payment date'], ['payRem', 'v:Remaining payment'], ['payRemAt', 'x:Remaining payment date'], ['paidFull', 'x:Fully paid on'], ['monthly', 'v:Monthly charge'], ['monthlyFrom', 'x:Monthly from'], ['monthlyMonths', 'x:Number of months'], ['monthlyPaid', 'x:Months received'], ['deadline', 'x:Deadline'], ['proj', 'x:Project status'], ['doneAt', 'x:Completed on'], ['by', 'x:Converted by'], ['apptBy', 'x:Appointment by'], ['type', 'x:Deal type'], ['notes', 'x:Deal note']];
+    const cvSnap = c => CV_F.map(([k]) => k === 'by' || k === 'apptBy' ? (c[k] ? uname(c[k]) : null) : Array.isArray(c[k]) ? c[k].join(', ') : c[k] ?? null);
+    const cvDiff = (a, c) => { const n = cvSnap(c); return CV_F.map(([, l], i) => [l, a[i], n[i]]); };
     on('POST', '/convs', (u, p, b) => {
       const r = apptRow(u, b.rid), x = biz(r.businessId); needCan(u, r.businessId, 'conv.create'); need(canRow(u, r) || canWork(u, r.businessId), 403, 'This lead is assigned to someone else');
       need(!db.convs.some(c => c.rid === r.id && c.status === 'active'), 409, 'This lead is already converted — reverse the existing conversion first');
@@ -1907,17 +1929,17 @@
       const cm = makeComm(x, c, u);
       patchRow(r, { status: 'Won' }, u, { hist: true }); r.price = value;
       if (r.status !== 'Won') { r.status = 'Won'; if (!r.closed) r.closed = c.at; }
-      syncBack(r, ['price', 'status', 'closed', 'followUp']); r.updated = now();
+      syncBack(r, ['price', 'status', 'closed', 'followUp']); recTouch(u, r, cvDiff(CV_F.map(() => null), c), true); r.updated = now();
       log(r, u, `Converted by ${uname(by)} · deal ${value}${c.apptBy ? ' · appointment by ' + uname(c.apptBy) : ''}`);
       audit8(u, r.businessId, `Conversion: ${r.name || 'lead'} by ${uname(by)}, deal value ${value}, commission ${cm.total} (${cm.status})`, r.id);
       return { conv: maskConv(u, c), comm: maskComm(u, cm), row: r };
     });
     on('PUT', '/convs/:id/plan', (u, p, b) => {
       const c = db.convs.find(x => x.id === p.id); need(c, 404, 'Conversion not found'); const r = apptRow(u, c.rid); need(canRow(u, r) || canWork(u, c.bid), 403, 'This lead is assigned to someone else');
-      const keepDone = c.doneAt; Object.assign(c, payFields(b, c.value)); if (b.proj === 'Delivered' && keepDone && !b.doneAt) c.doneAt = keepDone; if (b.proj && b.proj !== c.projPrev) { (c.projLog = c.projLog || []).push({ at: now(), to: b.proj, by: u.name }); c.projPrev = b.proj; } hpush(c, u, 'payment plan updated', {}); return { conv: maskConv(u, c) };
+      const was = cvSnap(c), keepDone = c.doneAt; Object.assign(c, payFields(b, c.value)); if (b.proj === 'Delivered' && keepDone && !b.doneAt) c.doneAt = keepDone; if (b.proj && b.proj !== c.projPrev) { (c.projLog = c.projLog || []).push({ at: now(), to: b.proj, by: u.name }); c.projPrev = b.proj; } hpush(c, u, 'payment plan updated', {}); recTouch(u, r, cvDiff(was, c)); return { conv: maskConv(u, c) };
     });
     on('PUT', '/convs/:id', (u, p, b) => {
-      const c = db.convs.find(x => x.id === p.id); need(c, 404, 'Conversion not found'); need(c.status === 'active', 400, 'This conversion was reversed'); apptRow(u, c.rid);
+      const c = db.convs.find(x => x.id === p.id); need(c, 404, 'Conversion not found'); need(c.status === 'active', 400, 'This conversion was reversed'); const r = apptRow(u, c.rid), was = cvSnap(c), wasV = c.value;
       const reason = String(b.reason || '').trim(); need(reason, 400, 'Give a reason for the correction');
       const cm = db.comms.find(x => x.convId === c.id && x.status !== 'Reversed');
       const locked = cm && ['Approved', 'Partially paid', 'Paid'].includes(cm.status);
@@ -1933,6 +1955,9 @@
         Object.assign(cm, calc); hpush(cm, u, 'recalculated', { from: old.total, to: cm.total, reason, oldLines: old.lines });
         if (locked && paidOf(cm) < cm.total) cm.status = paidOf(cm) > 0 ? 'Partially paid' : 'Approved';
       }
+      // the lead's own deal value follows the correction, so the sheet and the reports show the same amount
+      if (c.value !== wasV && r.price === wasV) { r.price = c.value; syncBack(r, ['price']); }
+      recTouch(u, r, cvDiff(was, c)); if (ch.length) log(r, u, 'Deal corrected: ' + ch.filter(x => !x.startsWith('deal value')).concat(c.value !== wasV ? ['deal value'] : []).join(', '));
       if (ch.length) audit8(u, c.bid, 'Conversion corrected: ' + ch.join('; ') + ' — ' + reason, c.rid);
       return { conv: maskConv(u, c), comm: cm ? maskComm(u, cm) : null };
     });
@@ -1941,30 +1966,30 @@
       const reason = String(b.reason || '').trim(); need(reason, 400, 'Give a reason for the reversal');
       c.status = 'reversed'; c.reversedAt = now(); hpush(c, u, 'reversed', { reason });
       db.comms.filter(x => x.convId === c.id && x.status !== 'Reversed').forEach(cm => { hpush(cm, u, 'reversed', { reason, from: cm.status }); cm.status = 'Reversed'; });
-      const r = row(c.rid); if (r) log(r, u, 'Conversion reversed: ' + reason);
+      const r = row(c.rid); if (r) { log(r, u, 'Conversion reversed: ' + reason); recTouch(u, r, [['x:Conversion', 'Converted', 'Reversed: ' + reason]]); }
       audit8(u, c.bid, 'Conversion reversed — ' + reason, c.rid); return { conv: maskConv(u, c) };
     });
     const commOf = (u, id) => { const cm = db.comms.find(x => x.id === id); need(cm, 404, 'Commission not found'); need(canSeeBiz(u, cm.bid), 403, 'Not allowed'); return cm; };
-    on('POST', '/comms/:id/approve', (u, p) => { const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.approve'); need(['Draft', 'Pending approval', 'Rejected'].includes(cm.status), 400, 'Only pending commission can be approved'); hpush(cm, u, 'approved', { from: cm.status }); cm.status = 'Approved'; cm.approvedAt = now(); cm.approvedBy = u.name; audit8(u, cm.bid, `Commission approved (${cm.total})`, cm.rid); return maskComm(u, cm); });
-    on('POST', '/comms/:id/reject', (u, p, b) => { const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.approve'); need(['Draft', 'Pending approval', 'Approved'].includes(cm.status) && !paidOf(cm), 400, 'Paid or reversed commission cannot be rejected'); const reason = String(b.reason || '').trim(); need(reason, 400, 'Give a reason'); hpush(cm, u, 'rejected', { from: cm.status, reason }); cm.status = 'Rejected'; audit8(u, cm.bid, `Commission rejected — ${reason}`, cm.rid); return maskComm(u, cm); });
+    on('POST', '/comms/:id/approve', (u, p) => { const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.approve'); need(['Draft', 'Pending approval', 'Rejected'].includes(cm.status), 400, 'Only pending commission can be approved'); hpush(cm, u, 'approved', { from: cm.status }); recTouch(u, row(cm.rid), [['c:Commission', cm.status, 'Approved']]); cm.status = 'Approved'; cm.approvedAt = now(); cm.approvedBy = u.name; audit8(u, cm.bid, `Commission approved (${cm.total})`, cm.rid); return maskComm(u, cm); });
+    on('POST', '/comms/:id/reject', (u, p, b) => { const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.approve'); need(['Draft', 'Pending approval', 'Approved'].includes(cm.status) && !paidOf(cm), 400, 'Paid or reversed commission cannot be rejected'); const reason = String(b.reason || '').trim(); need(reason, 400, 'Give a reason'); hpush(cm, u, 'rejected', { from: cm.status, reason }); recTouch(u, row(cm.rid), [['c:Commission', '', 'Rejected: ' + reason]]); cm.status = 'Rejected'; audit8(u, cm.bid, `Commission rejected — ${reason}`, cm.rid); return maskComm(u, cm); });
     on('POST', '/comms/:id/pay', (u, p, b) => {
       const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.pay'); need(['Approved', 'Partially paid'].includes(cm.status), 400, 'Approve the commission before recording payments');
       const amt = num(b.amount), due = r2(cm.total - paidOf(cm)); need(amt != null && amt > 0, 400, 'Enter the amount paid'); need(amt <= due + 0.001, 400, `Only ${due} is still due`);
       const pay = { id: 'py' + uid(), amount: r2(amt), at: parseTime(b.at) || now(), ref: String(b.ref || '').slice(0, 120), uid: String(b.uid || ''), by: u.name, recordedAt: now() };
-      cm.payments.push(pay); cm.status = paidOf(cm) >= cm.total - 0.001 ? 'Paid' : 'Partially paid'; hpush(cm, u, 'payment', { amount: pay.amount, ref: pay.ref });
+      cm.payments.push(pay); cm.status = paidOf(cm) >= cm.total - 0.001 ? 'Paid' : 'Partially paid'; hpush(cm, u, 'payment', { amount: pay.amount, ref: pay.ref }); recTouch(u, row(cm.rid), [['c:Commission paid', null, pay.amount]]);
       audit8(u, cm.bid, `Commission payment recorded: ${pay.amount}${pay.ref ? ' (ref ' + pay.ref + ')' : ''} — now ${cm.status}`, cm.rid); return maskComm(u, cm);
     });
     // ---------- follow-ups ----------
     const fuOf = (u, id) => { const f = db.fus.find(x => x.id === id); need(f, 404, 'Follow-up not found'); const r = apptRow(u, f.rid); return [f, r]; };
-    on('POST', '/fus', (u, p, b) => { const r = apptRow(u, b.rid); needCan(u, r.businessId, 'fu.edit'); need(canRow(u, r), 403, 'You cannot change this lead'); const at = parseTime(b.at); need(at, 400, 'Choose the date and time'); patchRow(r, { followUp: at }, u); const f = db.fus.find(x => x.rid === r.id && x.status === 'pending'); if (f) { if (b.type) f.type = String(b.type).slice(0, 60); if (b.notes) f.notes = String(b.notes).slice(0, 1000); } audit8(u, r.businessId, 'Follow-up scheduled — ' + (r.name || ''), r.id); return { fu: f, row: r }; });
-    on('PUT', '/fus/:id', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Only pending follow-ups can be changed'); if (b.at !== undefined) { const at = parseTime(b.at); need(at, 400, 'Invalid date'); patchRow(r, { followUp: at }, u); } if (b.type !== undefined) f.type = String(b.type).slice(0, 60); if (b.notes !== undefined) { f.notes = String(b.notes).slice(0, 1000); hpush(f, u, 'note'); } f.updated = now(); return { fu: f, row: r }; });
+    on('POST', '/fus', (u, p, b) => { const r = apptRow(u, b.rid); needCan(u, r.businessId, 'fu.edit'); need(canRow(u, r), 403, 'You cannot change this lead'); const at = parseTime(b.at); need(at, 400, 'Choose the date and time'); patchRow(r, { followUp: at }, u); const f = db.fus.find(x => x.rid === r.id && x.status === 'pending'); if (f) { if (b.type) f.type = String(b.type).slice(0, 60); if (b.notes) { recTouch(u, r, [['x:Follow-up note', f.notes, String(b.notes).slice(0, 1000)]], true); f.notes = String(b.notes).slice(0, 1000); } } audit8(u, r.businessId, 'Follow-up scheduled — ' + (r.name || ''), r.id); return { fu: f, row: r }; });
+    on('PUT', '/fus/:id', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Only pending follow-ups can be changed'); if (b.at !== undefined) { const at = parseTime(b.at); need(at, 400, 'Invalid date'); patchRow(r, { followUp: at }, u); } if (b.type !== undefined) f.type = String(b.type).slice(0, 60); if (b.notes !== undefined) { const o = f.notes; f.notes = String(b.notes).slice(0, 1000); hpush(f, u, 'note'); recTouch(u, r, [['x:Follow-up note', o, f.notes]]); } f.updated = now(); return { fu: f, row: r }; });
     // ---------- daily work: what each person did per day (counted as it happens), pending work, end-of-day snapshot ----------
     // days follow India time (IST); a day record is never recalculated once the day is over
     const dayKey = t => new Date(t + 330 * 60000).toISOString().slice(0, 10);
     const dayStart = d => Date.parse(d + 'T00:00:00+05:30');
     const workCfg = x => { const w = (x && x.work) || {}; return { newH: w.newH > 0 ? +w.newH : 1, idleH: w.idleH > 0 ? +w.idleH : 2, targetAll: w.targetAll >= 0 ? +w.targetAll : 30, fuTarget: w.fuTarget >= 0 ? +w.fuTarget : 0 }; };
     // a lead nobody has worked on yet: status still New and no person has updated it since it came in
-    const untouched = r => !r.touch && (!r.status || r.status === 'New');
+    const untouched = r => !r.touch && (!r.status || r.status === 'New') && !hasComment(r, sheet(r.sheetId));
     const workable = r => !['Won', 'Lost', 'Junk', 'Repeated'].includes(r.status);   // still a lead to work on
     function pendOf(rows, cfg, at) {
       const open = rows.filter(workable), un = rows.filter(untouched), eod = dayStart(dayKey(at)) + 864e5;
@@ -2001,8 +2026,8 @@
       return { date: d, today, all, cfg, people, unassigned: today ? rows.filter(r => !r.owner && workable(r)).length : (W._snap ? W._snap.unassigned : null), snap: !!W._snap,
         days: Object.keys((db.work || {})[p.id] || {}).sort().slice(-60) };
     });
-    on('POST', '/fus/:id/complete', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Already closed'); if (b.notes) f.notes = (f.notes ? f.notes + ' · ' : '') + String(b.notes).slice(0, 1000); f.status = 'done'; f.doneAt = now(); f.doneBy = u.name; f.updated = now(); hpush(f, u, 'completed'); r.fuDone = now(); r.fuDoneBy = u.name; r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); log(r, u, 'Follow-up completed'); try { workHit(u, r, { fuDone: 1 }, r.status); } catch (e) {} audit8(u, f.bid, 'Follow-up completed — ' + (r.name || ''), r.id); if (b.next) { const at = parseTime(b.next); if (at) { patchRow(r, { followUp: at }, u); delete r.fuDone; } } return { fu: f, row: r }; });
-    on('POST', '/fus/:id/cancel', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.delete'); need(f.status === 'pending', 400, 'Already closed'); r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); f.status = 'cancelled'; f.updated = now(); hpush(f, u, 'cancelled', { reason: String(b.reason || '') }); log(r, u, 'Follow-up cancelled'); return { fu: f, row: r }; });
+    on('POST', '/fus/:id/complete', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Already closed'); if (b.notes) f.notes = (f.notes ? f.notes + ' · ' : '') + String(b.notes).slice(0, 1000); f.status = 'done'; f.doneAt = now(); f.doneBy = u.name; f.updated = now(); hpush(f, u, 'completed'); r.fuDone = now(); r.fuDoneBy = u.name; recTouch(u, r, [['fuDone', null, r.fuDone], ['followUp', r.followUp, null], ['x:Follow-up note', null, String(b.notes || '').slice(0, 1000)]], true); r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); log(r, u, 'Follow-up completed'); try { workHit(u, r, { fuDone: 1 }, r.status); } catch (e) {} audit8(u, f.bid, 'Follow-up completed — ' + (r.name || ''), r.id); if (b.next) { const at = parseTime(b.next); if (at) { patchRow(r, { followUp: at }, u); delete r.fuDone; } } return { fu: f, row: r }; });
+    on('POST', '/fus/:id/cancel', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.delete'); need(f.status === 'pending', 400, 'Already closed'); recTouch(u, r, [['followUp', r.followUp, null]]); r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); f.status = 'cancelled'; f.updated = now(); hpush(f, u, 'cancelled', { reason: String(b.reason || '') }); log(r, u, 'Follow-up cancelled'); return { fu: f, row: r }; });
     on('GET', '/businesses/:id/fus', (u, p, b, q) => { see(u, p.id); const st = (q && q.get('status')) || ''; return { fus: db.fus.filter(f => f.bid === p.id && (!st || f.status === st) && canSeeRow(u, row(f.rid) || {})).slice(-2000) }; });
     // ---------- saved views ----------
     on('PUT', '/businesses/:id/views', (u, p, b) => {
@@ -2023,7 +2048,7 @@
         const myF = fus.filter(f => f.owner === x.id), fDone = myF.filter(f => f.status === 'done').length;
         const money = seeAllMoney || (seeOwnMoney && x.id === u.id);
         const earned = (role) => r2(comms.reduce((s, c) => s + c.lines.filter(l => l.uid === x.id && (role === 'any' || l.role === role)).reduce((a, l) => a + l.amount, 0), 0));
-        return { uid: x.id, name: x.name, role: x.role, assigned: mine.length, contacted: mine.filter(r => r.status !== 'New').length, active: mine.filter(r => !['Won', 'Lost'].includes(r.status)).length, convAssigned: convs.filter(c => (row(c.rid) || {}).owner === x.id).length,
+        return { uid: x.id, name: x.name, role: x.role, assigned: mine.length, contacted: mine.filter(r => !untouched(r)).length, active: mine.filter(workable).length, convAssigned: convs.filter(c => (row(c.rid) || {}).owner === x.id).length,
           appts: ap.length, apptDone: done, apptCancelled: canc, apptNoShow: ns, attendance: done + canc + ns ? [done, done + canc + ns] : null, convFromAppts: fromAppts, apptToConv: done ? [convs.filter(c => c.apptBy === x.id && db.appts.some(a => a.id === c.apptId && a.status === 'Completed')).length, done] : null,
           converted: cv.length, convRate: cv.length + lost ? [cv.length, cv.length + lost] : null, dealValue: seeDeal || x.id === u.id ? r2(cv.reduce((s, c) => s + c.value, 0)) : null,
           fuDue: myF.length, fuDone: fDone, fuRate: myF.length ? [fDone, myF.length] : null,
@@ -2059,6 +2084,9 @@
     (function migrate8() {
       const has = new Set(db.fus.filter(f => f.status === 'pending').map(f => f.rid));
       for (const r of db.rows) if (r.followUp && !r.fuDone && !has.has(r.id)) db.fus.push({ id: 'fu' + uid(), bid: r.businessId, sid: r.sheetId, rid: r.id, owner: r.owner || '', by: 'Migration', byId: '', at: r.followUp, type: 'General follow-up', status: 'pending', notes: '', createdAt: now(), updated: now(), hist: [{ at: now(), by: 'System', action: 'created from the existing next follow-up' }] });
+      // a follow-up record left open although the lead has no follow-up any more (its status was closed): it must not count as due
+      const byId = new Map(db.rows.map(r => [r.id, r]));
+      for (const f of db.fus) if (f.status === 'pending') { const r = byId.get(f.rid); if (r && (!r.followUp || r.fuDone)) { f.status = r.fuDone ? 'done' : 'cancelled'; f.updated = now(); hpush(f, null, 'closed: the lead has no open follow-up'); } }
       db.ver = Math.max(db.ver || 0, 8);
     })();
 
@@ -3071,6 +3099,6 @@
     return { handle, db, collect, publicForm, publicSubmit, liveHook, pushHook, msCallback, auth, countReq };
   }
 
-  const api = { slugify, normDate, createCore, STATUSES, PRIOS, COLORS, ROLES, BUILTIN, uid, digits };
+  const api = { slugify, normDate, createCore, IS_NOTE, hasComment, STATUSES, PRIOS, COLORS, ROLES, BUILTIN, uid, digits };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

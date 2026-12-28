@@ -11,6 +11,7 @@ eq([dec.got.length, dec.leads.length, dec.junk, dec.repeated], [6, 4, 1, 1], 'De
 eq([dec.won.length, dec.lost.length, dec.rate], [2, 1, 67], 'won, lost, win rate'); eq([dec.value, dec.noValue], [10700, 0], 'deal value'); eq(nov.won.length, 1, 'November won');
 eq(dec.received, 5000 + 3000 + 500, 'received in December: advance, rest and one month'); eq(nov.received, 1000, 'received in November'); eq([dec.remaining, nov.remaining], [5000, 5000], 'still to receive does not depend on the period');
 eq([dec.fresh, dec.open], [1, 2], 'not contacted, open');
+eq(calc({ rows, convs, day, from: D(12, 1) - 432e5, to: new Date(2027, 0, 1).getTime() - 1, fresh: () => false }).fresh, 0, 'a commented lead is not "not contacted"');
 for (const [n, g] of [['person', dec.group(r => r.owner || '', null, w => w.who)], ['category', dec.group(r => r.cat || '(not filled)')]]) { const s = k => g.reduce((a, x) => a + x[k], 0); eq([s('leads'), s('won'), s('lost'), s('val'), s('fresh')], [4, 2, 1, 10700, 1], 'by ' + n + ' adds up to the totals'); }
 eq(dec.group(r => r.owner || '', null, w => w.who).find(x => x.name === 'p'), { name: 'p', leads: 2, fresh: 1, won: 2, lost: 0, rate: 100, val: 10700 }, 'line of one person: who closed it gets the win');
 eq(payments({ value: 100, payInit: null, paidFull: 5, at: 1 }), [[5, 100]], 'paid in full without an advance'); eq(remaining({ value: 100, payInit: 150 }), 0, 'never below zero'); eq(calc({ rows: [], convs: [], day, from: 0, to: 9e15 }).rate, null, 'nothing: no rate');
