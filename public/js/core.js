@@ -1034,17 +1034,45 @@
     // every new lead, from any source (WhatsApp, upload, Google Sheet, website, Meta, typed by hand): if an earlier
     // visible lead of the business has the same number, the new one becomes Repeated. r.rc = the number last checked,
     // so a number typed in later is checked too. Leads someone already moved past New / Junk are never changed.
+    // the day a lead came in: its Date in the master sheet, else when it was added (an upload adds old leads today)
+    const leadDay = r => { const c = mcols(r.businessId).find(x => x.fx === 'date'), v = c && String((r.m || {})[c.id] || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return v ? Date.UTC(+v[1], v[2] - 1, +v[3]) : r.added ? Math.floor((r.added + 198e5) / 864e5) * 864e5 : 9e15; };
+    const earlier = (a, b) => leadDay(a) - leadDay(b) || (a.added || 0) - (b.added || 0);
+    const inMst = r => !r.deleted && inMasterR(r) && !(sheet(r.sheetId) || {}).deleted;
+    const oldStatus = r => { const m = (r.log || []).map(e => String(e.text || '').match(/^Status (.+?) → (?:Duplicate|Repeated)/)).find(Boolean); return m && normStatus(m[1]) && m[1] !== 'Repeated' ? normStatus(m[1]) : 'New'; };
+    // Repeated is only for a number that is in the master sheet twice or more: when the other lead is deleted, gets another
+    // number or leaves the master, the mark goes away by itself (only marks the CRM set; a status chosen by hand stays)
+    function unmarkRepeats() {
+      const reps = db.rows.filter(r => r.status === 'Repeated' && r.dupOf); if (!reps.length) return 0;
+      const keys = new Map(reps.map(r => [r.businessId + '|' + ph10(r.phone), []])); let n = 0;
+      for (const r of db.rows) { const g = keys.get(r.businessId + '|' + ph10(r.phone)); if (g && inMst(r)) g.push(r); }
+      for (const r of reps.sort(earlier)) { const g = ph10(r.phone).length < 7 ? [] : keys.get(r.businessId + '|' + ph10(r.phone)), f = g.filter(x => x !== r && x.status !== 'Repeated').sort(earlier)[0];
+        if (f && inMst(r)) { if (!g.some(x => x.id === r.dupOf && x !== r)) r.dupOf = f.id; continue; }
+        r.status = oldStatus(r); delete r.dupOf; r.updated = now(); n++; log(r, null, `Status Repeated → ${r.status} (this number is no longer twice in the master sheet)`); syncBack(r, ['status']); }
+      return n;
+    }
+    // once: earlier marks compared upload times, so sometimes the older lead was marked. Where the newer lead is still New the
+    // mark moves to it; where someone already works on the newer lead nothing changes.
+    function repSwap() {
+      if (db.repSwap) return; db.repSwap = 1; let n = 0;
+      for (const r of db.rows) { if (r.status !== 'Repeated' || !r.dupOf) continue; const o = row(r.dupOf); if (!o || !inMst(o) || !inMst(r) || o.status !== 'New' || o.dupOf || ph10(o.phone) !== ph10(r.phone) || leadDay(r) >= leadDay(o)) continue;
+        r.status = oldStatus(r); delete r.dupOf; o.status = 'Repeated'; o.dupOf = r.id; r.updated = o.updated = now(); n++;
+        log(r, null, `Status Repeated → ${r.status} (this is the first lead with this number)`); log(o, null, `Status New → Repeated (same number as “${r.name || r.phone}” in ${(sheet(r.sheetId) || {}).name || 'another sheet'})`); syncBack(r, ['status']); syncBack(o, ['status']); }
+      if (n) console.log('moved ' + n + ' Repeated marks to the newer lead'); try { save(); } catch (e) {}
+    }
     function markRepeats() {
+      unmarkRepeats();
       if (!db.rcMig) { db.rcMig = 1; for (const r of db.rows) r.rc = ph10(r.phone); return 0; }
       const todo = db.rows.filter(r => r.rc !== ph10(r.phone)); if (!todo.length) return 0;
       const ok = r => !r.deleted && inMasterR(r) && !(sheet(r.sheetId) || {}).deleted;
-      const first = new Map(); for (const r of db.rows) { if (r.rc !== ph10(r.phone) || !ok(r)) continue; const d = r.rc; if (d.length < 7) continue; const k = r.businessId + '|' + d, o = first.get(k); if (!o || (r.added || 0) < (o.added || 0)) first.set(k, r); }
+      const first = new Map(); for (const r of db.rows) { if (r.rc !== ph10(r.phone) || !ok(r)) continue; const d = r.rc; if (d.length < 7) continue; const k = r.businessId + '|' + d, o = first.get(k); if (!o || (o.status === 'Repeated') > (r.status === 'Repeated') || ((o.status === 'Repeated') === (r.status === 'Repeated') && earlier(r, o) < 0)) first.set(k, r); }
       let n = 0;
-      todo.sort((a, b) => (a.added || 0) - (b.added || 0));
+      todo.sort(earlier);
       for (const r of todo) { const d = ph10(r.phone); r.rc = d; if (d.length < 7 || !ok(r)) continue;
         const k = r.businessId + '|' + d, o = first.get(k);
         if (!o || o.id === r.id) { if (!o) first.set(k, r); continue; }
         if ((biz(r.businessId) || {}).repMark === false) continue;   // switched off in Settings
+        // an older lead that came in later (an upload of last month): it is the first one, the newer lead becomes Repeated if nobody works on it yet
+        if (leadDay(r) < leadDay(o) && o.status === 'New' && r.status !== 'Repeated') { first.set(k, r); log(o, null, `Status New → Repeated (same number as “${r.name || r.phone}” in ${(sheet(r.sheetId) || {}).name || 'another sheet'})`); o.status = 'Repeated'; o.dupOf = r.id; const ck = copyFromOrig(o, r); o.updated = now(); n++; syncBack(o, ['status', ...ck]); continue; }
         if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
         const os = sheet(o.sheetId); log(r, null, `Status ${r.status || 'New'} → Repeated (same number as “${o.name || o.phone}” in ${os ? os.name : 'another sheet'})`);
         r.status = 'Repeated'; r.dupOf = o.id; const ck = copyFromOrig(r, o); r.updated = now(); n++; syncBack(r, ['status', ...ck]); }
@@ -2892,7 +2920,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); if (db.rcMig) repBack(); if (!db.asnMig) { db.asnMig = 1; db.businesses.forEach(b => { if (b.assign && b.assign.mode === 'round') b.assign.mode = 'manual'; }); } dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); if (db.rcMig) { repBack(); repSwap(); } if (!db.asnMig) { db.asnMig = 1; db.businesses.forEach(b => { if (b.assign && b.assign.mode === 'round') b.assign.mode = 'manual'; }); } dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {
