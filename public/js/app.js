@@ -464,6 +464,23 @@ function bizHead(b) {
   return `<div class="bh"><div class="t"><b>${esc(tl)}</b><span class="small muted bsub">${bav(b, 'xs')}${esc(b.name)} <span class="pill ${STATUS_P[b.status || 'active'] || ''}">${esc(STATUS_N[b.status || 'active'] || cap(b.status))}</span> ${TAB_DESC[R.tab] ? ' · ' + esc(TAB_DESC[R.tab]) : ''}${!isSuper() ? ' · signed in as ' + esc(ROLE_N[S.me.role]) : ''}</span></div>
    <div class="conns"><button data-go="/b/${b.id}/whatsapp"><span class="dot ${wh}"></span>WhatsApp · ${wt}</button>${m ? `<button data-go="/b/${b.id}/meta"><span class="dot ${mh}"></span>Meta · ${mt}</button><button data-act="connect" data-id="${b.id}">${ic('link')}Connect</button>` : ''}</div></div>`;
 }
+// setup guide for a new business, for its admins: each step ticks itself off from what is really there
+function setupSteps(b) {
+  const rows = rowsOf(b.id), team = bizUsers(b.id).filter(u => ['manager', 'staff'].includes(u.role) && !u.disabled);
+  return [
+    { t: 'Choose the business type', h: 'Adds the right columns, categories and lead sources, for example for real estate, education or fashion.', done: !!b.mainCat, l: 'Choose type', a: `data-go="/b/${b.id}/settings"` },
+    { t: 'Connect WhatsApp', h: 'In Rarevo WhatsApp open this business → CRM, copy the API URL, key and password, and paste them here. New chats then come in every minute.', done: !!b.rarevo, l: 'Connect', a: `data-act="connect" data-id="${b.id}" data-v="wa"` },
+    { t: 'Add the leads you already have', h: 'Upload an Excel or CSV file. You can also link a Google Sheet, a website form or Meta ads. WhatsApp leads count too.', done: rows.some(r => !isBlankRow(r)), l: 'Upload a file', a: `data-act="import" data-id="${b.id}"` },
+    { t: 'Add your team', h: 'Make a login for each person: Manager sees and assigns every lead, Team member sees only their own leads.', done: team.length > 0, l: 'Add people', a: `data-go="/b/${b.id}/team"` },
+    { t: 'Give leads to your team', h: 'Tick rows in the master sheet and choose a person, or turn on sharing out new leads in Settings → Lead assignment.', done: rows.some(r => r.owner && team.some(u => u.id === r.owner)) || (b.assign || {}).mode === 'round', l: 'Open master sheet', a: `data-go="/b/${b.id}/master"` },
+    { t: 'Check the admin options', h: 'What team members see and may change, monthly WhatsApp sheets, repeated numbers.', done: !!b.setupOpt, l: 'Open options', a: `data-act="setupopt" data-id="${b.id}"` }];
+}
+function setupCard(b) {
+  if (!canManage(b.id) || b.setupHide) return ''; const L = setupSteps(b), n = L.filter(x => x.done).length, next = L.findIndex(x => !x.done);
+  if (next < 0 || (!b.setup && L.slice(0, 4).every(x => x.done))) return '';   // a business from before this guide that already runs does not get it
+  return `<div class="card setup" style="margin-bottom:14px"><div class="ch"><h2>Set up ${esc(b.name)}</h2><span class="pill ${n ? 'ok' : ''}">${n} of ${L.length} done</span><span class="sp"></span><button class="btn xs ghost" data-act="setuphide" data-id="${b.id}">Hide</button></div>
+   <ol class="stl">${L.map((x, i) => `<li class="${x.done ? 'done' : i === next ? 'next' : ''}"><span class="stn" aria-hidden="true">${x.done ? '✓' : i + 1}</span><div class="stx"><b>${x.t}</b>${x.done ? '<span class="sr"> (done)</span>' : `<small>${x.h}</small>`}</div>${x.done ? '' : `<button class="btn sm ${i === next ? 'pri' : ''}" ${x.a}>${x.l}</button>`}</li>`).join('')}</ol></div>`;
+}
 function vOver(b) {
   const rows = rowsOf(b.id), now = Date.now(), m1 = new Date(); m1.setDate(1); m1.setHours(0, 0, 0, 0);
   const due = rows.filter(r => r.followUp && r.followUp < sod(now) + DAY).sort((a, c) => a.followUp - c.followUp);
@@ -471,7 +488,7 @@ function vOver(b) {
   const t30 = ymd(now - 29 * DAY), sp = spendOf(b.id, t30), spend = sum(sp, s => s.spend);
   const metaLeads = rows.filter(r => r.source === 'Meta Ads' && r.added >= now - 30 * DAY).length;
   const days = [...Array(14)].map((_, i) => ymd(now - (13 - i) * DAY)), dv = days.map(d => sum(sp.filter(s => s.date === d), s => s.spend)), mx = Math.max(1, ...dv);
-  return dash(b) + `<h3 class="dsec">Business at a glance</h3><div class="kpis kbz">
+  return setupCard(b) + dash(b) + `<h3 class="dsec">Business at a glance</h3><div class="kpis kbz">
    <div class="kpi"><small>Records</small><b>${num(rows.length)}</b><span>${num(rows.filter(open_).length)} open · ${num(rows.filter(r => !r.owner).length)} unassigned</span></div>
    <div class="kpi"><small>New this week</small><b>${num(rows.filter(r => r.added > now - 7 * DAY).length)}</b><span>last 7 days</span></div>
    <div class="kpi ${due.some(r => r.followUp < now) ? 'warn' : ''}"><small>Follow-ups due today</small><b>${due.length}</b><span>${due.filter(r => r.followUp < now).length} overdue</span></div>
@@ -1634,7 +1651,7 @@ const optSee = b => optRow(b, 'own', 'Team members see', b.staffAll === true ? '
 const optUpd = b => optRow(b, 'upd', 'Team members can', b.staffFull === true ? 'Change and clear every field of their leads. Only admins delete leads.' : 'Update their leads: comments, status, priority, category, follow-up and payments. They cannot clear a filled field, change the name, phone, email, source or date, or move a lead to another sheet. Empty fields can be filled. Only admins delete leads.', b.staffFull !== true, 'Update only', 'Change everything');
 function vAdminOpts(b) {
   const team = bizUsers(b.id).filter(u => !u.disabled);
-  return `<div class="card" style="margin-bottom:14px"><h2>Admin options</h2><p class="hint">Only admins see this. A change works at once for the whole team.</p>
+  return `<div class="card" style="margin-bottom:14px"><div class="ch" style="margin:0"><h2>Admin options</h2><span class="sp"></span>${b.setupHide && setupSteps(b).some(x => !x.done) ? `<button class="btn xs" data-act="setupshow" data-id="${b.id}">Show the setup guide</button>` : ''}</div><p class="hint">Only admins see this. A change works at once for the whole team.</p>
    ${optSee(b)}
    ${optUpd(b)}
    ${optRow(b, 'waMonthly', 'WhatsApp sheet', b.waMonthly === false ? 'All chats go into one sheet.' : 'A new sheet starts by itself on the 1st of every month, with the same columns and access. People who wrote earlier stay in their month.', b.waMonthly !== false, 'New sheet every month', 'One sheet')}
@@ -2987,7 +3004,7 @@ function dash(b) {
   return `<div class="dsh"><div class="dbar"><h2>Leads dashboard</h2><span class="small muted">${esc(rl)}</span><span class="sp"></span>
     <select class="sel sm" data-act="dashf" data-v="range">${[['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['all', 'All time']].map(([x, l]) => `<option value="${x}" ${D.range === x ? 'selected' : ''}>${l}</option>`).join('')}</select>
     ${sel('src', SRCG.filter(x => x[0]), 'All sources')}${canManage(b.id) ? sel('ow', [['-', 'Unassigned'], ...assignable(b.id).map(u => [u.id, u.name])], 'All POCs') : ''}${sel('sh', sheetsOf(b.id).map(x => [x.id, x.name]), 'All sheets')}</div>
-   <div class="kpis kxs">${big('Total leads', num(rows.length), `came in in this period · without ${num(left)} junk / repeated`, vAll, '#059669', delta)}${big("Today's leads", num(today), 'came in today', vAll.slice(-7), '#10b981')}${big('Won', num(won), 'of the leads above', vWon, '#064e3b')}${big('Lost', num(lost), 'of the leads above', vLost, '#a7b8b0')}
+   <div class="kpis kxs">${big('Total leads', num(rows.length), `in this period · without ${num(left)} junk / repeated`, vAll, '#059669', delta)}${big("Today's leads", num(today), 'came in today', vAll.slice(-7), '#10b981')}${big('Won', num(won), 'of the leads above', vWon, '#064e3b')}${big('Lost', num(lost), 'of the leads above', vLost, '#a7b8b0')}
     <div class="kpi kx kr">${ring(conv, '#059669', rows.length ? conv + '%' : '—')}<div><small>Conversion</small><b>${rows.length ? conv + '%' : '—'}</b><span>won ÷ leads</span></div></div>
     <div class="kpi kx kr ${odue ? 'warn' : ''}">${ring(pend ? Math.round((pend - odue) / pend * 100) : 100, odue ? '#b45309' : '#059669', num(pend))}<div><small>Open follow-ups</small><b>${num(pend)}</b><span>not marked done · ${num(odue)} overdue</span></div></div></div>
    <div class="kpis kms">${mini('WhatsApp', num(g('wa')), SRC_C.wa)}${mini('Website & forms', num(g('web')), SRC_C.web)}${mini('Excel / sheets', num(g('sheet')), SRC_C.sheet)}${mini('Instagram', num(g('ig')), SRC_C.ig)}${mini('Facebook / Meta', num(g('meta')), SRC_C.meta)}${mini('Added by hand', num(g('manual')), SRC_C.manual)}${mini('New enquiries', num(st('New')), ST_C.New)}${mini('Interested', num(st('Interested')), ST_C.Interested)}</div>
@@ -4991,6 +5008,9 @@ document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.p
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
 A.mdclear = mdClear;
+A.setuphide = el => run(async () => { putBiz(await api('PUT', '/businesses/' + el.dataset.id, { setupHide: true })); render(); }, 'Hidden. You find it again in Settings → Admin options');
+A.setupshow = el => run(async () => { putBiz(await api('PUT', '/businesses/' + el.dataset.id, { setupHide: false })); go(`/b/${el.dataset.id}`); });
+A.setupopt = el => run(async () => { putBiz(await api('PUT', '/businesses/' + el.dataset.id, { setupOpt: true })); go(`/b/${el.dataset.id}/settings`); });
 A.bizopt = el => run(async () => { const on = el.dataset.v === '1', k = el.dataset.k, id = el.dataset.id; putBiz(k === 'waAuto' ? await api('PUT', `/businesses/${id}/wa-auto`, { on }) : await api('PUT', '/businesses/' + id, k === 'own' ? { staffAll: !on } : k === 'upd' ? { staffFull: !on } : { [k]: on })); render(); }, 'Saved');
 A.signoutteam = el => modal('Sign out the team?', '<p style="margin:0">Everyone in this business is signed out on every device, except you. Nothing is deleted. They sign in again with their login ID and password.</p>', `<button class="btn" data-act="close">Cancel</button><button class="btn danger" data-act="signoutgo" data-id="${el.dataset.id}">Sign out the team</button>`);
 A.signoutgo = el => run(async () => { const r = await api('POST', `/businesses/${el.dataset.id}/signout`, {}); closeModal(); toast(`${r.people} ${r.people === 1 ? 'person' : 'people'} signed out`); });

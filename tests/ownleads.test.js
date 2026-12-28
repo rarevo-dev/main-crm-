@@ -18,7 +18,8 @@ const RealNow = Date.now; let T = Date.UTC(2026, 11, 20, 6); Date.now = () => T;
   const rowsOf = n => db.rows.filter(r => String(r.phone).endsWith('5000' + n)), wa = () => db.sheets.filter(s => s.source === 'whatsapp');
   list = [C('01'), C('02'), C('03'), C('04')]; await sync();
   ok(wa().length === 1 && wa()[0].name.includes('December 2026') && db.rows.length === 4, 'December sheet with 4 leads');
-  const dec = wa()[0]; if (dec.master) dec.master.on = true;
+  const dec = wa()[0]; ok(dec.master.on === true, 'a new business: WhatsApp leads are in the master sheet from the start');
+  await S1('PUT', `/businesses/${b.id}`, { setupHide: true }); ok(x.setup === 1 && !x.setupHide, 'the setup guide belongs to the admin');
   // whole sheet given to One, then two leads to Two, one left unassigned
   ok((await O('POST', `/sheets/${dec.id}/assign`, { owner: s1.id, access: true })).status === 200, 'admin assigns the whole sheet');
   await O('PUT', `/sheets/${dec.id}/access`, { view: [], edit: [s1.id, s2.id] });
