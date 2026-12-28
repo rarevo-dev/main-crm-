@@ -138,10 +138,13 @@ const isViewer = () => S.me.role === 'viewer';
 const sheetPerm = sh => { if (!sh) return 'none'; let p = 'none'; if (canWork(sh.businessId)) p = 'edit'; else { const a = sh.access || {}; if ((a.edit || []).includes(S.me.id)) p = 'edit'; else if ((a.view || []).includes(S.me.id)) p = 'view'; } return isViewer() && p === 'edit' ? 'view' : p; };
 const onMaster = () => !!(R && R.page === 'biz' && R.tab === 'master');
 const masterRO = bid => onMaster() && !canWork(bid) && !masterEd(bid);
-const canEdit = r => !isViewer() && !masterRO(r.businessId) && !(S.can && S.can[r.businessId] && S.can[r.businessId]['lead.edit'] === false) && (canWork(r.businessId) || r.owner === S.me.id || sheetPerm(SH(r.sheetId)) === 'edit' || (masterEd(r.businessId) && inMasterSh(SH(r.sheetId))));
+const ownOnly = bid => S.me.role === 'staff' && (B(bid) || {}).staffAll !== true;
+const canEdit = r => !isViewer() && (!masterRO(r.businessId) || (ownOnly(r.businessId) && r.owner === S.me.id)) && !(S.can && S.can[r.businessId] && S.can[r.businessId]['lead.edit'] === false) && (canWork(r.businessId) || r.owner === S.me.id || sheetPerm(SH(r.sheetId)) === 'edit' || (masterEd(r.businessId) && inMasterSh(SH(r.sheetId))));
 // column permissions sent by the server per sheet: myCols = { hide: [keys], view: [keys or '*'] }
 const colHidden = (sh, k) => !!sh && !!sh.myCols && sh.myCols.hide.includes(k);
-const colEditable = (r, k) => { if (k === 'price' && !CAN(r.businessId, 'fin.editDeal')) return false; if (k === 'owner' && !canAsg(r.businessId)) return false; const sh = SH(r.sheetId), m = sh && sh.myCols; if (!m) return true; return !m.view.includes('*') && !m.view.includes(k) && !m.hide.includes(k); };
+// "Update only" (Settings → Admin options): a team member cannot change who the lead is once it is filled in; the server checks everything again
+const updOnly = bid => S.me.role === 'staff' && (B(bid) || {}).staffFull !== true;
+const colEditable = (r, k) => { if (['name', 'phone', 'email', 'source', 'added'].includes(k) && r[k] && updOnly(r.businessId)) return false; if (k === 'price' && !CAN(r.businessId, 'fin.editDeal')) return false; if (k === 'owner' && !canAsg(r.businessId)) return false; const sh = SH(r.sheetId), m = sh && sh.myCols; if (!m) return true; return !m.view.includes('*') && !m.view.includes(k) && !m.hide.includes(k); };
 // id -> index of S.rows, rebuilt only when the array is replaced or changes length
 let RIX = null, RREF = null, RLEN = -1;
 const rix = () => { if (RREF !== S.rows || RLEN !== S.rows.length) { RIX = new Map(); S.rows.forEach((r, i) => RIX.set(r.id, i)); RREF = S.rows; RLEN = S.rows.length; } return RIX; };
@@ -1044,6 +1047,7 @@ async function applyChanges(changes, label, noUndo) {
   try {
     const res = await api('POST', '/rows/cells', { changes: ids.map(id => ({ id, patch: after[id] })), via: onMaster() ? 'master' : '' });
     res.rows.forEach(putRow); res.rows.forEach(x => redrawRow(x.id));
+    if (res.denied) toast(changes.length > 1 ? 'Some cells were not changed' : 'Not changed', updOnly((RW(ids[0]) || {}).businessId) ? 'Filled details of a lead cannot be cleared, and name, phone and date cannot be changed. Ask your admin.' : 'You do not have permission to change them', 1); if (res.denied >= changes.length) { paint(); return 0; }
     if (!noUndo) { UI.undo = (UI.undo || []).concat([{ label, before: ids.map(id => ({ id, patch: before[id] })), after: ids.map(id => ({ id, patch: after[id] })) }]).slice(-60); UI.redo = []; }
     paint(); return ids.length;
   } catch (e) {
@@ -1662,10 +1666,12 @@ function repCsv(b) { const Rp = report(b); return `Report,${csvq(b.name)},${csvq
 // one admin option: what it does + two choices; saved at once
 const optRow = (b, k, title, hint, val, on, off) => `<div class="row optrow" style="gap:12px;flex-wrap:wrap;padding:10px 0"><div style="flex:1;min-width:240px"><b>${title}</b><div class="hint">${hint}</div></div><div class="seg" role="group" aria-label="${title}">${[[true, on], [false, off]].map(([x, l]) => `<button class="${val === x ? 'on' : ''}" aria-pressed="${val === x}" data-act="bizopt" data-id="${b.id}" data-k="${k}" data-v="${x ? 1 : 0}">${l}</button>`).join('')}</div></div>`;
 const optSee = b => optRow(b, 'own', 'Team members see', b.staffAll === true ? 'Every lead in the sheets they can open, also leads of other people. Admins and managers always see everything.' : 'Only the leads assigned to them. Unassigned leads and other people’s leads stay hidden in every sheet, the master sheet and WhatsApp. Admins and managers always see everything.', b.staffAll !== true, 'Only their own leads', 'All leads in their sheets');
+const optUpd = b => optRow(b, 'upd', 'Team members can', b.staffFull === true ? 'Change and clear every field of their leads. Only admins delete leads.' : 'Update their leads: comments, status, priority, category, follow-up and payments. They cannot clear a filled field, change the name, phone, email, source or date, or move a lead to another sheet. Empty fields can be filled. Only admins delete leads.', b.staffFull !== true, 'Update only', 'Change everything');
 function vAdminOpts(b) {
   const team = bizUsers(b.id).filter(u => !u.disabled);
   return `<div class="card" style="margin-bottom:14px"><h2>Admin options</h2><p class="hint">Only admins see this. A change works at once for the whole team.</p>
    ${optSee(b)}
+   ${optUpd(b)}
    ${optRow(b, 'waMonthly', 'WhatsApp sheet', b.waMonthly === false ? 'All chats go into one sheet.' : 'A new sheet starts by itself on the 1st of every month, with the same columns and access. People who wrote earlier stay in their month.', b.waMonthly !== false, 'New sheet every month', 'One sheet')}
    ${optRow(b, 'repMark', 'Same number again', b.repMark === false ? 'Nothing is marked. A WhatsApp contact who writes again only updates the first row.' : 'The new row gets the status Repeated and takes the POC and details of the first lead. The first lead stays as it is.', b.repMark !== false, 'Mark as Repeated', 'Do not mark')}
    ${optRow(b, 'repColor', 'Colour of Repeated rows', 'The whole row is shown in light purple, unless you gave it a colour yourself.', b.repColor !== false, 'Purple row', 'No colour')}
@@ -3914,7 +3920,7 @@ function vPerms(b) {
   const fields = `<p class="hint" style="margin-bottom:8px">Choose per sheet who can see or edit each column (hidden columns never leave the server). Finance fields follow the Finance permissions above: without “View client budget” / “View final deal value” those values are removed before data is sent.</p><div class="list">${shs.map(s => `<div class="li"><span class="ni">${ic('n_sheet')}</span><div class="tx"><b>${esc(s.name)}</b><small>${esc(s.category)} · ${Object.keys(s.colPerm || {}).length} column rules</small></div><button class="btn xs" data-act="colperm" data-id="${s.id}">Column access</button><button class="btn xs" data-act="access" data-id="${s.id}">Sheet access</button></div>`).join('')}</div>`;
   return `<div class="ph"><div class="t"><p>Decide exactly what each role and each person can do. Everything is checked again on the server — hiding a button here is never the only protection.</p></div><div class="row"><div class="seg" role="group">${[['emp', 'Employee access'], ['roles', 'Roles'], ['users', 'People'], ['fields', 'Sheets & fields']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="pmtab" data-v="${k}">${l}</button>`).join('')}</div>${!['fields', 'emp'].includes(tab) ? `<button class="btn" data-act="pmreset" data-id="${b.id}">Discard</button><button class="btn pri" data-act="pmsave" data-id="${b.id}">Save permissions</button>` : ''}</div></div>
    <div class="alert info" style="margin-bottom:10px">Business admins always have full access to their business${(b.ownerCan || {}).approve === false ? ', except commission approval (turned off by RAREVO)' : ''}. Viewers can never be given actions that change data.</div>
-   ${canManage(b.id) ? `<div class="card" style="margin-bottom:12px">${optSee(b)}</div>` : ''}
+   ${canManage(b.id) ? `<div class="card" style="margin-bottom:12px">${optSee(b)}${optUpd(b)}</div>` : ''}
    ${tab === 'emp' ? vEmp(b) : `<div class="card tblc">${tab === 'roles' ? roles : tab === 'users' ? users : fields}</div>`}`;
 }
 const LISTN = { status: 'Lead status', prio: 'Priority', apptStatus: 'Appointment status', apptOutcome: 'Appointment outcome', meetType: 'Meeting type', convType: 'Conversion type', lostReason: 'Lost reason', fuType: 'Follow-up type' };
@@ -5020,7 +5026,7 @@ document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.p
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
 A.mdclear = mdClear;
-A.bizopt = el => run(async () => { const on = el.dataset.v === '1', k = el.dataset.k, id = el.dataset.id; putBiz(k === 'waAuto' ? await api('PUT', `/businesses/${id}/wa-auto`, { on }) : await api('PUT', '/businesses/' + id, k === 'own' ? { staffAll: !on } : { [k]: on })); render(); }, 'Saved');
+A.bizopt = el => run(async () => { const on = el.dataset.v === '1', k = el.dataset.k, id = el.dataset.id; putBiz(k === 'waAuto' ? await api('PUT', `/businesses/${id}/wa-auto`, { on }) : await api('PUT', '/businesses/' + id, k === 'own' ? { staffAll: !on } : k === 'upd' ? { staffFull: !on } : { [k]: on })); render(); }, 'Saved');
 A.signoutteam = el => modal('Sign out the team?', '<p style="margin:0">Everyone in this business is signed out on every device, except you. Nothing is deleted. They sign in again with their login ID and password.</p>', `<button class="btn" data-act="close">Cancel</button><button class="btn danger" data-act="signoutgo" data-id="${el.dataset.id}">Sign out the team</button>`);
 A.signoutgo = el => run(async () => { const r = await api('POST', `/businesses/${el.dataset.id}/signout`, {}); closeModal(); toast(`${r.people} ${r.people === 1 ? 'person' : 'people'} signed out`); });
 A.mddraft = () => { if (!UI.mKeep) return; UI.mKeep(); mdTag('draft'); toast('Draft saved', 'It comes back when you open this form again'); };

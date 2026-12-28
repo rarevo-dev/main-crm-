@@ -390,6 +390,25 @@
     function histPush(e) { db.hist = db.hist || []; db.hist.push(e); if (db.hist.length > HIST_MAX + 1000) db.hist.splice(0, db.hist.length - HIST_MAX); }
     const emptyV = v => v == null || v === '' || (Array.isArray(v) && !v.length);
     // which keys of a patch this person may not change (column permissions + required columns)
+    // Settings → Admin options → Team members can: "Update only" (default). A team member updates comments, status, priority,
+    // follow-ups, category and so on, but cannot empty a filled field, and cannot change who the lead is (name, phone, email,
+    // source, dates, POC columns) once it is filled in. Empty fields can be filled.
+    const updateOnly = (u, bid) => { const x = biz(bid); return !!u && u.role === 'staff' && !!x && x.staffFull !== true; };
+    const WHO_KEYS = ['name', 'phone', 'email', 'source', 'added'];
+    const WHO_COL = /phone|mobile|whats ?app|^number|assignee|\bpoc\b|^(full |lead |customer |client )?name$|^(lead |enquiry )?date( added)?$/i;
+    function protectedKeys(r, p, u) {
+      if (!updateOnly(u, r.businessId)) return [];
+      const out = [], sh = sheet(r.sheetId), map = (sh && sh.master && sh.master.map) || {}, dc = (mcols(r.businessId).find(c => c.fx === 'date') || {}).id, same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+      const bad = (cur, val, who) => !emptyV(cur) && !same(cur, val) && (who || emptyV(val));
+      for (const k of Object.keys(p)) {
+        if (k === 'data' && p.data && typeof p.data === 'object') { for (const c in p.data) { const col = sh && (sh.columns || []).find(x => x.id === c), t = map[c]; if (bad((r.data || {})[c], p.data[c], WHO_KEYS.includes(t) || t === 'owner' || (dc && t === 'm:' + dc) || (col && WHO_COL.test(String(col.name).trim())))) out.push('d:' + c); } }
+        else if (k === 'm' && p.m && typeof p.m === 'object') { for (const id in p.m) if (bad((r.m || {})[id], p.m[id], id === dc)) out.push('m:' + id); }
+        else if (k === 'sheetId') { if (p.sheetId !== r.sheetId) out.push(k); }
+        else if (k === 'added') { if (r.added && parseTime(p.added) !== r.added) out.push(k); }
+        else if (WHO_KEYS.includes(k) || ['notes', 'price', 'budget', 'closed'].includes(k)) { if (bad(r[k], p[k], WHO_KEYS.includes(k))) out.push(k); }
+      }
+      return out;
+    }
     function deniedKeys(r, p, u) {
       const sh = sheet(r.sheetId), out = [];
       const req = k => !!((sh && sh.colPerm || {})[k] || {}).req;
@@ -416,11 +435,11 @@
       o = o || {}; if (p && p.phone !== undefined) p = { ...p, phone: fixPhone(p.phone) };
       if (p && p.data) { const shp = sheet(r.sheetId); const pd = { ...p.data }; let ch = false; for (const c of (shp && shp.columns) || []) if (pd[c.id] != null && /phone|mobile|whats ?app|contact (no|number)|^number$|^tel|cell/i.test(c.name)) { const v = fixPhone(pd[c.id]); if (v !== pd[c.id]) { pd[c.id] = v; ch = true; } } if (ch) p = { ...p, data: pd }; }
       const sh0 = sheet(r.sheetId);
-      const den = deniedKeys(r, p, u);
+      const den = [...new Set([...deniedKeys(r, p, u), ...protectedKeys(r, p, u)])];
       if (den.length) {
-        if (o.strict) throw E(403, 'You cannot change: ' + den.map(k => k.startsWith('d:') ? ((sh0 && sh0.columns.find(c => c.id === k.slice(2))) || {}).name || 'a column' : ((sh0 && sh0.labels || {})[k] || ({ price: 'Final deal value', followUp: 'Next follow-up' })[k] || k)).join(', '));
-        p = { ...p }; if (p.data) p.data = { ...p.data };
-        den.forEach(k => { if (k.startsWith('d:')) delete p.data[k.slice(2)]; else delete p[k]; });
+        if (o.strict) throw E(403, 'You cannot change or clear: ' + den.map(k => k.startsWith('m:') ? (mcols(r.businessId).find(c => c.id === k.slice(2)) || {}).name || 'a column' : k.startsWith('d:') ? ((sh0 && sh0.columns.find(c => c.id === k.slice(2))) || {}).name || 'a column' : ((sh0 && sh0.labels || {})[k] || ({ price: 'Final deal value', followUp: 'Next follow-up' })[k] || k)).join(', '));
+        p = { ...p }; if (p.data) p.data = { ...p.data }; if (p.m) p.m = { ...p.m };
+        den.forEach(k => { if (k.startsWith('d:')) delete p.data[k.slice(2)]; else if (k.startsWith('m:')) delete p.m[k.slice(2)]; else delete p[k]; });
         deniedCount += den.length;
       }
       const hist = o.hist !== false && u && u.id !== 'system';
@@ -670,7 +689,7 @@
       if (b.work && typeof b.work === 'object') { const n = (v, lo, hi, df) => { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : df; }; const c = workCfg(x); x.work = { newH: n(b.work.newH, 0.25, 72, c.newH), idleH: n(b.work.idleH, 0.5, 12, c.idleH), targetAll: n(b.work.targetAll, 0, 1000, c.targetAll), fuTarget: n(b.work.fuTarget, 0, 1000, c.fuTarget) }; }
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
       if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
-      if (canManage(u, x.id)) for (const k of ['staffAll', 'waMonthly', 'repMark', 'repColor']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
+      if (canManage(u, x.id)) for (const k of ['staffAll', 'staffFull', 'waMonthly', 'repMark', 'repColor']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
       return pubBiz(x);
     });
@@ -1139,7 +1158,7 @@
     on('POST', '/rows/cells', (u, p, b) => {
       const out = [];
       deniedCount = 0; let blocked = 0; const m = new Map();
-      for (const ch of (b.changes || []).slice(0, 20000)) { const r = row(ch.id); if (!r) continue; if (!canRow(u, r) || !can(u, r.businessId, 'lead.edit') || (b.via === 'master' && !canWork(u, r.businessId) && !masterEdit(u, r.businessId))) { blocked++; continue; } patchRow(r, ch.patch || {}, u); if (!m.has(r.sheetId)) m.set(r.sheetId, colMask(u, sheet(r.sheetId)).hide); out.push(maskRow(r, m.get(r.sheetId))); }
+      for (const ch of (b.changes || []).slice(0, 20000)) { const r = row(ch.id); if (!r) continue; if (!canRow(u, r) || !can(u, r.businessId, 'lead.edit') || (b.via === 'master' && !canWork(u, r.businessId) && !masterEdit(u, r.businessId) && !(ownOnly(u, r.businessId) && r.owner === u.id))) { blocked++; continue; } patchRow(r, ch.patch || {}, u); if (!m.has(r.sheetId)) m.set(r.sheetId, colMask(u, sheet(r.sheetId)).hide); out.push(maskRow(r, m.get(r.sheetId))); }
       return { rows: out, denied: deniedCount + blocked };
     });
 

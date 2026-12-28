@@ -14,6 +14,7 @@ async function world(role, key, on) {
   const row = (n, o) => must('POST', '/rows', { sheetId: sh.id, name: 'L' + n, phone: '900000000' + n, owner: me.id, ...o });
   const r1 = await row(1, { budget: 500, price: 900 }), r2 = await row(2);
   await must('PUT', `/rows/${r1.id}`, { budget: 500, price: 900 });
+  db.businesses.find(b => b.id === biz.id).staffFull = true;   // the permission switches on their own; "Update only" is in ownleads.test.js
   const set = p => must('PUT', `/businesses/${biz.id}/perms`, { user: { [me.id]: p } });
   await set({ [key]: on });
   return { db, A, must, me, mate, biz, sh, r1, r2, set, U: as(me), boot: async () => (await as(me)('GET', '/bootstrap')).body, R: id => db.rows.find(r => r.id === id) };
