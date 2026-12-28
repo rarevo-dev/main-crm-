@@ -1965,8 +1965,9 @@
     const workCfg = x => { const w = (x && x.work) || {}; return { newH: w.newH > 0 ? +w.newH : 1, idleH: w.idleH > 0 ? +w.idleH : 2, targetAll: w.targetAll >= 0 ? +w.targetAll : 30, fuTarget: w.fuTarget >= 0 ? +w.fuTarget : 0 }; };
     // a lead nobody has worked on yet: status still New and no person has updated it since it came in
     const untouched = r => !r.touch && (!r.status || r.status === 'New');
+    const workable = r => !['Won', 'Lost', 'Junk', 'Repeated'].includes(r.status);   // still a lead to work on
     function pendOf(rows, cfg, at) {
-      const open = rows.filter(r => !['Won', 'Lost'].includes(r.status)), un = rows.filter(untouched), eod = dayStart(dayKey(at)) + 864e5;
+      const open = rows.filter(workable), un = rows.filter(untouched), eod = dayStart(dayKey(at)) + 864e5;
       return { open: open.length, untouched: un.length, late: un.filter(r => at - ((r.asg && r.asg.at) || r.added || at) > cfg.newH * 3600e3).length,
         overdue: rows.filter(r => r.followUp && !r.fuDone && r.followUp < at).length, dueToday: rows.filter(r => r.followUp && !r.fuDone && r.followUp >= at && r.followUp < eod).length };
     }
@@ -1975,7 +1976,7 @@
       const x = biz(bid); if (!x) return; db.work = db.work || {}; const B = db.work[bid] = db.work[bid] || {}, D = B[d] = B[d] || {}; if (D._snap) return;
       const cfg = workCfg(x), at = dayStart(d) + 864e5 - 1, rows = db.rows.filter(r => r.businessId === bid), per = {};
       for (const t of workMembers(bid)) per[t.id] = pendOf(rows.filter(r => r.owner === t.id), cfg, at);
-      D._snap = { at: now(), per, unassigned: rows.filter(r => !r.owner && !['Won', 'Lost'].includes(r.status)).length };
+      D._snap = { at: now(), per, unassigned: rows.filter(r => !r.owner && workable(r)).length };
     }
     // first activity of a new day closes the day before: its pending work is saved and never changes again
     function rollover() { const today = dayKey(now()); if (db.workDay && db.workDay !== today) { for (const x of db.businesses) { try { snapDay(x.id, db.workDay); } catch (e) {} } for (const bid in db.work || {}) { const ks = Object.keys(db.work[bid]).sort(); while (ks.length > 400) delete db.work[bid][ks.shift()]; } } db.workDay = today; }
@@ -1997,7 +1998,7 @@
           assigned: mine.filter(r => { const a = (r.asg && r.asg.at) || r.added || 0; return a >= ds && a < de; }).length,
           pend: today ? pendOf(mine, cfg, now()) : (W._snap && W._snap.per[t.id]) || null };
       });
-      return { date: d, today, all, cfg, people, unassigned: today ? rows.filter(r => !r.owner && !['Won', 'Lost'].includes(r.status)).length : (W._snap ? W._snap.unassigned : null), snap: !!W._snap,
+      return { date: d, today, all, cfg, people, unassigned: today ? rows.filter(r => !r.owner && workable(r)).length : (W._snap ? W._snap.unassigned : null), snap: !!W._snap,
         days: Object.keys((db.work || {})[p.id] || {}).sort().slice(-60) };
     });
     on('POST', '/fus/:id/complete', (u, p, b) => { const [f, r] = fuOf(u, p.id); needCan(u, f.bid, 'fu.edit'); need(f.status === 'pending', 400, 'Already closed'); if (b.notes) f.notes = (f.notes ? f.notes + ' · ' : '') + String(b.notes).slice(0, 1000); f.status = 'done'; f.doneAt = now(); f.doneBy = u.name; f.updated = now(); hpush(f, u, 'completed'); r.fuDone = now(); r.fuDoneBy = u.name; r.followUp = null; syncBack(r, ['followUp']); r.updated = now(); log(r, u, 'Follow-up completed'); try { workHit(u, r, { fuDone: 1 }, r.status); } catch (e) {} audit8(u, f.bid, 'Follow-up completed — ' + (r.name || ''), r.id); if (b.next) { const at = parseTime(b.next); if (at) { patchRow(r, { followUp: at }, u); delete r.fuDone; } } return { fu: f, row: r }; });

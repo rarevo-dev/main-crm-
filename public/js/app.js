@@ -186,7 +186,7 @@ function modal(title, body, foot, opt) {
   opt = opt || {};
   $('#box').className = 'box' + (opt.wide ? ' wide' : '');
   $('#box').innerHTML = `<header><div class="t"><h2>${esc(title)}</h2>${opt.sub ? `<p>${esc(opt.sub)}</p>` : ''}</div><button class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></header><div class="bd">${body}</div>${foot ? `<footer>${foot}</footer>` : ''}`;
-  $('#modal').hidden = false; mDraft(title, foot);
+  $('#modal').hidden = false; mDraft(title, opt.nodraft ? '' : foot);
   setTimeout(() => { const f = $('#box .bd input:not([type=checkbox]):not([readonly]),#box .bd select,#box .bd textarea'); if (f && !opt.nofocus) f.focus(); }, 30);
 }
 /* forms keep what was typed until it is saved: closing the box keeps a draft (red "Not saved"), a successful save clears it (green "Saved") */
@@ -3579,12 +3579,13 @@ function v8val(r, k, shown) {
   return '';
 }
 // saved views on the master sheet
-const VIEWS = [['', 'All leads'], ['mine', 'My leads'], ['unas', 'Unassigned'], ['appt', 'Appointments'], ['conv', 'Converted'], ['lost', 'Lost'], ['fu', 'Pending follow-ups'], ['cmp', 'Pending commission'], ['cmpaid', 'Paid commission']];
+const VIEWS = [['', 'All leads'], ['mine', 'My leads'], ['unas', 'Unassigned'], ['give', 'Unassigned, to give out'], ['late', 'New, not called in time'], ['over', 'Overdue follow-ups'], ['appt', 'Appointments'], ['conv', 'Converted'], ['lost', 'Lost'], ['fu', 'Pending follow-ups'], ['cmp', 'Pending commission'], ['cmpaid', 'Paid commission']];
 function vwMatch(r, w) {
   if (!w) return true; const I = v8i();
   if (w === 'mine') return r.owner === S.me.id; if (w === 'unas') return !r.owner;
   if (w === 'appt') return I.ap.has(r.id); if (w === 'conv') return I.cv.has(r.id) || r.status === 'Won'; if (w === 'lost') return r.status === 'Lost';
   if (w === 'fu') return !!r.followUp && !r.fuDone;
+  if (w === 'give') return !r.owner && wkWork(r); if (w === 'late') return wkLate(r); if (w === 'over') return !!r.followUp && !r.fuDone && r.followUp < Date.now();
   if (w === 'cmp' || w === 'cmpaid') { const m = I.cmR.get(r.id); return !!m && (w === 'cmpaid' ? m.status === 'Paid' : ['Draft', 'Pending approval', 'Approved', 'Partially paid'].includes(m.status)); }
   if (w.startsWith('cv:')) { const sv = ((B(r.businessId) || {}).views || []).find(x => x.id === w.slice(3)); if (!sv) return true; const f = sv.f || {}; return (!f.st || r.status === f.st) && (!f.ow || (f.ow === '-' ? !r.owner : r.owner === f.ow)) && (!f.src || r.source === f.src) && (!f.vw || vwMatch(r, f.vw)) && (!f.q || [r.name, r.phone, r.email, r.notes].join(' ').toLowerCase().includes(f.q.toLowerCase())); }
   return true;
@@ -5130,6 +5131,10 @@ const wkBar = (n, of) => { const p = of ? Math.min(100, Math.round(n / of * 100)
 // a lead nobody has worked on yet (same rule as the server)
 const wkUntouched = r => !r.touch && (!r.status || r.status === 'New');
 const wkAsg = r => (r.asg && r.asg.at) || r.added || 0;
+const wkWork = r => !['Won', 'Lost', 'Junk', 'Repeated'].includes(r.status) && !isBlankRow(r);
+const wkLate = r => !!r.owner && wkUntouched(r) && Date.now() - wkAsg(r) > (((B(r.businessId) || {}).work || {}).newH || 1) * HR;
+// the leads behind an alert, of everybody or of one person
+const wkList = (bid, kind, who) => rowsOf(bid).filter(r => (kind === 'give' ? !r.owner && wkWork(r) : kind === 'late' ? wkLate(r) : r.followUp && !r.fuDone && r.followUp < Date.now()) && (!who || r.owner === who));
 function wkLoad(b, d) {
   const k = b.id + '|' + d, C = UI.wkc = UI.wkc || {}, c = C[k];
   if ((!c || (!c.loading && c.data && c.data.today && Date.now() - c.at > 60000)) && !(c && c.loading)) {
@@ -5157,50 +5162,79 @@ function wkMine(b, D) {
   const due = mine.filter(r => r.followUp && !r.fuDone && r.followUp >= now && r.followUp < t + DAY).sort((a, c) => a.followUp - c.followUp);
   const hrs = h => h + ' hour' + (h == 1 ? '' : 's');
   const list = [...over.map(r => wkItem(r, 'Overdue · ' + rel(r.followUp), 'err')), ...fresh.map(r => wkItem(r, 'New · ' + rel(wkAsg(r)), late.includes(r) ? 'err' : 'info')), ...due.map(r => wkItem(r, 'Today ' + hhmm(r.followUp), 'warn'))];
-  return `<div class="ph"><div class="t"><h2>My day</h2><p>Your work for today, most urgent first. Every update you make on a lead counts here.</p></div></div>
-   <div class="kpis"><div class="kpi ${late.length ? 'warn' : ''}"><small>New leads to call</small><b>${num(fresh.length)}</b><span>${num(late.length)} waiting over ${hrs(cfg.newH)}</span></div>
-    <div class="kpi ${over.length ? 'warn' : ''}"><small>Overdue follow-ups</small><b>${num(over.length)}</b></div>
-    <div class="kpi"><small>Follow-ups later today</small><b>${num(due.length)}</b></div>
-    <div class="kpi ok"><small>Leads worked today</small><b>${num(me.worked)}</b><span>${num(me.upd)} updates · started ${hhmm(me.first)}</span></div>
-    <div class="kpi"><small>Follow-ups done today</small><b>${num(me.fuDone)}</b></div>
-    <div class="kpi"><small>Won / lost today</small><b>${num(me.won)} / ${num(me.lost)}</b></div></div>
+  return `<div class="rpx wk"><div class="ph"><div class="t"><h2>My day</h2><p>Your work for today, most urgent first. Every update you make on a lead counts here.</p></div></div>
+   <div class="kpis rpk six"><div class="kpi c-blue"><small>New leads to call</small><b>${num(fresh.length)}</b><span>${num(late.length)} waiting over ${hrs(cfg.newH)}</span></div>
+    <div class="kpi c-red"><small>Overdue follow-ups</small><b>${num(over.length)}</b></div>
+    <div class="kpi c-amber"><small>Follow-ups later today</small><b>${num(due.length)}</b></div>
+    <div class="kpi c-green"><small>Leads worked today</small><b>${num(me.worked)}</b><span>${num(me.upd)} updates · started ${hhmm(me.first)}</span></div>
+    <div class="kpi c-teal"><small>Follow-ups done today</small><b>${num(me.fuDone)}</b></div>
+    <div class="kpi c-purple"><small>Won / lost today</small><b>${num(me.won)} / ${num(me.lost)}</b></div></div>
    <div class="card" style="margin-bottom:12px"><div class="ch"><h2>Today's target</h2></div><div class="stack" style="gap:8px">
     <div><div class="row small"><span>Leads worked</span><span class="sp"></span><b>${num(me.worked)} / ${num(cfg.targetAll)}</b></div>${wkBar(me.worked, cfg.targetAll)}</div>
     ${cfg.fuTarget ? `<div><div class="row small"><span>Follow-ups done</span><span class="sp"></span><b>${num(me.fuDone)} / ${num(cfg.fuTarget)}</b></div>${wkBar(me.fuDone, cfg.fuTarget)}</div>` : ''}</div></div>
    ${late.length ? `<div class="alert err">${num(late.length)} new lead${late.length > 1 ? 's have' : ' has'} been waiting more than ${hrs(cfg.newH)}. Call ${late.length > 1 ? 'them' : 'it'} first.</div>` : ''}
    ${over.length ? `<div class="alert warn">${num(over.length)} follow-up${over.length > 1 ? 's are' : ' is'} overdue.</div>` : ''}
-   <div class="card"><div class="ch"><h2>Work list</h2><span class="sp"></span><span class="small muted">overdue → new leads → later today</span></div><div class="list">${list.join('') || '<div class="empty">All done for now 🎉</div>'}</div></div>`;
+   <div class="card"><div class="ch"><h2>Work list</h2><span class="sp"></span><span class="small muted">overdue → new leads → later today</span></div><div class="list">${list.join('') || '<div class="empty">All done for now 🎉</div>'}</div></div></div>`;
 }
 // business admin / manager: whole team for one day, alerts, day records
 function wkAdmin(b, D, d, td) {
   const P = D.people, cfg = D.cfg, now = Date.now(), tot = k => sum(P, p => p[k] || 0), pt = k => sum(P, p => (p.pend || {})[k] || 0);
   const hr = new Date().getHours(), work = hr >= 10 && hr < 19, idle = D.today && work ? P.filter(p => p.role !== 'owner' && (!p.last || now - p.last > cfg.idleH * HR)) : [];
-  const hrs = h => h + ' hour' + (h == 1 ? '' : 's'), who = (k, f) => P.filter(p => (f ? f(p) : (p.pend || {})[k])).map(p => `${esc(p.name)} ${num((p.pend || {})[k] || 0)}`).join(' · ');
+  const hrs = h => h + ' hour' + (h == 1 ? '' : 's');
+  const ids = new Set(P.map(p => p.id)), L = k => wkList(b.id, k).filter(r => k === 'give' || ids.has(r.owner)), nLate = L('late'), nOver = L('over'), nGive = L('give'), can = CAN(b.id, 'lead.assign');
+  const chips = (l, k) => P.map(p => [p, l.filter(r => r.owner === p.id).length]).filter(x => x[1]).sort((a, c) => c[1] - a[1]).map(([p, n]) => `<button class="wkc" data-act="wksee" data-id="${b.id}" data-v="${k}" data-u="${p.id}" title="See ${esc(p.name)}'s leads">${esc(p.name)} <b>${num(n)}</b></button>`).join('');
+  const row = (c, n, h, sub, btns) => `<div class="wkal c-${c}"><b class="n">${num(n)}</b><div class="tx"><b>${h}</b><div class="wkcs">${sub}</div></div><div class="bt">${btns}</div></div>`;
   const al = D.today ? [
-    pt('late') ? `<div class="alert err"><b>${num(pt('late'))} new lead${pt('late') > 1 ? 's' : ''} not called for over ${hrs(cfg.newH)}</b><br><small>${who('late')}</small></div>` : '',
-    pt('overdue') ? `<div class="alert warn"><b>${num(pt('overdue'))} overdue follow-up${pt('overdue') > 1 ? 's' : ''}</b><br><small>${who('overdue')}</small></div>` : '',
-    D.unassigned ? `<div class="alert warn"><b>${num(D.unassigned)} open lead${D.unassigned > 1 ? 's' : ''} not assigned to anyone</b> <button class="btn xs" data-go="/b/${b.id}/master">Open master sheet</button></div>` : '',
-    idle.length ? `<div class="alert warn"><b>No activity for over ${hrs(cfg.idleH)}:</b> ${idle.map(p => esc(p.name) + (p.last ? ' (last ' + hhmm(p.last) + ')' : ' (nothing today)')).join(' · ')}</div>` : ''].join('') : '';
+    nLate.length ? row('red', nLate.length, `new lead${nLate.length > 1 ? 's' : ''} not called for over ${hrs(cfg.newH)}`, chips(nLate, 'late'), `<button class="btn sm pri" data-act="wksee" data-id="${b.id}" data-v="late">See the leads</button>${can ? `<button class="btn sm" data-act="wkgive" data-id="${b.id}" data-v="late">Give to others</button>` : ''}`) : '',
+    nOver.length ? row('orange', nOver.length, `overdue follow-up${nOver.length > 1 ? 's' : ''}`, chips(nOver, 'over'), `<button class="btn sm pri" data-act="wksee" data-id="${b.id}" data-v="over">See the follow-ups</button><button class="btn sm" data-act="wkmove" data-id="${b.id}">Set a new time</button>`) : '',
+    nGive.length ? row('amber', nGive.length, `lead${nGive.length > 1 ? 's' : ''} not given to anyone`, '<span>Nobody is working on them. Junk and repeated ones are not counted.</span>', `${can ? `<button class="btn sm pri" data-act="wkgive" data-id="${b.id}" data-v="give">Share out to the team</button>` : ''}<button class="btn sm" data-act="wksee" data-id="${b.id}" data-v="give">See the leads</button>`) : '',
+    idle.length ? row('purple', idle.length, `without activity for over ${hrs(cfg.idleH)}`, idle.map(p => `<button class="wkc" data-act="wkremind" data-id="${b.id}" data-u="${p.id}" title="Send ${esc(p.name)} a reminder">${esc(p.name)} <small>${p.last ? 'last ' + hhmm(p.last) : 'nothing today'}</small></button>`).join(''), '<span class="small muted">Click a name to remind them</span>') : ''].join('') : '';
+  const alBox = !D.today ? '' : al ? `<div class="card p0 rpt c-red" style="margin-bottom:12px"><div class="ch rph"><h2>Needs attention now</h2></div>${al}</div>` : '<div class="alert ok" style="margin-bottom:12px"><b>All clear.</b> Every new lead was called in time, no follow-up is overdue and every lead has a person.</div>';
   const st = p => !D.today ? '' : p.last && now - p.last <= cfg.idleH * HR ? '<span class="pill ok">Active</span>' : p.last ? '<span class="pill">Idle</span>' : '<span class="pill">Not started</span>';
-  const pc = (p, k, bad) => { const v = (p.pend || {})[k]; return v == null ? '<span class="muted">—</span>' : v ? `<b style="color:${bad ? 'var(--red,#dc2626)' : 'inherit'}">${num(v)}</b>` : '0'; };
+  const pc = (p, k, bad) => { const v = (p.pend || {})[k], go = { late: 'late', overdue: 'over' }[k]; return v == null ? '<span class="muted">—</span>' : v && go && D.today ? `<button class="wkn" data-act="wksee" data-id="${b.id}" data-v="${go}" data-u="${p.id}">${num(v)}</button>` : v ? `<b style="color:${bad ? 'var(--red,#dc2626)' : 'inherit'}">${num(v)}</b>` : '0'; };
   const prev = new Date(Date.parse(d + 'T12:00:00Z') - DAY).toISOString().slice(0, 10), next = new Date(Date.parse(d + 'T12:00:00Z') + DAY).toISOString().slice(0, 10);
   const nice = new Date(d + 'T12:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-  return `<div class="ph"><div class="t"><h2>${D.today ? 'Team today' : 'Day record'} · ${esc(nice)}</h2><p>${D.today ? 'Live: what each person has done today and what is still pending. Updates every minute.' : D.snap ? 'Saved record of this day. Pending numbers were saved when the day closed and never change.' : 'Work done on this day. Pending numbers were not saved for this day.'}</p></div>
+  return `<div class="rpx wk"><div class="ph"><div class="t"><h2>${D.today ? 'Team today' : 'Day record'} · ${esc(nice)}</h2><p>${D.today ? 'Live: what each person has done today and what is still pending. Updates every minute.' : D.snap ? 'Saved record of this day. Pending numbers were saved when the day closed and never change.' : 'Work done on this day. Pending numbers were not saved for this day.'}</p></div>
    <div class="row"><button class="btn sm" data-act="wkday" data-id="${b.id}" data-v="${prev}" aria-label="Previous day">◀</button><input class="inp sm" type="date" max="${td}" value="${d}" data-wkdate="${b.id}" aria-label="Day"><button class="btn sm" data-act="wkday" data-id="${b.id}" data-v="${next}" ${d >= td ? 'disabled' : ''} aria-label="Next day">▶</button>${d !== td ? `<button class="btn sm" data-act="wkday" data-id="${b.id}" data-v="${td}">Today</button>` : ''}
     <button class="btn sm" data-act="wkcsv" data-id="${b.id}">${ic('down')}Excel (CSV)</button>${canManage(b.id) ? `<button class="btn sm" data-act="wkcfg" data-id="${b.id}">${ic('gear')}Targets &amp; alerts</button>` : ''}</div></div>
-   <div class="kpis"><div class="kpi"><small>Leads assigned</small><b>${num(tot('assigned'))}</b><span>on this day</span></div>
-    <div class="kpi ok"><small>Leads worked</small><b>${num(tot('worked'))}</b><span>${num(tot('upd'))} updates</span></div>
-    <div class="kpi"><small>New leads contacted</small><b>${num(tot('contacted'))}</b></div>
-    <div class="kpi"><small>Follow-ups done</small><b>${num(tot('fuDone'))}</b></div>
-    <div class="kpi ok"><small>Won</small><b>${num(tot('won'))}</b><span>${num(tot('lost'))} lost</span></div>
-    <div class="kpi ${pt('late') || pt('overdue') ? 'warn' : ''}"><small>Pending</small><b>${num(pt('untouched') + pt('overdue'))}</b><span>${num(pt('untouched'))} new to call · ${num(pt('overdue'))} overdue</span></div></div>
-   ${al}
-   <div class="card tblc"><table class="t tbl"><thead><tr><th>Member</th>${D.today ? '<th>Status</th>' : ''}<th class="num">Assigned</th><th class="num">Worked</th><th class="num">Updates</th><th class="num">Contacted</th><th class="num">Follow-ups done</th><th class="num">Won</th><th class="num">Lost</th><th>First / last</th><th class="num">New to call</th><th class="num">Waiting too long</th><th class="num">Overdue</th><th style="min-width:110px">Target (${num(cfg.targetAll)})</th></tr></thead><tbody>
-    ${P.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="muted">${esc(ROLE_N[p.role] || p.role)}</small></td>${D.today ? `<td>${st(p)}</td>` : ''}<td class="num">${num(p.assigned)}</td><td class="num"><b>${num(p.worked)}</b></td><td class="num">${num(p.upd)}</td><td class="num">${num(p.contacted)}</td><td class="num">${num(p.fuDone)}</td><td class="num">${num(p.won)}</td><td class="num">${num(p.lost)}</td><td class="small">${hhmm(p.first)} – ${hhmm(p.last)}</td><td class="num">${pc(p, 'untouched')}</td><td class="num">${pc(p, 'late', 1)}</td><td class="num">${pc(p, 'overdue', 1)}</td><td>${wkBar(p.worked, cfg.targetAll)}<small class="muted">${cfg.targetAll ? Math.round(p.worked / cfg.targetAll * 100) : 0}%</small></td></tr>`).join('') || `<tr><td colspan="14" class="muted">No team members yet. Add them in Team &amp; access.</td></tr>`}
-   </tbody></table></div>
-   <p class="hint">Worked = different leads the person changed that day (status, notes, follow-up, any field). Contacted = new leads they worked on for the first time. Waiting too long = new leads not touched within ${hrs(cfg.newH)} of being assigned. Idle = no update for ${hrs(cfg.idleH)} between 10 am and 7 pm.</p>`;
+   <div class="kpis rpk six"><div class="kpi c-blue"><small>Leads assigned</small><b>${num(tot('assigned'))}</b><span>on this day</span></div>
+    <div class="kpi c-teal"><small>Leads worked</small><b>${num(tot('worked'))}</b><span>${num(tot('upd'))} updates</span></div>
+    <div class="kpi c-purple"><small>New leads contacted</small><b>${num(tot('contacted'))}</b></div>
+    <div class="kpi c-amber"><small>Follow-ups done</small><b>${num(tot('fuDone'))}</b></div>
+    <div class="kpi c-green"><small>Won</small><b>${num(tot('won'))}</b><span>${num(tot('lost'))} lost</span></div>
+    <div class="kpi c-orange"><small>Pending</small><b>${num(pt('untouched') + pt('overdue'))}</b><span>${num(pt('untouched'))} new to call · ${num(pt('overdue'))} overdue</span></div></div>
+   ${alBox}
+   <div class="card p0 rpt c-blue"><div class="ch rph"><h2>Each person</h2></div><div class="scroll"><table class="t tbl"><thead><tr><th>Member</th>${D.today ? '<th>Status</th>' : ''}<th class="num">Assigned</th><th class="num">Worked</th><th class="num">Updates</th><th class="num">Contacted</th><th class="num">Follow-ups done</th><th class="num">Won</th><th class="num">Lost</th><th>First / last</th><th class="num">New to call</th><th class="num">Waiting too long</th><th class="num">Overdue</th><th style="min-width:110px">Target (${num(cfg.targetAll)})</th></tr></thead><tbody>
+    ${P.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="muted">${esc(ROLE_N[p.role] || p.role)}</small></td>${D.today ? `<td class="nowrap">${st(p)}${(p.pend || {}).untouched || (p.pend || {}).overdue || !p.last ? ` <button class="btn xs" data-act="wkremind" data-id="${b.id}" data-u="${p.id}" title="Send ${esc(p.name)} a reminder">Remind</button>` : ''}</td>` : ''}<td class="num">${num(p.assigned)}</td><td class="num"><b>${num(p.worked)}</b></td><td class="num">${num(p.upd)}</td><td class="num">${num(p.contacted)}</td><td class="num">${num(p.fuDone)}</td><td class="num">${num(p.won)}</td><td class="num">${num(p.lost)}</td><td class="small">${hhmm(p.first)} – ${hhmm(p.last)}</td><td class="num">${pc(p, 'untouched')}</td><td class="num">${pc(p, 'late', 1)}</td><td class="num">${pc(p, 'overdue', 1)}</td><td>${wkBar(p.worked, cfg.targetAll)}<small class="muted">${cfg.targetAll ? Math.round(p.worked / cfg.targetAll * 100) : 0}%</small></td></tr>`).join('') || `<tr><td colspan="15" class="muted">No team members yet. Add them in Team &amp; access.</td></tr>`}
+   </tbody></table></div></div>
+   <p class="hint" style="margin-top:10px">Worked = different leads the person changed that day (status, notes, follow-up, any field). Contacted = new leads they worked on for the first time. Waiting too long = new leads not touched within ${hrs(cfg.newH)} of being assigned. Idle = no update for ${hrs(cfg.idleH)} between 10 am and 7 pm.</p></div>`;
 }
+// solve an alert: open exactly those leads, share them out, set a new time, remind a person
+const wkPeople = bid => assignable(bid).filter(u => ['manager', 'staff', 'owner'].includes(u.role));
+const wkDone = (rows, msg, sub) => { rows.forEach(putRow); UI.wkc = {}; closeModal(); render(); toast(msg, sub || ''); };
+const wkFrom = (bid, kind) => { const L = wkList(bid, kind); return `<label class="f full">Whose leads<select class="sel" id="wkFr"><option value="">Everybody (${num(L.length)})</option>${wkPeople(bid).map(u => [u, L.filter(r => r.owner === u.id).length]).filter(x => x[1]).map(([u, n]) => `<option value="${u.id}">${esc(u.name)} (${num(n)})</option>`).join('')}</select></label>`; };
+function wkGiveInfo() {
+  const el = $('#wkGi'); if (!el) return; const { bid, kind } = UI.wkg, fr = $('#wkFr') ? v('wkFr') : '', all = wkList(bid, kind, fr).length, ppl = $$('.wkp').filter(x => x.checked && x.value !== fr), n = Math.min(all, Math.max(0, +v('wkNm') || 0));
+  $$('.wkp').forEach(x => { x.disabled = x.value === fr && !!fr; }); el.textContent = !ppl.length ? 'Choose at least one person.' : `${num(n)} lead${n === 1 ? '' : 's'} to ${ppl.length} ${ppl.length === 1 ? 'person' : 'people'}, about ${num(Math.ceil(n / ppl.length))} each.`;
+  const go2 = $('[data-act="wkgivego"]'); if (go2) { go2.disabled = !ppl.length || !n; go2.textContent = `Give out ${num(n)} lead${n === 1 ? '' : 's'}`; }
+}
+document.addEventListener('input', e => { if (e.target.id === 'wkFr') { const n = $('#wkNm'); if (n) { n.value = wkList(UI.wkg.bid, UI.wkg.kind, v('wkFr')).length; n.max = n.value; } } if (e.target.closest && e.target.closest('.wkg')) wkGiveInfo(); });
 Object.assign(A, {
+  wksee: el => { const bid = el.dataset.id, k = el.dataset.v, u = el.dataset.u || ''; if (k === 'over') { UI.fuView = 'list'; UI.fu = { ...UI.fu, biz: bid, ow: u, q: '' }; return go(`/b/${bid}/follow-ups`); }
+    const g = gs(sk({ bid, sid: 'master', cat: '' })); UI.cat[bid] = ''; Object.keys(g).forEach(x => { if (['q', 'st', 'pr', 'src', 'sg', 'col', 'dr', 'shf', 'grp'].includes(x) || /^(cf|xf):/.test(x)) g[x] = Array.isArray(g[x]) ? undefined : ''; if (g[x] === undefined) delete g[x]; }); g.vw = k; g.ow = u; go(`/b/${bid}/master`); },
+  wkgive: el => { const bid = el.dataset.id, kind = el.dataset.v, n = wkList(bid, kind).length; UI.wkg = { bid, kind };
+    modal(kind === 'give' ? 'Share out leads to the team' : 'Give waiting leads to others', `<div class="wkg"><p class="hint" style="margin-top:0">${kind === 'give' ? 'Leads nobody works on yet are shared out evenly, newest first.' : 'New leads that were not called in time go to the people you choose, shared out evenly.'} Each person sees their new leads at once.</p><div class="form">${kind === 'late' ? wkFrom(bid, kind) : ''}<label class="f full">How many leads<input class="inp" type="number" min="1" max="${n}" id="wkNm" value="${n}"></label></div>
+     <b class="small">To</b><div class="wkpl">${wkPeople(bid).map(u => `<label class="sw"><input type="checkbox" class="wkp" value="${u.id}" ${u.role === 'staff' ? 'checked' : ''}>${esc(u.name)} <small class="muted">${esc(ROLE_N[u.role])}</small></label>`).join('') || '<span class="muted">Add team members first (Team &amp; access).</span>'}</div><p class="small" id="wkGi" style="margin:10px 0 0"></p></div>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="wkgivego">Give out</button>`, { nofocus: true, nodraft: true }); wkGiveInfo(); },
+  wkgivego: el => run(async () => { const { bid, kind } = UI.wkg, fr = $('#wkFr') ? v('wkFr') : '', to = $$('.wkp').filter(x => x.checked && x.value !== fr).map(x => x.value), L = wkList(bid, kind, fr).sort((a, c) => (c.added || 0) - (a.added || 0)).slice(0, Math.max(0, +v('wkNm') || 0)); if (!to.length || !L.length) throw new Error('Choose at least one person and one lead');
+    el.disabled = true; const got = []; try { for (let i = 0; i < to.length; i++) { const ids = L.filter((r, k) => k % to.length === i).map(r => r.id); if (ids.length) got.push(...(await api('POST', '/rows/batch', { ids, action: 'assign', patch: { owner: to[i] } })).rows); } } finally { got.forEach(putRow); el.disabled = false; }
+    wkDone(got, `${num(got.length)} leads given out`, `to ${to.map(uname).join(', ')}`); }),
+  wkmove: el => { const bid = el.dataset.id, t = new Date(sod(Date.now()) + DAY + 10 * HR); UI.wkg = { bid, kind: 'over' }; modal('Set a new time for overdue follow-ups', `<div class="form">${wkFrom(bid, 'over')}<label class="f full">New date and time<input class="inp" type="datetime-local" id="wkAt" value="${inDT(t.getTime())}"></label></div><p class="hint">All chosen overdue follow-ups move to this time. The people keep their leads.</p>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="wkmovego">Set new time</button>`, { nofocus: true, nodraft: true }); },
+  wkmovego: el => run(async () => { const { bid } = UI.wkg, at = pDT(v('wkAt')), L = wkList(bid, 'over', v('wkFr')); if (!at || at < Date.now()) throw new Error('Choose a time in the future'); if (!L.length) throw new Error('No overdue follow-ups here'); const r = await api('POST', '/rows/batch', { ids: L.map(x => x.id), action: 'update', patch: { followUp: at } }); wkDone(r.rows, `${num(r.rows.length)} follow-ups moved`, fDT(at)); }),
+  wkremind: el => { const b = B(el.dataset.id), u = U(el.dataset.u), nw = rowsOf(b.id).filter(r => r.owner === u.id && wkUntouched(r)).length, ov = wkList(b.id, 'over', u.id).length, d = String(u.phone || '').replace(/\D/g, ''), ph = d.length === 10 ? '91' + d : d, what = [nw ? `${nw} new lead${nw > 1 ? 's' : ''} to call` : '', ov ? `${ov} overdue follow-up${ov > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+    const msg = `Hi ${u.name}, ${what ? 'you have ' + what + ' in the CRM. Please start with these.' : 'please update your leads in the CRM today.'}\n${gateLink(b)}`;
+    modal('Remind ' + u.name, `<label class="f full">Message<textarea class="inp" id="wkMs" style="min-height:120px">${esc(msg)}</textarea></label>${ph ? `<p class="hint">Opens WhatsApp with ${esc(u.phone)}. You press send there.</p>` : `<p class="hint">${esc(u.name)} has no phone number saved. Copy the message, or add the number in Team &amp; access.</p>`}`, `<button class="btn" data-act="close">Cancel</button><button class="btn ${ph ? '' : 'pri'}" data-act="wkmscopy">Copy message</button>${ph ? `<button class="btn pri" data-act="wkmswa" data-v="${ph}">${ic('wa')}Open in WhatsApp</button>` : ''}`, { nofocus: true, nodraft: true }); },
+  wkmscopy: () => copyText(v('wkMs'), 'Message copied'),
+  wkmswa: el => { window.open(`https://wa.me/${el.dataset.v}?text=${encodeURIComponent(v('wkMs'))}`, '_blank', 'noopener'); closeModal(); },
   wkday: el => { (UI.wk = UI.wk || {})[el.dataset.id] = el.dataset.v; render(); },
   wkcsv: el => { const b = B(el.dataset.id), d = (UI.wk || {})[b.id] || IST_DAY(Date.now()), D = (((UI.wkc || {})[b.id + '|' + d]) || {}).data; if (!D) return;
     const q = x => '"' + String(x ?? '').replace(/"/g, '""') + '"', P = D.people.map(p => [p.name, ROLE_N[p.role] || p.role, p.assigned, p.worked, p.upd, p.contacted, p.fuDone, p.won, p.lost, hhmm(p.first), hhmm(p.last), (p.pend || {}).untouched ?? '', (p.pend || {}).late ?? '', (p.pend || {}).overdue ?? '']);
