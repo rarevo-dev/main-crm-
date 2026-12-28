@@ -1,0 +1,30 @@
+// category and ad from Rarevo → WhatsApp sheet:  node tests/waad.test.js
+const path = require('path'), crypto = require('crypto');
+const { createCore } = require(path.join(__dirname, '..', 'public/js/core.js'));
+let pass = 0, fail = 0; const out = []; const ok = (c, m) => { if (c) pass++; else { fail++; out.push('FAIL: ' + m); } };
+(async () => {
+  const hash = p => 'x:' + p, check = (p, s) => s === 'x:' + p; let list = [];
+  const db = {}; const core = createCore(db, { hash, check, newSid: () => crypto.randomBytes(16).toString('hex'), sidKey: r => r, integrations: { rarevo: { summary: async () => ({}), contacts: async () => list, messages: async () => [] } } });
+  db.users.push({ id: 'u_admin', name: 'Admin', username: 'admin', role: 'super', businessId: '', password: hash('admin123') });
+  const A = (m, p, b) => core.handle(m, p, b || {}, db.users[0]);
+  const b = (await A('POST', '/businesses', { name: 'Biz' })).body.business;
+  await A('PUT', `/businesses/${b.id}/category`, { main: 'marketing', sub: '' });
+  const x = db.businesses.find(q => q.id === b.id); x.rarevo = { url: 'http://x', key: 'k', password: 'p', status: 'ok' };
+  const ct = x.masterCols.find(c => c.fx === 'category');
+  const ad = { id: '7', name: 'December offer', campaign: 'Web', text: 'Get your website' };
+  const C = (n, o) => ({ number: '9198765000' + n, name: 'P' + n, lastMessage: 'hi', lastAt: Date.now(), firstAt: Date.now(), tags: [], category: '', ad: null, ...o });
+  const sync = async () => { const r = await A('POST', `/businesses/${b.id}/rarevo/sync`); if (r.status !== 200) { console.log(r.body); process.exit(1); } return r.body; };
+  const row = n => db.rows.find(r => String(r.phone).replace(/\D/g, '').endsWith('5000' + n));
+  list = [C('01', { category: 'WEBSITE', ad }), C('02', { category: 'HIRING' }), C('03', {}), C('04', { category: 'PLUMBING' })];
+  await sync();
+  ok(row('01') && row('01').source === 'Meta Ads', 'ad lead has the source Meta Ads: ' + (row('01') || {}).source);
+  ok(row('01').m[ct.id] === 'Website', 'category filled: ' + JSON.stringify(row('01').m)); ok(/From Meta ad: December offer – Web/.test(row('01').notes), 'ad in notes: ' + row('01').notes);
+  ok(row('02').source === 'WhatsApp' && row('02').m[ct.id] === 'Job / Collaboration', 'uses the option the business already has: ' + row('02').m[ct.id]);
+  ok(row('04').m[ct.id] === 'Plumbing' && ct.options.includes('Plumbing'), 'an unknown category is added to the list: ' + row('04').m[ct.id]); ok(row('03').source === 'WhatsApp' && !row('03').notes, 'person without an ad unchanged');
+  const notes = row('01').notes; await sync(); ok(row('01').notes === notes, 'syncing again adds nothing twice'); ok(db.rows.filter(r => r.businessId === b.id).length === 4, 'no duplicate rows');
+  list[2] = C('03', { category: 'MARKETING', ad }); await sync(); ok(row('03').source === 'Meta Ads' && /marketing/i.test(row('03').m[ct.id]), 'known contact gets the ad and category later');
+  list[0].category = 'HIRING'; await sync(); ok(row('01').m[ct.id] === 'Job / Collaboration', 'category changed in Rarevo follows');
+  await A('PUT', '/rows/' + row('01').id, { m: { [ct.id]: 'Website' }, source: 'Referral' }); list[0].category = 'MARKETING'; await sync();
+  ok(row('01').m[ct.id] === 'Website', 'a category chosen by hand stays: ' + row('01').m[ct.id]); ok(row('01').source === 'Referral', 'a source chosen by hand stays');
+  console.log(out.join('\n') + (out.length ? '\n' : '') + `waad: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('CRASH', e); process.exit(1); });

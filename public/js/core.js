@@ -884,6 +884,29 @@
       for (const f of ['owner', 'email', 'priority', 'color', 'budget', 'price', 'followUp']) if (o[f] && (!r[f] || (f === 'priority' && r[f] === 'Warm' && o[f] !== 'Warm'))) { r[f] = o[f]; k.push(f); }
       if (o.m) { r.m = r.m || {}; for (const c in o.m) if (o.m[c] != null && o.m[c] !== '' && (r.m[c] == null || r.m[c] === '')) { r.m[c] = o.m[c]; if (!k.includes('m')) k.push('m'); } }
       return k; }
+    // What Rarevo knows about the person: the ad they came from and their category. Only empty fields, and values this
+    // sync (or auto-detect) set itself, are filled. Anything a person chose by hand stays.
+    function waInfo(b, r, c) {
+      let ch = false;
+      if (c.ad) {
+        if (r.source === 'WhatsApp' && String(r.ref || '').startsWith('wa:') && !r.waSrc) { r.source = 'Meta Ads'; r.waSrc = 1; ch = true; }
+        const line = 'From Meta ad: ' + [c.ad.name, c.ad.campaign, c.ad.text].filter(Boolean).join(' – ');
+        if (!r.waAd) { r.waAd = c.ad.id || '1'; if (!String(r.notes || '').includes('From Meta ad:')) { r.notes = (r.notes ? r.notes + '\n' : '') + line; ch = true; } }
+      }
+      const ct = (b.masterCols || []).find(x => x.fx === 'category' && x.type === 'select');
+      if (c.category && ct) {
+        r.m = r.m || {};
+        const cur = String(r.m[ct.id] || '').trim(), mine = !cur || cur === r.waCat || !!(r.mAuto && r.mAuto[ct.id]);
+        if (mine) {
+          let o = matchOpt(c.category, ct.options, ct.kw);
+          if (!o) { const t = c.category; o = t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; ct.options = ct.options || []; ct.options.push(o); ct.kw = ct.kw || {}; if (ct.kw[o] == null) ct.kw[o] = ''; }
+          if (r.mAuto) delete r.mAuto[ct.id];
+          r.waCat = o;
+          if (o !== cur) { r.m[ct.id] = o; ch = true; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m']); } catch (e) {} }
+        }
+      }
+      return ch;
+    }
     function waAuto(b, list) {
       const sh = waSheet(b);
       // rows already in this month's WhatsApp sheet win, so a contact gets at most one row here
@@ -901,10 +924,10 @@
           if (ex && ex.sheetId !== sh.id && !ex.deleted && inMasterR(ex) && !(sheet(ex.sheetId) || {}).deleted) {
             const os = sheet(ex.sheetId);
             const r = makeRow(sh, { name: c.name || ex.name || '', phone: c.number, source: 'WhatsApp', status: 'Repeated', added: c.lastAt || c.firstAt || null, ref: 'wa:' + d, wa, notes: `Repeat contact — already in “${os ? os.name : 'another sheet'}” (status ${ex.status || 'New'})` }, WEB_SYS);
-            r.dupOf = ex.id; { const ck = copyFromOrig(r, ex); if (ck.length) syncBack(r, ck); } waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
+            r.dupOf = ex.id; { const ck = copyFromOrig(r, ex); if (ck.length) syncBack(r, ck); } waInfo(b, r, c); waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
             continue;
           }
-          if (ex && dm.mode !== 'new') { if (waDate(b, ex, c.firstAt || c.lastAt)) ex.updated = now();
+          if (ex && dm.mode !== 'new') { if (waDate(b, ex, c.firstAt || c.lastAt)) ex.updated = now(); if (!ex.deleted && waInfo(b, ex, c)) { ex.updated = now(); updated++; }
             if (!ex.wa || ex.wa.at !== wa.at || ex.wa.msg !== wa.msg || (!ex.name && c.name)) {
               if (ex.wa && ex.wa.msg && ex.wa.at !== wa.at) log(ex, WEB_SYS, 'Earlier WhatsApp message: ' + String(ex.wa.msg).slice(0, 200));
               ex.wa = wa; if ((!ex.name || ex.name === ex.phone) && c.name) ex.name = c.name; ex.updated = now(); updated++;
@@ -912,7 +935,7 @@
             continue;
           }
           const r = makeRow(sh, { name: c.name || '', phone: c.number, source: 'WhatsApp', added: c.firstAt || c.lastAt || null, ref: 'wa:' + d, wa }, WEB_SYS);
-          waDate(b, r, c.firstAt || c.lastAt); db.rows.push(r); byPhone.set(d, r); added++;
+          waInfo(b, r, c); waDate(b, r, c.firstAt || c.lastAt); db.rows.push(r); byPhone.set(d, r); added++;
         } catch (e) { failed.push({ c, err: e.message }); }
       }
       b.waFailed = failed.slice(0, 500).map(f => ({ number: f.c.number || '', name: f.c.name || '', lastMessage: f.c.lastMessage || '', lastAt: f.c.lastAt || null, err: f.err, at: now() }));

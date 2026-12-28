@@ -29,7 +29,9 @@ const normContact = c => ({
   firstAt: time(pick(c, 'created_at', 'createdAt', 'first_seen', 'firstSeen')),
   status: String(pick(c, 'status', 'stage', 'lead_status') || ''),
   tags: Array.isArray(c.tags) ? c.tags.map(t => typeof t === 'string' ? t : t.name).filter(Boolean) : [],
-  messages: +pick(c, 'message_count', 'messageCount', 'messages_count') || null
+  messages: +pick(c, 'message_count', 'messageCount', 'messages_count') || null,
+  category: String(c.mainCategory || '').trim().slice(0, 80),   // the category Rarevo gave this person
+  ad: c.ad && typeof c.ad === 'object' ? { id: String(c.ad.id || ''), name: String(c.ad.name || '').slice(0, 120), campaign: String(c.ad.campaign || '').slice(0, 120), text: String(c.ad.text || '').slice(0, 200) } : null
 });
 const normMessage = m => {
   const dir = pick(m, 'direction', 'dir');
