@@ -13,6 +13,7 @@ services:
       - DATA_DIR=/app/data
     volumes:
       - ./data:/app/data
+      - ./backups:/app/backups   # shown in Backup files; the CRM only lists, opens and deletes backup files there
     # lets the CRM reach the Rarevo WhatsApp platform on the same VPS: API URL http://host.docker.internal/api/crm/v1
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -328,8 +328,8 @@
         if (r.owner) r.asg = own ? { by: u.id, at: now(), how: 'By hand' } : viaSh ? { by: sh.assignBy || u.id, at: now(), how: 'Whole sheet' } : { by: '', at: now(), how: 'Round-robin' }; }
       else r.owner = u.id;
       if (d.data && typeof d.data === 'object') for (const k in d.data) if (sh.columns.some(c => c.id === k)) r.data[k] = d.data[k];
-      if (sh.master && sh.master.raw && sh.master.on) { try { masterApply(sh, r, u); } catch (e) {} }
-      try { if (autoDetect(r) && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
+      if (sh.master && sh.master.raw && sh.master.on) { try { masterApply(sh, r, u, Object.keys(r.data).filter(k => !emptyV(r.data[k]))); } catch (e) {} }
+      try { const ad = autoDetect(r); if (ad && sh.master && sh.master.map) masterBack(sh, r, ['m'], ad); } catch (e) {}
       if (!['Won', 'Lost'].includes(r.status)) r.closed = null; else if (!r.closed) r.closed = now();
       if (u && u.name) { r.cBy = r.eBy = u.name; r.cAt = r.eAt = now(); }
       log(r, u, `Added to ${sh.name} (${r.source})` + (r.owner ? ' → ' + uname(r.owner) : ''));
@@ -458,7 +458,7 @@
         deniedCount += den.length;
       }
       const hist = !!u;
-      const before = hist ? HIST_KEYS.reduce((m, k) => { m[k] = r[k]; return m; }, {}) : null, bdata = hist ? { ...(r.data || {}) } : null, bm = hist ? { ...(r.m || {}) } : null, bDone = r.fuDone || null;
+      const before = hist ? HIST_KEYS.reduce((m, k) => { m[k] = r[k]; return m; }, {}) : null, bdata = { ...(r.data || {}) }, bm = { ...(r.m || {}) }, bDone = r.fuDone || null;
       const sh = sh0, mBefore = mSnap(r), wSt0 = r.status;
       for (const k of Object.keys(p)) {
         const v = p[k];
@@ -481,13 +481,15 @@
         if (['name', 'phone', 'email', 'source', 'notes'].includes(k)) r[k] = String(v ?? '');
       }
       if (sh && sh.master && sh.master.raw && sh.master.map) { try {
-        if (p.data && Object.keys(p.data).some(c => sh.master.map[c])) { if (sh.master.on) masterApply(sh, r, u); }
+        const dch = Object.keys(p.data || {}).filter(c => sh.master.map[c] && JSON.stringify(bdata[c] ?? '') !== JSON.stringify((r.data || {})[c] ?? ''));
+        if (dch.length && sh.master.on) masterApply(sh, r, u, dch);
         // every master field that changed (directly, or as a side effect: status → closed / follow-up, automation rules) goes back into its sheet column
-        const fed = new Set(Object.keys(p.data || {}).map(c => sh.master.map[c]).filter(Boolean));   // fields just filled FROM the sheet keep the typed text
-        const ks = mChanged(r, mBefore).filter(k => !fed.has(k)); if (p.m) ks.push('m'); if (ks.length) masterBack(sh, r, ks);
+        const fed = new Set(dch.map(c => sh.master.map[c]));   // fields just filled FROM the sheet keep the typed text
+        const ks = mChanged(r, mBefore).filter(k => !fed.has(k)); const mch = {}; for (const id in p.m || {}) if (String(bm[id] ?? '') !== String((r.m || {})[id] ?? '')) mch[id] = true;
+        if (Object.keys(mch).length) ks.push('m'); if (ks.length) masterBack(sh, r, ks, mch);
       } catch (e) {} }
       // a person emptying / choosing a dropdown master column by hand is never overridden by auto-detect
-      try { const fresh = [p.name, p.notes, p.email, ...Object.values(p.data || {})].filter(x => x != null && x !== '').map(x => Array.isArray(x) ? x.join(' ') : String(x)).join(' \n '); if (!p.m && autoDetect(r, fresh) && sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); } catch (e) {}
+      try { const fresh = [p.name, p.notes, p.email, ...Object.values(p.data || {})].filter(x => x != null && x !== '').map(x => Array.isArray(x) ? x.join(' ') : String(x)).join(' \n '); const ad = !p.m && autoDetect(r, fresh); if (ad && sh && sh.master && sh.master.map) masterBack(sh, r, ['m'], ad); } catch (e) {}
       try { fixDates(r); } catch (e) {}
       r.updated = now();
       // "Edited" column: who last changed this row (layout-only changes such as row height / order / formatting do not count)
@@ -667,17 +669,17 @@
     // `fresh` = the words just typed / synced, tried first, so "… 05/11/2026 web" moves the row to Website. A value a person
     // picked by hand is never changed.
     function autoDetect(r, fresh) {
-      const b = biz(r.businessId); if (!b || !b.masterCols) return false; let ch = false, text = null; const fr = String(fresh || '').toLowerCase();
+      const b = biz(r.businessId); if (!b || !b.masterCols) return false; let ch = false, text = null; const was = {}, fr = String(fresh || '').toLowerCase();
       for (const c of b.masterCols) { if (c.type !== 'select' || c.auto === false || c.fx === 'temp' || !(c.options || []).length) continue; r.m = r.m || {};
         const cur = String(r.m[c.id] || '').trim(), auto = !!(r.mAuto && r.mAuto[c.id]); if (cur && !(auto && fr)) continue;
         let best = fr ? bestOpt(c, fr) : null;
         if (!best && !cur) { if (text == null) text = rowText(r, b); best = bestOpt(c, text); }
-        if (best && best !== cur) { r.m[c.id] = best; (r.mAuto = r.mAuto || {})[c.id] = 1; ch = true; } }
-      return ch;
+        if (best && best !== cur) { was[c.id] = cur; r.m[c.id] = best; (r.mAuto = r.mAuto || {})[c.id] = 1; ch = true; } }
+      return ch ? was : false;   // the changed columns with their old values
     }
-    function detectAll(x) { let n = 0; for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { if (autoDetect(r)) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); } } return n; }
+    function detectAll(x) { let n = 0; for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { const ad = autoDetect(r); if (ad) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m'], ad); r.updated = now(); } } return n; }
     on('POST', '/businesses/:id/autodetect', (u, p, b) => { const x = manage(u, p.id); let n = 0; const t0 = now();
-      for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { if (autoDetect(r)) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m']); r.updated = now(); } }
+      for (const r of db.rows) if (r.businessId === x.id && !r.deleted) { const ad = autoDetect(r); if (ad) { n++; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) masterBack(sh, r, ['m'], ad); r.updated = now(); } }
       return { updated: n, rows: db.rows.filter(r => r.businessId === x.id && r.updated >= t0) }; });
     on('POST', '/businesses/:id/source', (u, p, b) => { const x = biz(p.id); need(x, 404, 'Business not found'); see(u, x.id); need(canWork(u, x.id), 403, 'You cannot add sources here');
       const n = String(b.name || '').trim().slice(0, 60); need(n, 400, 'Enter a name'); x.sources = x.sources || []; if (!x.sources.some(s => s.toLowerCase() === n.toLowerCase())) x.sources.push(n); return { business: pubBiz(x) }; });
@@ -831,7 +833,7 @@
     });
     on('DELETE', '/sheets/:id', (u, p) => {
       const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); manage(u, sh.businessId);
-      // any sheet can be deleted, even the last one (the master sheet is then simply empty). Its rows go to Deleted rows for 30 days.
+      // any sheet can be deleted, even the last one (the master sheet is then simply empty). Its rows go to Deleted rows and stay there.
       const rs = db.rows.filter(r => r.sheetId === sh.id); const gs = sh.source === 'gsheet'; if (gs) db.rows = db.rows.filter(r => r.sheetId !== sh.id); else if (rs.length) trashRows(rs, u);
       db.sheets = db.sheets.filter(s => s.id !== sh.id); if (db.snaps) delete db.snaps[sh.id];
       (db.sources || []).filter(x => x.tab === sh.id && x.type === 'gsheet').forEach(x => killSource(x, false));
@@ -949,7 +951,7 @@
           if (!o) { const t = c.category; o = t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; ct.options = ct.options || []; ct.options.push(o); ct.kw = ct.kw || {}; if (ct.kw[o] == null) ct.kw[o] = ''; }
           if (r.mAuto) delete r.mAuto[ct.id];
           r.waCat = o;
-          if (o !== cur) { r.m[ct.id] = o; ch = true; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m']); } catch (e) {} }
+          if (o !== cur) { r.m[ct.id] = o; ch = true; const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.map) try { masterBack(sh, r, ['m'], { [ct.id]: cur }); } catch (e) {} }
         }
       }
       return ch;
@@ -1510,9 +1512,9 @@
     });
     function trashRows(list, u) {
       db.trash = db.trash || []; const at = now(), del = new Set(list.map(r => r.id));
-      list.forEach(r => { const c = clone(r); if (Array.isArray(c.log) && c.log.length > 3) c.log = c.log.slice(0, 3); db.trash.unshift({ id: uid(), rid: r.id, businessId: r.businessId, sheetId: r.sheetId, row: c, at, by: u.name, byId: u.id }); });
+      list.forEach(r => { const c = clone(r); db.trash.unshift({ id: uid(), rid: r.id, businessId: r.businessId, sheetId: r.sheetId, row: c, at, by: u.name, byId: u.id }); });
       db.rows = db.rows.filter(r => !del.has(r.id));
-      const cut = at - 30 * DAY; db.trash = db.trash.filter(t => t.at > cut).slice(0, 8000);
+      // deleted rows are kept until an admin presses “Delete forever”: no time limit, no number limit
     }
     const canDel = (u, r) => canManage(u, r.businessId);   // only the business admin (or RAREVO admin) deletes records
     on('DELETE', '/rows/:id', (u, p) => { const r = row(p.id); need(r, 404, 'Record not found'); need(canDel(u, r), 403, 'You do not have permission to delete rows'); trashRows([r], u); return { ok: true }; });
@@ -1521,7 +1523,7 @@
       const c = clone(r); c.id = uid(); c.log = []; c.updated = now(); c.added = now(); c.pos = (r.pos || 0) + 0.5; c.ref = '';
       db.rows.push(c); return c;
     });
-    on('GET', '/businesses/:id/trash', (u, p) => { manage(u, p.id); return { items: (db.trash || []).filter(t => t.businessId === p.id).slice(0, 2000).map(t => ({ id: t.id, at: t.at, by: t.by, sheetId: t.sheetId, name: t.row.name, phone: t.row.phone, email: t.row.email, status: t.row.status })) }; });
+    on('GET', '/businesses/:id/trash', (u, p, b, q) => { manage(u, p.id); const s = String((q && q.get('q')) || '').trim().toLowerCase(), all = (db.trash || []).filter(t => t.businessId === p.id), L = s ? all.filter(t => [t.row.name, t.row.phone, t.row.email].join(' ').toLowerCase().includes(s)) : all; return { total: all.length, found: L.length, items: L.slice(0, 2000).map(t => ({ id: t.id, at: t.at, by: t.by, sheetId: t.sheetId, name: t.row.name, phone: t.row.phone, email: t.row.email, status: t.row.status })) }; });
     on('POST', '/trash/restore', (u, p, b) => {
       // business admins restore anything; the person who deleted rows can undo their own deletion for 24 hours (sheet Undo)
       const ids = new Set(b.ids || []), rids = new Set(b.rowIds || []), list = (db.trash || []).filter(t => ids.has(t.id) || (t.rid && rids.has(t.rid)));
@@ -1970,6 +1972,27 @@
       audit8(u, c.bid, 'Conversion reversed — ' + reason, c.rid); return { conv: maskConv(u, c) };
     });
     const commOf = (u, id) => { const cm = db.comms.find(x => x.id === id); need(cm, 404, 'Commission not found'); need(canSeeBiz(u, cm.bid), 403, 'Not allowed'); return cm; };
+    // delete commission entries (business admin or RAREVO admin only). They move to "Deleted commissions" and stay there until
+    // they are restored or deleted forever. The lead, the conversion and the client's payments are never touched.
+    const cmTrash = () => (db.commTrash = db.commTrash || []);
+    on('POST', '/comms/delete', (u, p, b) => {
+      const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 500) : [], list = db.comms.filter(x => ids.includes(x.id)); need(list.length, 400, 'Choose the commission to delete');
+      list.forEach(cm => need(canManage(u, cm.bid), 403, 'Only the business admin can delete commission'));
+      const gone = new Set(list.map(x => x.id));
+      list.forEach(cm => { const r = row(cm.rid); cmTrash().unshift({ id: uid(), bid: cm.bid, at: now(), by: u.name, name: (r && (r.name || r.phone)) || '', comm: clone(cm) }); recTouch(u, r, [['c:Commission', cm.status + ' · ' + cm.total, 'Deleted']]); audit8(u, cm.bid, `Commission deleted: ${(r && r.name) || 'lead'} · ${cm.total} (${cm.status})`, cm.rid); });
+      db.comms = db.comms.filter(x => !gone.has(x.id)); return { ok: true, deleted: [...gone] };
+    });
+    on('GET', '/businesses/:id/commtrash', (u, p) => { manage(u, p.id); return { items: cmTrash().filter(t => t.bid === p.id) }; });
+    const cmPick = (u, b) => { const ids = new Set(Array.isArray(b.ids) ? b.ids : []), L = cmTrash().filter(t => ids.has(t.id)); need(L.length, 400, 'Choose the commission first'); L.forEach(t => manage(u, t.bid)); return L; };
+    on('POST', '/commtrash/restore', (u, p, b) => {
+      const L = cmPick(u, b), out = [];
+      for (const t of L) { const cm = t.comm; need(!db.comms.some(x => x.id === cm.id || (x.convId === cm.convId && x.status !== 'Reversed' && cm.status !== 'Reversed')), 409, `${t.name || 'This lead'} already has a commission`); }
+      for (const t of L) { const cm = t.comm, cv = db.convs.find(c => c.id === cm.convId); hpush(cm, u, 'restored', {});
+        if (cm.status !== 'Reversed' && cv && cv.status === 'reversed') { hpush(cm, u, 'reversed', { reason: 'the conversion was reversed', from: cm.status }); cm.status = 'Reversed'; }
+        db.comms.push(cm); out.push(maskComm(u, cm)); recTouch(u, row(cm.rid), [['c:Commission', 'Deleted', cm.status + ' · ' + cm.total]]); audit8(u, cm.bid, `Commission restored: ${t.name} · ${cm.total}`, cm.rid); }
+      const s = new Set(L.map(t => t.id)); db.commTrash = cmTrash().filter(t => !s.has(t.id)); return { ok: true, comms: out };
+    });
+    on('POST', '/commtrash/purge', (u, p, b) => { const L = cmPick(u, b), s = new Set(L.map(t => t.id)); L.forEach(t => audit8(u, t.bid, `Commission deleted forever: ${t.name} · ${t.comm.total}`, t.comm.rid)); db.commTrash = cmTrash().filter(t => !s.has(t.id)); return { ok: true, n: L.length }; });
     on('POST', '/comms/:id/approve', (u, p) => { const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.approve'); need(['Draft', 'Pending approval', 'Rejected'].includes(cm.status), 400, 'Only pending commission can be approved'); hpush(cm, u, 'approved', { from: cm.status }); recTouch(u, row(cm.rid), [['c:Commission', cm.status, 'Approved']]); cm.status = 'Approved'; cm.approvedAt = now(); cm.approvedBy = u.name; audit8(u, cm.bid, `Commission approved (${cm.total})`, cm.rid); return maskComm(u, cm); });
     on('POST', '/comms/:id/reject', (u, p, b) => { const cm = commOf(u, p.id); needCan(u, cm.bid, 'comm.approve'); need(['Draft', 'Pending approval', 'Approved'].includes(cm.status) && !paidOf(cm), 400, 'Paid or reversed commission cannot be rejected'); const reason = String(b.reason || '').trim(); need(reason, 400, 'Give a reason'); hpush(cm, u, 'rejected', { from: cm.status, reason }); recTouch(u, row(cm.rid), [['c:Commission', '', 'Rejected: ' + reason]]); cm.status = 'Rejected'; audit8(u, cm.bid, `Commission rejected — ${reason}`, cm.rid); return maskComm(u, cm); });
     on('POST', '/comms/:id/pay', (u, p, b) => {
@@ -2096,6 +2119,11 @@
       return { items: (db.audit || []).filter(a => !bid || a.bid === bid).slice(0, 1500) };
     });
     on('GET', '/backup', u => { superPerm(u, 'backup'); const o = clone(db); delete o.sessions; delete o.snaps; o.backupAt = now(); return o; });
+    // the backup files on the server: list, what is inside one, delete (main system admin only; the newest ones are protected)
+    const bkOpt = u => { superOnly(u); need(opt.backups, 400, 'Backup files are shown when the CRM runs on your server'); return opt.backups; };
+    on('GET', '/backup/files', async u => bkOpt(u).list());
+    on('GET', '/backup/files/info', async (u, p, b, q) => bkOpt(u).info(String((q && q.get('f')) || '')));
+    on('POST', '/backup/files/delete', async (u, p, b) => { const o = bkOpt(u), names = Array.isArray(b.files) ? b.files.map(String).slice(0, 500) : []; need(names.length, 400, 'Choose the files first'); const r = await o.del(names); audit8(u, '', `Backup files deleted (${r.deleted.length}): ${r.deleted.join(', ')}`); return r; });
     on('POST', '/restore', (u, p, b) => {
       superOnly(u); const d = b.data; need(d && Array.isArray(d.users) && Array.isArray(d.businesses) && Array.isArray(d.rows), 400, 'This is not a RAREVO CRM backup file');
       need(d.users.some(x => x.role === 'super'), 400, 'The backup has no system admin login');
@@ -2764,9 +2792,10 @@
       if (['name', 'phone', 'email', 'source', 'notes'].includes(f)) r[f] = String(v ?? '');
     };
     // copy connected sheet columns into the master fields of one row; returns problems found
-    function masterApply(sh, r, u) {
+    // `only` = the sheet columns that changed; the other connected columns keep their master values
+    function masterApply(sh, r, u, only) {
       const m = sh.master; if (!m || !m.raw || !m.map) return 0; let bad = 0;
-      for (const cid in m.map) { const f = m.map[cid]; if (f && f.startsWith('m:')) { r.m = r.m || {}; r.m[f.slice(2)] = (r.data || {})[cid] ?? ''; continue; } if (!MF[f] || f === 'crmId') continue; const x = (r.data || {})[cid];
+      for (const cid in m.map) { if (only && !only.includes(cid)) continue; const f = m.map[cid]; if (f && f.startsWith('m:')) { r.m = r.m || {}; r.m[f.slice(2)] = (r.data || {})[cid] ?? ''; continue; } if (!MF[f] || f === 'crmId') continue; const x = (r.data || {})[cid];
         if (x == null || x === '') { if (['name', 'phone', 'email', 'notes'].includes(f)) r[f] = ''; continue; }
         const ck = checkVal(MF[f][2], x, r.businessId); if (!ck.ok) { bad++; if (['name', 'notes', 'source'].includes(f)) SET_FIELD(r, f, x, u, r.businessId); continue; }
         SET_FIELD(r, f, ck.v, u, r.businessId); }
@@ -2775,9 +2804,11 @@
       return bad;
     }
     // a master field edited (in the master sheet or record panel) is written back into its sheet column
-    function masterBack(sh, r, keys) {
+    // `chg` = the master columns that changed: { id: old value } for automatic changes, { id: true } when a person set or cleared it.
+    // Text typed in the sheet is only replaced by a value a person chose, or when the cell still holds the old automatic value; it is never emptied by itself.
+    function masterBack(sh, r, keys, chg) {
       const m = sh && sh.master; if (!m || !m.raw || !m.map) return; r.data = r.data || {};
-      for (const cid in m.map) { const f = m.map[cid]; if (f && f.startsWith('m:')) { if (keys.includes('m')) r.data[cid] = (r.m || {})[f.slice(2)] ?? ''; continue; } if (!keys.includes(f)) continue; const v = r[f];
+      for (const cid in m.map) { const f = m.map[cid]; if (f && f.startsWith('m:')) { if (keys.includes('m')) { const id = f.slice(2), nv = (r.m || {})[id] ?? '', cv = r.data[cid], c = chg && Object.prototype.hasOwnProperty.call(chg, id) ? chg[id] : null; if (c === true || (!emptyV(nv) && (emptyV(cv) || (c != null && String(cv) === String(c))))) r.data[cid] = nv; } continue; } if (!keys.includes(f)) continue; const v = r[f];
         r.data[cid] = v == null ? '' : f === 'owner' ? uname(v) : ['added', 'followUp', 'closed'].includes(f) ? (v ? new Date(v).toISOString().slice(0, 16).replace('T', ' ') : '') : v; }
     }
     // master columns: extra columns of the master sheet, shared by every sheet's connections (business admin)

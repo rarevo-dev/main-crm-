@@ -7,6 +7,6 @@ git fetch -q origin 2>/dev/null || exit 0
 BR=$(git rev-parse --abbrev-ref HEAD); [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$BR")" ] && exit 0
 echo "$(date '+%F %T') new version found — updating" >> /opt/rarevo-crm/backups/auto-update.log
 cp data/db.json "backups/db-before-update-$(date +%F-%H%M).json" 2>/dev/null
-git reset -q --hard "origin/$BR" && mkdir -p data && chown -R 1000:1000 data && docker compose -p rarevo-crm up -d --build >> /opt/rarevo-crm/backups/auto-update.log 2>&1
+git reset -q --hard "origin/$BR" && mkdir -p data backups && chown -R 1000:1000 data && chown 1000:1000 backups && docker compose -p rarevo-crm up -d --build >> /opt/rarevo-crm/backups/auto-update.log 2>&1
 PORT=$(grep '^CRM_PORT=' .env | cut -d= -f2); sleep 5; echo "$(date '+%F %T') now running: $(curl -s localhost:${PORT:-4000}/api/health)" >> /opt/rarevo-crm/backups/auto-update.log
 find backups -name 'db-before-update-*' -mtime +7 -delete

@@ -53,7 +53,8 @@ function sysInfo() {
 }
 // containers on the VPS: the setup script writes `docker stats` into data/containers.json every minute (the CRM never touches Docker itself)
 function containers() { try { const f = path.join(DATA_DIR, 'containers.json'), st = fs.statSync(f); const list = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); return { at: st.mtimeMs, list }; } catch (e) { return null; } }
-const core = createCore(db, { host: 'vps', syncMin: SYNC_MIN, sysInfo, containers,
+const backups = require('./backups.js')({ dir: process.env.BACKUP_DIR || path.join(DATA_DIR, '..', 'backups'), dataDir: DATA_DIR });
+const core = createCore(db, { host: 'vps', syncMin: SYNC_MIN, sysInfo, containers, backups,
   save, integrations, hash, check, ms: { id: process.env.MS_CLIENT_ID || '', secret: process.env.MS_CLIENT_SECRET || '' },
   randBytes: n => crypto.randomBytes(n), newSid: () => crypto.randomBytes(32).toString('hex'),
   sidKey: raw => crypto.createHash('sha256').update(String(raw)).digest('hex'),   // session tokens are stored hashed
