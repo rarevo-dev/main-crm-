@@ -708,7 +708,7 @@
       if (b.work && typeof b.work === 'object') { const n = (v, lo, hi, df) => { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : df; }; const c = workCfg(x); x.work = { newH: n(b.work.newH, 0.25, 72, c.newH), idleH: n(b.work.idleH, 0.5, 12, c.idleH), targetAll: n(b.work.targetAll, 0, 1000, c.targetAll), fuTarget: n(b.work.fuTarget, 0, 1000, c.fuTarget) }; }
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
       if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
-      if (canManage(u, x.id)) for (const k of ['staffAll', 'staffSheets', 'staffFull', 'waMonthly', 'repMark', 'repColor']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
+      if (canManage(u, x.id)) for (const k of ['staffAll', 'staffSheets', 'staffFull', 'waMonthly', 'repMark', 'repColor', 'repCopy', 'repCol']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
       return pubBiz(x);
     });
@@ -928,7 +928,14 @@
       if (b.renameCurrent) { const cur = db.sheets.find(s => s.businessId === x.id && s.source === 'whatsapp' && s.waMonth === waMonthKey()); if (cur) { cur.name = waNameFrom(pat, cur.waMonth); cur.updated = now(); renamed = cur; } }
       return { business: pubBiz(x), sheet: renamed, next: waNameFrom(pat, waMonthKey(now() + 32 * 864e5)) }; });
     // a repeat lead takes what was already set on the first lead with that number (only fields it has empty)
-    function copyFromOrig(r, o) { const k = [];
+    // everything written about a lead: Notes and the comment columns of its sheet that are not connected to the master
+    function commentsOf(o) {
+      const sh = sheet(o.sheetId), map = (sh && sh.master && sh.master.map) || {}, out = [];
+      for (const t of [o.notes, ...((sh && sh.columns) || []).filter(c => IS_NOTE(c.name) && map[c.id] !== 'notes').map(c => (o.data || {})[c.id])]) { const x = String(t ?? '').trim(); if (x && !out.some(y => y.includes(x))) out.push(x); }
+      return out.join('\n');
+    }
+    function copyFromOrig(r, o) { const k = []; if ((biz(r.businessId) || {}).repCopy === false) return k;   // Settings → Admin options
+      { const t = commentsOf(o), at = (sheet(o.sheetId) || {}).name || 'the first lead', own = String(r.notes || '').trim(); if (t && !own.includes(t)) { r.notes = ((own ? own + '\n' : '') + `From the first lead (${at}): ${t}`).slice(0, 5000); k.push('notes'); } }
       if (o.owner && r.owner && r.owner !== o.owner && r.asg && r.asg.how === 'Round-robin') r.owner = '';   // a repeat goes to the person who has the first lead
       for (const f of ['owner', 'email', 'priority', 'color', 'budget', 'price', 'followUp']) if (o[f] && (!r[f] || (f === 'priority' && r[f] === 'Warm' && o[f] !== 'Warm'))) { r[f] = o[f]; k.push(f); if (f === 'owner') r.asg = { by: '', at: now(), how: 'Repeat of an earlier lead' }; }
       if (o.m) { r.m = r.m || {}; for (const c in o.m) if (o.m[c] != null && o.m[c] !== '' && (r.m[c] == null || r.m[c] === '')) { r.m[c] = o.m[c]; if (!k.includes('m')) k.push('m'); } }
@@ -1078,6 +1085,7 @@
         log(r, null, `Status Repeated → ${r.status} (this is the first lead with this number)`); log(o, null, `Status New → Repeated (same number as “${r.name || r.phone}” in ${(sheet(r.sheetId) || {}).name || 'another sheet'})`); syncBack(r, ['status']); syncBack(o, ['status']); }
       if (n) console.log('moved ' + n + ' Repeated marks to the newer lead'); try { save(); } catch (e) {}
     }
+    const SAME_NO = { id: 'system', name: 'Same number (automatic)', role: 'super', businessId: '' };
     function markRepeats() {
       unmarkRepeats();
       if (!db.rcMig) { db.rcMig = 1; for (const r of db.rows) r.rc = ph10(r.phone); return 0; }
@@ -1091,10 +1099,10 @@
         if (!o || o.id === r.id) { if (!o) first.set(k, r); continue; }
         if ((biz(r.businessId) || {}).repMark === false) continue;   // switched off in Settings
         // an older lead that came in later (an upload of last month): it is the first one, the newer lead becomes Repeated if nobody works on it yet
-        if (leadDay(r) < leadDay(o) && o.status === 'New' && r.status !== 'Repeated') { first.set(k, r); log(o, null, `Status New → Repeated (same number as “${r.name || r.phone}” in ${(sheet(r.sheetId) || {}).name || 'another sheet'})`); o.status = 'Repeated'; o.dupOf = r.id; const ck = copyFromOrig(o, r); o.updated = now(); n++; syncBack(o, ['status', ...ck]); continue; }
+        if (leadDay(r) < leadDay(o) && o.status === 'New' && r.status !== 'Repeated') { first.set(k, r); log(o, null, `Status New → Repeated (same number as “${r.name || r.phone}” in ${(sheet(r.sheetId) || {}).name || 'another sheet'})`); const w0 = [o.status, o.notes, o.owner]; o.status = 'Repeated'; o.dupOf = r.id; const ck = copyFromOrig(o, r); recTouch(SAME_NO, o, [['status', w0[0], o.status], ['notes', w0[1], o.notes], ['owner', w0[2], o.owner]]); n++; syncBack(o, ['status', ...ck]); continue; }
         if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
         const os = sheet(o.sheetId); log(r, null, `Status ${r.status || 'New'} → Repeated (same number as “${o.name || o.phone}” in ${os ? os.name : 'another sheet'})`);
-        r.status = 'Repeated'; r.dupOf = o.id; const ck = copyFromOrig(r, o); r.updated = now(); n++; syncBack(r, ['status', ...ck]); }
+        const w1 = [r.status, r.notes, r.owner]; r.status = 'Repeated'; r.dupOf = o.id; const ck = copyFromOrig(r, o); recTouch(SAME_NO, r, [['status', w1[0], r.status], ['notes', w1[1], r.notes], ['owner', w1[2], r.owner]]); n++; syncBack(r, ['status', ...ck]); }
       return n;
     }
     // once (asked for by the admin, 29 Dec 2026): repeats found earlier whose status was set back to New are marked Repeated again.
@@ -3134,7 +3142,9 @@
       (db.businesses || []).forEach(b => (b.rules || []).forEach(q => { if (q && q.act && q.act.priority) q.act.priority = m(q.act.priority); }));
       db.prioHWC = 1; if (opt && opt.save) try { opt.save(); } catch (e) {}
     }
-    return { handle, db, collect, publicForm, publicSubmit, liveHook, pushHook, msCallback, auth, countReq };
+    // leads that come in by themselves (website, forms, live links) are checked for the same number at once
+    const marked = f => (...a) => { const done = x => { try { if (markRepeats()) save(); } catch (e) {} return x; }, x = f(...a); return x && typeof x.then === 'function' ? x.then(done) : done(x); };
+    return { handle, db, collect: marked(collect), publicForm, publicSubmit: marked(publicSubmit), liveHook: marked(liveHook), pushHook: marked(pushHook), msCallback, auth, countReq };
   }
 
   const api = { slugify, normDate, createCore, IS_NOTE, hasComment, STATUSES, PRIOS, COLORS, ROLES, BUILTIN, uid, digits };
