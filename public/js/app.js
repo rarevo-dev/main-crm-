@@ -846,6 +846,11 @@ function fullDate(v) {
   return (m && m[4]) ? fDT(d.getTime()) : fD(d.getTime());
 }
 const DDC = (r, c) => { const d = (c.k.startsWith('d:') || c.k.startsWith('x:')) ? colDef(r, c) : null; if (!d || !d.dd) return null; const L = ((B(r.businessId) || {}).dropdowns || []).find(x => x.id === d.dd); return L ? new Map(L.options.map(o => [o.label, o.color])) : null; };
+// why a row is Repeated: always the phone number, never the name. o = the first lead with that number, if this person may see it
+function repWhy(r) {
+  if (r.status !== 'Repeated' || !r.dupOf) return null; const o = RW(r.dupOf), n = digits(r.phone);
+  return { o, n, text: o ? `Same phone number ${n} as “${o.name || 'no name'}” in ${(SH(o.sheetId) || {}).name || 'another sheet'} (${o.status || 'New'})` : `Same phone number ${n} as another lead` };
+}
 function cellHtml(r, c) {
   const t = cellType(c), ed = canEdit(r) && t !== 'ro' && colEditable(r, c.k), ddc = DDC(r, c);
   const fm = (r.fmt || {})[c.k] || {};
@@ -862,9 +867,10 @@ function cellHtml(r, c) {
     return `<td ${base.replace('class="c ', 'class="c cv ')}>${vs.map(x => `<span class="chip2 ${cvv.type === 'yesno' ? (x === 'Yes' ? 'yn-y' : x === 'No' ? 'yn-n' : '') : 'op' + (Math.max(0, ops.indexOf(x)) % 8)}">${esc(x)}${cvv.type !== 'multi' && ed ? '<i>▾</i>' : ''}</span>`).join(' ') || (ed ? '<span class="chip2 cvph">Choose ▾</span>' : '')}</td>`; }
   if (t === 'select') {
     if (!v && !ed) return `<td ${base}></td>`;
+    const rw = c.k === 'status' ? repWhy(r) : null;
     const cd = c.mcol ? { type: 'select', options: c.mcol.options } : (c.k.startsWith('d:') || c.k.startsWith('x:')) ? colDef(r, c) : null, dt = cd && cd.type, oi = dt === 'select' ? (cd.options || []).indexOf(v) : -1;
     const cls = ddc && ddc.has(v) ? 'dd-' + ddc.get(v) : dt === 'yesno' ? (v === 'Yes' ? 'yn-y' : v === 'No' ? 'yn-n' : '') : TEMPC[v] && c.mcol && c.mcol.fx === 'temp' ? TEMPC[v] : oi >= 0 ? 'op' + (oi % 8) : c.k === 'status' ? 'st-' + esc(String(v).split(' ')[0]) : c.k === 'priority' ? 'pr-' + esc(v) : c.k === 'source' ? 'src ' + srcCls(v) : '';
-    return `<td ${base}><span class="chip2 ${cls}">${esc(v || '—')}${ed ? '<i>▾</i>' : ''}</span></td>`;
+    return `<td ${base}><span class="chip2 ${cls}">${esc(v || '—')}${ed ? '<i>▾</i>' : ''}</span>${rw ? `<button class="repb" data-act="reprows" data-id="${r.id}" title="${esc(rw.text)}. Click to see them together" aria-label="${esc(rw.text)}. Show them together">${rw.o ? '2×' : '='}</button>` : ''}</td>`;
   }
   if (t === 'multi') { const ops = (colDef(r, c) || {}).options || [], vs = String(v || '').split(',').map(x => x.trim()).filter(Boolean); return `<td ${base}>${vs.map(x => `<span class="chip2 ${ddc && ddc.has(x) ? 'dd-' + ddc.get(x) : 'op' + (Math.max(0, ops.indexOf(x)) % 8)}">${esc(x)}</span>`).join(' ')}${ed ? '<span class="chip2 madd">＋</span>' : ''}</td>`; }
   if (t === 'check') return `<td ${base}><input type="checkbox" class="cb" data-act="chk" data-id="${r.id}" data-k="${esc(c.k)}" ${rawVal(r, c) ? 'checked' : ''} ${ed ? '' : 'disabled'} aria-label="${esc(c.l)}"></td>`;
@@ -1945,7 +1951,7 @@ function detailDraw(id) {
   const r = RW(id); if (!r) return toast('Record not found', '', 1);
   const b = B(r.businessId), sh = SH(r.sheetId), lab = labelsOf(r.businessId);
   modal(r.name || '(no name)', `<div class="row" style="margin-bottom:10px"><span class="pill"><span class="src ${srcCls(r.source)}">${esc(r.source)}</span></span><span class="pill st-${esc(r.status.split(' ')[0])}">${esc(r.status)}</span><span class="pill pr-${esc(r.priority)}">${esc(r.priority)}</span>${r.color ? `<span class="pill"><i class="cd" style="--c:var(--c-${r.color})"></i>${esc(lab[r.color])}</span>` : ''}</div>
-   <div class="kvg"><div class="kvc"><small>Business</small><div>${esc(b ? b.name : '')}</div></div><div class="kvc"><small>Sheet</small><div>${esc(sh ? sh.name : '')}</div></div><div class="kvc"><small>Phone</small><div>${esc(r.phone) || '—'}</div></div><div class="kvc"><small>Email</small><div>${esc(r.email) || '—'}</div></div><div class="kvc"><small>POC</small><div>${esc(uname(r.owner))}</div></div><div class="kvc"><small>Date added</small><div>${esc(fDT(r.added))}</div></div><div class="kvc"><small>Last update</small><div>${esc(editInfo(r).eBy ? editInfo(r).eBy + ' · ' : '')}${esc(fDT(editInfo(r).eAt)) || '—'}</div></div><div class="kvc"><small>Added by</small><div>${esc(editInfo(r).cBy) || '—'}</div></div><div class="kvc"><small>Next follow-up</small><div>${r.followUp ? esc(fDT(r.followUp) + ' (' + rel(r.followUp) + ')') : '—'}</div></div><div class="kvc"><small>Closure date</small><div>${esc(fD(r.closed)) || '—'}</div></div><div class="kvc"><small>Sale price</small><div>${r.price != null ? money(r.price, b && b.currency) : '—'}</div></div>
+   <div class="kvg"><div class="kvc"><small>Business</small><div>${esc(b ? b.name : '')}</div></div><div class="kvc"><small>Sheet</small><div>${esc(sh ? sh.name : '')}</div></div><div class="kvc"><small>Phone</small><div>${esc(r.phone) || '—'}</div></div><div class="kvc"><small>Email</small><div>${esc(r.email) || '—'}</div></div><div class="kvc"><small>POC</small><div>${esc(uname(r.owner))}</div></div><div class="kvc"><small>Date added</small><div>${esc(fDT(r.added))}</div></div>${repWhy(r) ? `<div class="kvc"><small>Why Repeated</small><div>${esc(repWhy(r).text)} <button class="lnk" data-act="reprows" data-id="${r.id}">Show both</button></div></div>` : ''}<div class="kvc"><small>Last update</small><div>${esc(editInfo(r).eBy ? editInfo(r).eBy + ' · ' : '')}${esc(fDT(editInfo(r).eAt)) || '—'}</div></div><div class="kvc"><small>Added by</small><div>${esc(editInfo(r).cBy) || '—'}</div></div><div class="kvc"><small>Next follow-up</small><div>${r.followUp ? esc(fDT(r.followUp) + ' (' + rel(r.followUp) + ')') : '—'}</div></div><div class="kvc"><small>Closure date</small><div>${esc(fD(r.closed)) || '—'}</div></div><div class="kvc"><small>Sale price</small><div>${r.price != null ? money(r.price, b && b.currency) : '—'}</div></div>
    ${(sh ? sh.columns : []).map(c => `<div class="kvc"><small>${esc(c.name)}</small><div>${esc((r.data || {})[c.id] ?? '') || '—'}</div></div>`).join('')}</div>
    ${v8detail(r)}
    <label class="f" style="margin-top:12px">Notes<textarea class="inp" data-id="${r.id}" data-f="notes" ${canEdit(r) ? '' : 'disabled'}>${esc(r.notes)}</textarea></label>
@@ -2483,7 +2489,7 @@ async function waImport(bid, numbers) {
 /* master sheet with "Can view" only: look, search, filter, sort, export — nothing else. Every button that could change
    something (rows, columns, colours, formats, dropdowns, meetings, undo) and every drag (move / resize rows and columns,
    fill handle) is stopped before it starts. The server refuses master-sheet edits from these people as well. */
-const RO_OK = new Set(['cmst', 'cmview', 'cmclr', 'cmhist', 'allsheets', 'rowhist', 'chat', 'colfilt', 'colmenu', 'export', 'ftoggle', 'gf', 'gq', 'help', 'menu', 'moreopts', 'moclose', 'open', 'prefs', 'rbn', 'rowsheet', 'gosheet', 'gomaster', 'sbclose', 'sbopen', 'sbtoggle', 'selallcells', 'sortmenu', 'viewmenu', 'vwsave', 'themecycle', 'ctxcopy', 'cellhist', 'close', 'copyv', 'logout', 'pw', 'ucred', 'reqaccess', 'notif', 'bell', 'closepop', 'tabmenu', 'search', 'find', 'findnext', 'freeze', 'frz', 'wrap', 'wraptoggle', 'print', 'fs', 'fullscreen']);
+const RO_OK = new Set(['reprows', 'cmst', 'cmview', 'cmclr', 'cmhist', 'allsheets', 'rowhist', 'chat', 'colfilt', 'colmenu', 'export', 'ftoggle', 'gf', 'gq', 'help', 'menu', 'moreopts', 'moclose', 'open', 'prefs', 'rbn', 'rowsheet', 'gosheet', 'gomaster', 'sbclose', 'sbopen', 'sbtoggle', 'selallcells', 'sortmenu', 'viewmenu', 'vwsave', 'themecycle', 'ctxcopy', 'cellhist', 'close', 'copyv', 'logout', 'pw', 'ucred', 'reqaccess', 'notif', 'bell', 'closepop', 'tabmenu', 'search', 'find', 'findnext', 'freeze', 'frz', 'wrap', 'wraptoggle', 'print', 'fs', 'fullscreen']);
 const roOk = a => RO_OK.has(a) || /^(sort|vw|view|go|exp|hist|xf|gs|gr|filt|flt|cf|tz|zoom|theme|req)/i.test(a) && !/del|clear|purge|save(?!view)|apply-?dd/i.test(a);
 const roNow = () => { try { const sc = UI.scopes && UI.scopes[UI.curScope]; return onMaster() && sc && masterRO(sc.bid); } catch (e) { return false; } };
 const roStop = (e, why) => { e.preventDefault(); e.stopImmediatePropagation(); toast('View only', why || 'You can look at the master sheet but not change it — ask your admin for edit access'); };
@@ -5129,6 +5135,14 @@ A.signoutteam = el => modal('Sign out the team?', '<p style="margin:0">Everyone 
 A.signoutgo = el => run(async () => { const r = await api('POST', `/businesses/${el.dataset.id}/signout`, {}); closeModal(); toast(`${r.people} ${r.people === 1 ? 'person' : 'people'} signed out`); });
 A.mddraft = () => { if (!UI.mKeep) return; UI.mKeep(); mdTag('draft'); toast('Draft saved', 'It comes back when you open this form again'); };
 // open a lead in the master sheet (its row is scrolled to and highlighted); without master access, the record opens as before
+// all rows with this phone number, together in the master sheet (or in this sheet for people without the master)
+A.reprows = el => {
+  const r = RW(el.dataset.id); if (!r) return; const n = digits(r.phone), m = canMaster(r.businessId), g = gs(sk({ bid: r.businessId, sid: m ? 'master' : r.sheetId, cat: '' }));
+  if (!$('#modal').hidden) closeModal(); if (UI.cat) UI.cat[r.businessId] = '';
+  Object.keys(g).forEach(x => { if (['st', 'pr', 'src', 'sg', 'ow', 'col', 'dr', 'shf', 'vw', 'df', 'dt'].includes(x) || x.startsWith('cf:')) g[x] = ''; else if (x.startsWith('xf:')) delete g[x]; }); g.merge = false; g.q = n;
+  const p = m ? `/b/${r.businessId}/master` : ''; if (p && location.hash !== '#' + p) go(p); else render();
+  toast(`Rows with the number ${n}`, 'Press Clear next to the search to see all rows again');
+};
 A.opm = el => { const r = RW(el.dataset.id); if (r && canMaster(r.businessId)) jumpTo(`/b/${r.businessId}/master`, r.id); else A.open(el); };
 A.watoday = el => { const g = gs(el.dataset.g); g.dr = g.dr === 'today' ? '' : 'today'; render(); };
 A.clmpaid = el => run(async () => { const c = V8L(S.convs).find(x => x.id === el.dataset.id); if (!c) return; const k = el.dataset.k, mp = [...new Set([...(c.monthlyPaid || []), k])], at = { ...(c.monthlyPaidAt || {}), [k]: Date.now() }; const res = await api('PUT', '/convs/' + c.id + '/plan', { monthlyPaid: mp, monthlyPaidAt: at }); putIn('convs', res.conv); UI.fin = {}; render(); }, 'Monthly payment received');
