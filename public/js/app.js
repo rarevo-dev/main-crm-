@@ -611,6 +611,7 @@ function gcols(sc) {
   if (!hid.has('notes')) c.push({ k: 'notes', l: lb('notes'), w: W('notes', 260), built: true });
   if (sc.sid === 'master' || (one && one.source === 'whatsapp')) c.push({ k: 'wa', l: 'Last WhatsApp', w: W('wa', 220) }, { k: 'waAt', l: 'Last chat', w: W('waAt', 140) });
   if (one && one.order && one.order.length) { const fixed = c.filter(x => x.k === 'color'), rest = ordKeep(c.filter(x => x.k !== 'color'), one.order); c.length = 0; c.push(...fixed, ...rest); }
+  c.push({ k: 'rep', l: 'Same number in', w: W('rep', 250) });   // the other rows with this phone number
   const srvAt = sc.sid === 'master' ? ((B(sc.bid) || {}).ordAt || 0) : ((one && one.ordAt) || 0);
   if (sc.sid === 'master' && sc.bid && ((B(sc.bid) || {}).masterOrder || []).length) { const fixed = c.filter(x => x.k === 'color'), rest = ordKeep(c.filter(x => x.k !== 'color'), B(sc.bid).masterOrder); c.length = 0; c.push(...fixed, ...rest); }
   { let po = colOrderGet(sc, srvAt); if (Array.isArray(po) && po.length) { const idx = k => { const i = po.indexOf(k); return i < 0 ? 999 : i; }; const fixed = c.filter(x => x.k === 'color'), rest = c.filter(x => x.k !== 'color'); rest.sort((a, b) => idx(a.k) - idx(b.k)); c.length = 0; c.push(...fixed, ...rest); } }
@@ -624,6 +625,8 @@ function gcols(sc) {
     const g0 = gs(sk(sc)); if (g0.hc && !g0.shv) g0.hc = g0.hc.filter(k => k !== 'sheet'); g0.shv = 1;   // the Sheet column (which sheet a row comes from) is shown by default
     if (!g0.hc) g0.hc = ['email', 'added', 'closed', 'price', 'budget', 'category', 'business', 'wa', 'waAt', ...Object.keys(V8K)].filter(k => c.some(x => x.k === k));
   }
+  // "Same number in" stands right after Status (or Phone) until someone drags it to another place
+  { const po = colOrderGet(sc, srvAt) || [], saved = [po, one ? one.order || [] : (B(sc.bid) || {}).masterOrder || []].some(o => Array.isArray(o) && o.includes('rep')), i = c.findIndex(x => x.k === 'rep'); if (!saved && i >= 0) { const x = c.splice(i, 1)[0]; let at = c.findIndex(y => y.k === 'status'); if (at < 0) at = c.findIndex(y => y.k === 'phone' || (y.def && /phone|mobile|whats ?app|^numbers?$/i.test(y.l))); c.splice(at < 0 ? c.length - 1 : at + 1, 0, x); } }
   { const hc = (UI.grid[sk(sc)] || {}).hc; if (hc && hc.length) c = c.filter(x => !hc.includes(x.k)); }
   if (one && one.myCols && one.myCols.hide.length) c = c.filter(x => !one.myCols.hide.includes(x.k));
   // master sheet: a column the admin hid for this person on EVERY sheet in view is not shown at all (not just blank cells)
@@ -646,7 +649,16 @@ function masterExtra(sc, shs) {
   const cols = [...m].map(([n, x]) => ({ k: 'x:' + n, l: x.name, w: IS_NOTE(x.name) ? 240 : 150, def: x, unm: true, note: IS_NOTE(x.name) })).sort((a, b) => b.note - a.note);
   UI.mxt = { key, rows: S.rows, at: Date.now(), cols }; return cols;
 }
+// the other rows of the business with the same phone number (only the number counts, never the name); the first lead comes first
+function sameNo(r) {
+  let M = UI.sno; if (!M || M.rows !== S.rows || M.n !== S.rows.length || M.st !== S.sheets || Date.now() - M.at > 1500) { const m = new Map(), ok = new Map(S.sheets.map(x => [x.id, inMasterSh(x)])); S.rows.forEach(x => { const d = digits(x.phone); if (d.length < 7 || !ok.get(x.sheetId)) return; const k = x.businessId + '|' + d, g = m.get(k); if (g) g.push(x); else m.set(k, [x]); }); M = UI.sno = { rows: S.rows, n: S.rows.length, st: S.sheets, at: Date.now(), m }; }
+  const g = M.m.get(r.businessId + '|' + digits(r.phone)); if (!g || g.length < 2 || !g.includes(r)) return [];
+  return g.filter(x => x !== r).sort((a, b) => (b.id === r.dupOf) - (a.id === r.dupOf) || (a.status === 'Repeated') - (b.status === 'Repeated') || (leadDate(a) || 0) - (leadDate(b) || 0));
+}
+const sameTx = x => `${(SH(x.sheetId) || {}).name || ''} · ${x.name || 'no name'} · ${fDs(leadDate(x))} · ${x.status || 'New'}`;
+const sameText = r => { const L = sameNo(r); return L.length ? L.map(sameTx).join(' | ') : r.status === 'Repeated' && r.dupOf && !RW(r.dupOf) ? 'Another lead (not yours)' : ''; };
 function sval(r, k, col) {
+  if (k === 'rep') return sameText(r);
   if (k.startsWith('m:')) return (r.m || {})[k.slice(2)] ?? '';
   if (k === 'wa') return r.wa ? r.wa.msg : ''; if (k === 'waAt') return r.wa ? r.wa.at : null; if (k === 'edited') return editInfo(r).eAt; if (k === 'asg') return r.asg ? r.asg.at : null;
   if (V8K[k]) return v8val(r, k, false);
@@ -808,13 +820,14 @@ function rowHtml(r, i, cols, extra) {
 function cellType(c) {
   if (['status', 'priority', 'owner', 'source', 'sheet'].includes(c.k)) return 'select';
   if (c.k === 'followUp') return 'datetime'; if (c.k === 'closed') return 'date'; if (c.k === 'price' || c.k === 'budget') return 'number'; if (c.mcol && (c.mcol.type === 'number' || c.mcol.type === 'price')) return 'number'; if (c.mcol && c.mcol.type === 'select') return 'select';
-  if (['added', 'business', 'category', 'act', 'color', 'wa', 'waAt', 'edited', 'asg'].includes(c.k) || V8K[c.k]) return 'ro';
+  if (['added', 'business', 'category', 'act', 'color', 'wa', 'waAt', 'edited', 'asg', 'rep'].includes(c.k) || V8K[c.k]) return 'ro';
   if (c.k === 'notes') return 'long';
   if (c.def && c.def.type === 'multi') return 'multi';
   if (c.def) return ['select', 'yesno'].includes(c.def.type) ? 'select' : c.def.type === 'check' ? 'check' : c.def.type === 'number' ? 'number' : c.def.type === 'date' ? 'date' : 'long';
   return 'text';
 }
 function rawVal(r, c) {
+  if (c.k === 'rep') return sameText(r);
   if (c.k.startsWith('m:')) return (r.m || {})[c.k.slice(2)] ?? '';
   if (V8K[c.k]) return v8val(r, c.k, false);
   if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa ? r.wa.at : ''; if (c.k === 'edited') return editText(r); if (c.k === 'asg') return asgText(r);
@@ -823,6 +836,7 @@ function rawVal(r, c) {
   return r[c.k] ?? '';
 }
 function shownVal(r, c) {
+  if (c.k === 'rep') return sameText(r);
   const v = rawVal(r, c);
   if (V8K[c.k]) return String(v8val(r, c.k, true) ?? '');
   if (c.k === 'wa') return r.wa ? r.wa.msg : ''; if (c.k === 'waAt') return r.wa && r.wa.at ? fDT(r.wa.at) : ''; if (c.k === 'edited') return editText(r); if (c.k === 'asg') return asgText(r);
@@ -858,6 +872,7 @@ function cellHtml(r, c) {
   const base = `class="c t-${t}${c.k === 'name' || fm.b ? ' bold' : ''}${fm.i ? ' ital' : ''}${fm.u ? ' und' : ''}${fm.a ? ' al-' + fm.a : ''}${fm.c ? ' tc-' + fm.c : ''}${c.k === 'followUp' && r.followUp && r.followUp < Date.now() ? ' over' : ''}" data-k="${esc(c.k)}" data-c="${c.letter || ''}"${ed ? '' : ' data-ro="1"'}${xs ? ` style="${xs}"` : ''}`;
   if (c.k === 'color') return `<td class="c cc" data-k="color" data-ro="1"><button class="cbtn" data-act="color" data-id="${r.id}" ${canEdit(r) && !isViewer() ? '' : 'disabled'} title="${esc(labelsOf(r.businessId)[r.color] || 'No colour')} — click to change"><i class="cd" ${r.color ? `style="--c:var(--c-${r.color})"` : ''}></i></button></td>`;
   if (c.k === 'sheet') { const s0 = SH(r.sheetId); return `<td ${base}>${s0 ? (canOpenSheet(s0) ? `<button class="shlink" data-act="rowsheet" data-id="${r.id}" title="Open this row in “${esc(s0.name)}”">${esc(s0.name)} <span aria-hidden="true">↗</span></button>` : `<span class="muted" title="You do not have access to this sheet">${esc(s0.name)}</span>`) : ''}</td>`; }
+  if (c.k === 'rep') { const L = sameNo(r), tx = sameText(r); return `<td class="c t-ro" data-k="rep" data-c="${c.letter || ''}" data-ro="1"${tx ? ` title="${esc(tx.split(' | ').join('\n'))}"` : ''}><div class="repc">${L.slice(0, 1).map(x => canOpenSheet(SH(x.sheetId)) ? `<button class="shlink" data-act="rowsheet" data-id="${x.id}" title="${esc('Same number ' + digits(r.phone) + ': ' + sameTx(x))}. Click to open that row">${esc((SH(x.sheetId) || {}).name || '')} · ${esc(x.name || 'no name')} <span aria-hidden="true">↗</span></button>` : `<span class="muted">${esc((SH(x.sheetId) || {}).name || 'Another lead')}</span>`).join('') || (tx ? `<span class="muted">${esc(tx)}</span>` : '')}${L.length > 1 ? `<button class="repb" data-act="reprows" data-id="${r.id}" title="Show all ${L.length + 1} rows with this number">+${L.length - 1}</button>` : ''}</div></td>`; }
   if (c.k === 'asg') { const a = r.asg; return `<td class="c t-ro ced" data-k="asg" data-ro="1" title="${esc(asgText(r))}"><div class="ed1">${a && a.by ? `<b>${esc(byName(a.by))}</b> · ${esc(shortT(a.at))}` : a ? `<b>${esc(a.how)}</b> · ${esc(shortT(a.at))}` : '<span class="muted">—</span>'}</div><div class="ed2">${a && a.by ? esc(a.how) : ''}</div></td>`; }
   if (c.k === 'edited') { const e = editInfo(r); return `<td class="c t-ro ced" data-k="edited" data-ro="1" title="${esc(editText(r))}"><div class="ed1">${e.eBy ? `<b>${esc(e.eBy)}</b> · ${esc(shortT(e.eAt))}` : '<span class="muted">—</span>'}</div><div class="ed2">${e.cBy ? `first: ${esc(e.cBy)} · ${esc(shortT(e.cAt))}` : ''}</div></td>`; }
   if (c.k === 'act') { const ph = rowPhone(r); return `<td class="c ca" data-k="act" data-ro="1"><div class="acts"><button class="abtn wa ${ph ? '' : 'off'}" data-act="chat" data-id="${r.id}" title="${ph ? 'WhatsApp ' + esc(ph) : 'No phone number in this row'}" aria-label="WhatsApp">${icl('wa')}</button><button class="abtn" data-act="meet" data-id="${r.id}" title="Meeting / calendar" aria-label="Meeting">${icl('cal')}</button>${R.tab !== 'master' && inMasterSh(SH(r.sheetId)) && canMaster(r.businessId) ? `<button class="abtn" data-act="gomaster" data-id="${r.id}" title="Show this row in the master sheet" aria-label="Show in master sheet">M</button>` : ''}${R.tab === 'master' && canOpenSheet(SH(r.sheetId)) ? `<button class="abtn" data-act="rowsheet" data-id="${r.id}" title="Go to this row in “${esc(SH(r.sheetId).name)}”" aria-label="Go to this row in its sheet">S</button>` : ''}<button class="abtn op" data-act="open" data-id="${r.id}" title="Open record" aria-label="Open record">Open</button></div></td>`; }
@@ -1066,7 +1081,7 @@ function patchFor(r, c, val) {
   if (c.k.startsWith('m:')) return { m: { [c.k.slice(2)]: val } };
   if (c.k.startsWith('d:') || c.k.startsWith('x:')) { const d = colDef(r, c); if (!d) return null; return { data: { [d.id]: val } }; }
   if (c.k === 'sheet') return { sheetId: val };
-  if (['wa', 'waAt', 'added', 'business', 'category', 'act', 'color', 'edited'].includes(c.k) || V8K[c.k]) return null;
+  if (['wa', 'waAt', 'added', 'business', 'category', 'act', 'color', 'edited', 'rep'].includes(c.k) || V8K[c.k]) return null;
   return { [c.k]: val === '' && ['followUp', 'closed', 'price', 'budget'].includes(c.k) ? null : val };
 }
 function mergeP(a, b) { if (!b) return a; const o = { ...a, ...b }; if (a.data || b.data) o.data = { ...(a.data || {}), ...(b.data || {}) }; if (a.m || b.m) o.m = { ...(a.m || {}), ...(b.m || {}) }; return o; }
@@ -2324,7 +2339,7 @@ const A = {
     const a = UI.anchor, ar = a && RW(UI.vrows[a.ri]);
     const sh = ms ? (ar ? SH(ar.sheetId) : sheetsOf(sc.bid)[0]) : SH(sc.sid); if (!sh) return toast('Add a sheet first');
     const m = canManage(sh.businessId), col = a && UI.dcols[a.ci], k = ms ? '' : col && col.k; UI.insSheet = sh.id;
-    const fixed = ['name', 'status', 'priority', 'owner', 'source', 'added', 'followUp', 'closed', 'color', 'act'];
+    const fixed = ['name', 'status', 'priority', 'owner', 'source', 'added', 'followUp', 'closed', 'color', 'act', 'rep', 'asg', 'edited'];
     let h = (ms ? `<div class="mh small muted">Adds to sheet: <b>${esc(sh.name)}</b></div>` : '') + `<div class="mh small muted">${a ? 'Selected: ' + esc(col ? col.letter + (a.ri + 1) + ' · ' + col.l : '') : 'Click a cell first to insert next to it'}</div>`;
     if (a && m) { const n = UI.rng ? (UI.rng.r2 - UI.rng.r1 + 1) * (UI.rng.c2 - UI.rng.c1 + 1) : 1, any = rangeCells().some(({ r, c }) => cvOf(r, c));
       h += `<div class="mh small muted">In ${n === 1 ? 'this cell only' : 'these ' + n + ' cells only'}</div>` + pi('cvmake', '▾ Dropdown here…', { t: 'select' }) + pi('cvmake', '✓ Yes / No here', { t: 'yesno' }) + pi('cvmake', '☰ Multi-select here…', { t: 'multi' }) + (any ? pi('cvedit', '✎ Edit / rename options…') + pi('cvclear', 'Remove dropdown from cell', {}, 'danger') : '') + '<hr>'; }
@@ -2449,7 +2464,7 @@ const A = {
       h += '<hr>' + pi('rencol', 'Rename column', { id: sc.sid, v: k }) + pi('quickcol', 'Insert column left', { id: sc.sid, at: k, side: 0 }) + pi('quickcol', 'Insert column right', { id: sc.sid, at: k, side: 1 }) + (ci > 0 ? pi('colmove', 'Move left  <span class="kb">Alt+←</span>', { v: k, d: -1 }) : '') + (ci < UI.dcols.length - 1 ? pi('colmove', 'Move right  <span class="kb">Alt+→</span>', { v: k, d: 1 }) : '') + pi('colswap', 'Swap with…', { v: k });
       if (k.startsWith('d:')) h += '<hr>' + pi('applydd', '▤ Use a dropdown from the library…', { id: sc.sid, v: k }) + pi('colhist', 'Column history…', { id: sc.sid, v: k });
       if (canManage(sc.bid)) h += pi('colperm', '🔒 Column permissions…', { id: sc.sid, v: k });
-      if (!['name', 'status', 'priority', 'owner', 'source', 'added', 'followUp', 'closed', 'color', 'act'].includes(k)) h += '<hr><div class="mh small muted">Make this column</div>' + pi('settype', 'Dropdown…', { id: sc.sid, v: k, t: 'select' }) + pi('settype', 'Multi-select…', { id: sc.sid, v: k, t: 'multi' }) + pi('settype', 'Yes / No', { id: sc.sid, v: k, t: 'yesno' }) + pi('settype', 'Checkbox', { id: sc.sid, v: k, t: 'check' }) + pi('settype', 'Number', { id: sc.sid, v: k, t: 'number' }) + pi('settype', 'Text', { id: sc.sid, v: k, t: 'text' });
+      if (!['name', 'status', 'priority', 'owner', 'source', 'added', 'followUp', 'closed', 'color', 'act', 'rep', 'asg', 'edited'].includes(k)) h += '<hr><div class="mh small muted">Make this column</div>' + pi('settype', 'Dropdown…', { id: sc.sid, v: k, t: 'select' }) + pi('settype', 'Multi-select…', { id: sc.sid, v: k, t: 'multi' }) + pi('settype', 'Yes / No', { id: sc.sid, v: k, t: 'yesno' }) + pi('settype', 'Checkbox', { id: sc.sid, v: k, t: 'check' }) + pi('settype', 'Number', { id: sc.sid, v: k, t: 'number' }) + pi('settype', 'Text', { id: sc.sid, v: k, t: 'text' });
       if (canManage(sc.bid)) h += '<hr>' + ((c.def || ['name', 'phone', 'email', 'notes', 'price', 'followUp', 'closed'].includes(k)) ? pi('colclear', 'Clear column (keep it empty)', { id: sc.sid, v: k }) : '') + (k !== 'name' && (c.def || c.built) ? pi('coldel', 'Delete column', { id: sc.sid, v: k }, 'danger') : '') + pi('bin', 'Deleted columns…', { id: sc.sid });
     }
     if (ddOptsOf(sc, c) && sc.bid && canManage(sc.bid)) h += '<hr>' + pi('ddoptdel', '🗑 Delete dropdown options…', { g, v: k }, 'danger');
@@ -4986,7 +5001,7 @@ A.spins = el => { closePop(); const sc = UI.scopes[UI.curScope]; if (!sc || sc.s
   const idx = UI.vrows.map((id, i) => UI.sel.has(id) ? i : -1).filter(i => i >= 0), up = el.dataset.v === 'up', ri = up ? Math.min(...idx) : Math.max(...idx), ids = UI.vrows, P = i => (RW(ids[i]) || {}).pos;
   const lo = up ? (ri > 0 ? P(ri - 1) : null) : P(ri), hi = up ? P(ri) : (ri + 1 < ids.length ? P(ri + 1) : null), pos = lo == null ? hi - 1 : hi == null ? lo + 1 : (lo + hi) / 2;
   run(async () => { let r = await addU({ sheetId: sc.sid, source: 'Manual' }); r = (await api('POST', '/rows/cells', { changes: [{ id: r.id, patch: { pos } }] })).rows[0] || r; putRow(r); softRender(); }, up ? 'Row inserted above' : 'Row inserted below'); };
-A.spclr = () => { closePop(); const rows = selRows().filter(r => canEdit(r)); const cols = (UI.dcols || []).filter(c => !['act', 'color', 'added', 'status', 'priority', 'owner', 'source', 'sheet', 'business', 'category', 'wa', 'waAt'].includes(c.k) && !V8K[c.k]);
+A.spclr = () => { closePop(); const rows = selRows().filter(r => canEdit(r)); const cols = (UI.dcols || []).filter(c => !['act', 'color', 'added', 'status', 'priority', 'owner', 'source', 'sheet', 'business', 'category', 'wa', 'waAt', 'rep'].includes(c.k) && !V8K[c.k]);
   const ch = []; rows.forEach(r => cols.forEach(c => ch.push({ r, c, val: '' }))); applyChanges(ch, `clear ${rows.length} rows`).then(n => toast(`Cleared ${rows.length} row${rows.length > 1 ? 's' : ''} (rows kept)`)); };
 
 // dropdown options of a column: a master dropdown column, or a sheet column of type dropdown / multi-select
@@ -5032,7 +5047,7 @@ A.colfilt = el => { if (el.closest && el.closest('.pop') && UI.cmAnchor) el = { 
   xfOptions(sc, c).forEach(o => { if (!cnt.has(o)) cnt.set(o, 0); });
   const vals = [...cnt.keys()].sort((a, b) => (a === '(Blanks)') - (b === '(Blanks)') || String(a).localeCompare(String(b), undefined, { numeric: true }));
   const on = v => !cur || cur.includes(v), shown = gfilter(sc).length;
-  const opts = xfOptions(sc, c), editable = !['added', 'sheet', 'category', 'business', 'wa', 'waAt', 'act', 'color'].includes(k) && !V8K[k] && !isViewer();
+  const opts = xfOptions(sc, c), editable = !['rep', 'added', 'sheet', 'category', 'business', 'wa', 'waAt', 'act', 'color'].includes(k) && !V8K[k] && !isViewer();
   const setter = editable ? `<div class="xfset"><div class="small muted">Set all <b>${shown}</b> shown row${shown === 1 ? '' : 's'} to</div><div class="row" style="gap:6px">${opts.length ? `<select class="sel sm" id="xfV">${opts.map(o => `<option>${esc(o)}</option>`).join('')}</select>` : `<input class="inp sm" id="xfV" placeholder="Type a value">`}<button class="btn sm" data-act="xfset" data-keep="1" data-g="${esc(g)}" data-v="${esc(k)}">Set</button></div></div>` : '';
   popMenu(el, `<div class="xf"><div class="xfh"><button class="mi" data-act="sortc" data-g="${esc(g)}" data-v="${esc(k)}" data-d="1">Sort A → Z</button><button class="mi" data-act="sortc" data-g="${esc(g)}" data-v="${esc(k)}" data-d="-1">Sort Z → A</button><button class="mi" data-act="frzto" data-v="${esc(k)}">Freeze up to this column</button>${frzN() ? '<button class="mi" data-act="frzoff">Unfreeze columns</button>' : ''}</div>
     <div class="xfb"><div class="mh small muted">Filter ${esc(c.l || '')}</div><input class="inp sm" id="xfQ" placeholder="Search values…" autocomplete="off">
