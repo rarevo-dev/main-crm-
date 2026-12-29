@@ -29,6 +29,10 @@ let ok = 0, bad = 0; const is = (n, c) => { if (c) ok++; else { bad++; console.l
   is('old deleted rows stay', db.trash.length === 9001); is('its log stays whole', db.trash[0].row.log.length === 9);
   let T = await A('GET', `/businesses/${biz.id}/trash`); is('total', T.total === 9001 && T.items.length === 2000);
   T = await A('GET', `/businesses/${biz.id}/trash?q=old 8999`); is('search finds an old one', T.found === 1 && T.items[0].name === 'Old 8999');
+  T = await A('GET', `/businesses/${biz.id}/trash?by=Admin&n=200&off=200`); is('filter and pages', T.items.length === 200 && T.found === 9001 && T.items[0].id !== 't0' && T.facets.by[0][1] === 9001);
+  T = await A('GET', `/businesses/${biz.id}/trash?by=nobody`); is('filter without a match', T.found === 0 && T.total === 9001);
+  db.trash.push({ id: 'n1', rid: 'n1', businessId: biz.id, sheetId: 'gone', at: 5, by: 'Q', row: { id: 'n1', sheetId: 'gone', businessId: biz.id, name: 'Lost', phone: '9123456780', data: {}, log: [] } }, { id: 'n2', rid: 'n2', businessId: biz.id, sheetId: 'gone', at: 4, by: 'Q', row: { id: 'n2', sheetId: 'gone', businessId: biz.id, name: 'Lost', phone: '919123456780', data: {}, log: [] } });
+  T = await A('GET', `/businesses/${biz.id}/trash?only=new&sheet=-`); is('numbers not in the CRM, each once', T.found === 1 && T.items[0].id === 'n1'); db.trash.splice(-2);
   await A('POST', '/trash/restore', { ids: ['t5'] }); is('restore an old one', db.rows.some(q => q.id === 'x5') && db.trash.length === 9000);
   // commissions
   const l = await A('POST', '/rows', { sheetId: sh.id, name: 'Client', phone: '9876543210' }), cv = await A('POST', '/convs', { rid: l.id, value: 10000, by: 's' }), id = cv.comm.id;

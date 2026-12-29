@@ -1523,7 +1523,14 @@
       const c = clone(r); c.id = uid(); c.log = []; c.updated = now(); c.added = now(); c.pos = (r.pos || 0) + 0.5; c.ref = '';
       db.rows.push(c); return c;
     });
-    on('GET', '/businesses/:id/trash', (u, p, b, q) => { manage(u, p.id); const s = String((q && q.get('q')) || '').trim().toLowerCase(), all = (db.trash || []).filter(t => t.businessId === p.id), L = s ? all.filter(t => [t.row.name, t.row.phone, t.row.email].join(' ').toLowerCase().includes(s)) : all; return { total: all.length, found: L.length, items: L.slice(0, 2000).map(t => ({ id: t.id, at: t.at, by: t.by, sheetId: t.sheetId, name: t.row.name, phone: t.row.phone, email: t.row.email, status: t.row.status })) }; });
+    on('GET', '/businesses/:id/trash', (u, p, b, q) => { manage(u, p.id); const g = k => String((q && q.get(k)) || '').trim(), s = g('q').toLowerCase(), all = (db.trash || []).filter(t => t.businessId === p.id), n = Math.min(2000, Math.max(1, +g('n') || 2000)), off = Math.max(0, +g('off') || 0);
+      const day = t => new Date(t.at + 198e5).toISOString().slice(0, 10), shOf = t => sheet(t.sheetId) ? t.sheetId : '-', F = { sheet: shOf, by: t => t.by || '', day };
+      const live = g('only') === 'new' ? new Set(db.rows.filter(r => r.businessId === p.id).map(r => ph10(r.phone)).filter(Boolean)) : null, seen = new Set();
+      const base = all.filter(t => { if (s && ![t.row.name, t.row.phone, t.row.email].join(' ').toLowerCase().includes(s)) return false; return true; });
+      // "numbers not in the CRM now": each number once, its newest deleted row
+      const pass = (t, skip) => Object.keys(F).every(k => k === skip || !g(k) || F[k](t) === g(k)), fresh = L => !live ? L : L.filter(t => { const d = ph10(t.row.phone); if (d.length < 7 || live.has(d) || seen.has(d)) return false; seen.add(d); return true; });
+      const facet = k => { const m = {}; base.forEach(t => { if (pass(t, k)) { const v = F[k](t); m[v] = (m[v] || 0) + 1; } }); return Object.entries(m).sort((a, c) => k === 'day' ? (a[0] < c[0] ? 1 : -1) : c[1] - a[1]).slice(0, 200); };
+      const L = fresh(base.filter(t => pass(t))); return { total: all.length, found: L.length, facets: { sheet: facet('sheet'), by: facet('by'), day: facet('day') }, items: L.slice(off, off + n).map(t => ({ id: t.id, at: t.at, by: t.by, sheetId: t.sheetId, name: t.row.name, phone: t.row.phone, email: t.row.email, status: t.row.status })) }; });
     on('POST', '/trash/restore', (u, p, b) => {
       // business admins restore anything; the person who deleted rows can undo their own deletion for 24 hours (sheet Undo)
       const ids = new Set(b.ids || []), rids = new Set(b.rowIds || []), list = (db.trash || []).filter(t => ids.has(t.id) || (t.rid && rids.has(t.rid)));
