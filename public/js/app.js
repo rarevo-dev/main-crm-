@@ -901,13 +901,18 @@ const lockToast = td => { const tr = td.closest('tr[data-rid]'), w = tr && lockW
 /* phones and tablets: one tap on a cell opens a large box to type in */
 let lastPT = ''; document.addEventListener('pointerdown', e => { lastPT = e.pointerType; }, true);
 const byTouch = () => lastPT === 'touch' || (window.matchMedia && matchMedia('(pointer:coarse)').matches);
-function touchEdit(td) {
+const isTelCol = (r, c) => c.k === 'phone' || (c.k.startsWith('d:') && ((((SH(r.sheetId) || {}).master || {}).map || {})[c.k.slice(2)] === 'phone' || /phone|mobile|whats ?app|^numbers?$|contact (no|number)/i.test(String(c.l || '').trim())));
+const telHref = v2 => { const d = String(v2 ?? '').replace(/\D/g, ''); return d.length < 7 ? '' : 'tel:+' + (d.length === 10 ? '91' + d : d.length === 11 && d[0] === '0' ? '91' + d.slice(1) : d); };
+function touchEdit(td, why) {
   const r = RW(td.parentElement.dataset.rid), c = UI.cols[td.dataset.k]; if (!r || !c) return; const t = cellType(c), raw = rawVal(r, c); UI.tE = { rid: r.id, k: c.k };
   const f = t === 'datetime' ? `<input class="inp big" id="teV" type="datetime-local" value="${inDT(raw)}">` : t === 'date' ? `<input class="inp big" id="teV" type="date" value="${esc(c.k === 'closed' ? inD(raw) : raw)}">` : t === 'number' ? `<input class="inp big" id="teV" type="text" inputmode="decimal" value="${esc(raw ?? '')}">` : `<textarea class="inp big" id="teV" rows="${Math.min(9, Math.max(2, Math.ceil(String(raw ?? '').length / 34) + 1))}" ${/phone|number|mobile/i.test(c.l || '') && String(raw || '').length < 20 ? 'inputmode="tel"' : ''}>${esc(raw ?? '')}</textarea>`;
   const at = (d, hh) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(hh, 0, 0, 0); return x.getTime(); };
   const quick = t !== 'datetime' ? '' : `<div class="row" style="margin-top:10px;gap:8px">${[['In 1 hour', q15(Date.now() + 36e5)], ['Today 6 pm', at(0, 18)], ['Tomorrow 10 am', at(1, 10)], ['In 3 days', at(3, 10)], ['Next week', at(7, 10)]].filter(q => q[1] > Date.now()).map(([l, ms]) => `<button class="btn" data-act="tequick" data-v="${ms}">${l}</button>`).join('')}</div>`;
-  modal(c.l || 'Edit', `<label class="f">${esc(r.name || rowPhone(r) || 'Lead')}${f}</label>${quick}`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="tesave">Save</button>`, { nofocus: true, nodraft: true });
-  const el = $('#teV'); el.focus(); if (el.tagName === 'TEXTAREA') el.setSelectionRange(el.value.length, el.value.length);   // at once, so the phone opens its keyboard
+  const tel = isTelCol(r, c);
+  modal(c.l || 'Edit', `<label class="f">${esc(r.name || rowPhone(r) || 'Lead')}${f}</label>${quick}${why ? `<p class="hint" style="color:var(--red)">${esc(why)}</p>` : ''}`, `<button class="btn" data-act="close">${why ? 'Close' : 'Cancel'}</button>${tel ? `<a class="btn telb" id="teCall">${API_.phone}Call</a>` : ''}${why ? '' : '<button class="btn pri" data-act="tesave">Save</button>'}`, { nofocus: true, nodraft: true });
+  const el = $('#teV'), call = $('#teCall'); if (call) { const set = () => { const h = telHref(el.value); call.hidden = !h; if (h) call.href = h; }; set(); el.addEventListener('input', set); }
+  if (why) { el.readOnly = true; return; } if (tel && raw) return;   // a number that is there: Call first, the keyboard opens when the number is tapped
+  el.focus(); if (el.tagName === 'TEXTAREA') el.setSelectionRange(el.value.length, el.value.length);   // at once, so the phone opens its keyboard
 }
 function cellHtml(r, c) {
   const t = cellType(c), ed = canEdit(r) && t !== 'ro' && colEditable(r, c.k), ddc = DDC(r, c);
@@ -2579,7 +2584,7 @@ document.addEventListener('click', e => {
   const ctd = e.target.closest('.gs td.c');
   if (ctd && !e.target.closest('button,input:not(.ed),a,select,textarea')) {
     if (ctd.classList.contains('editing')) return;
-    if (ctd.dataset.lock && (byTouch() || e.target.closest('.chip2'))) { lockToast(ctd); return; }
+    if (ctd.dataset.lock && (byTouch() || e.target.closest('.chip2'))) { const r = RW(ctd.parentElement.dataset.rid), c = UI.cols[ctd.dataset.k]; if (byTouch() && r && c && isTelCol(r, c) && telHref(rawVal(r, c))) touchEdit(ctd, lockWhy(r, c)); else lockToast(ctd); return; }
     if ((e.target.closest('.chip2') || ctd.classList.contains('t-multi') || ctd.classList.contains('cv')) && !ctd.dataset.ro && !e.shiftKey) startEdit(ctd);
     else if (byTouch() && !ctd.dataset.ro && !UI.editing) { const c = UI.cols[ctd.dataset.k], t = c ? cellType(c) : 'ro'; if (['text', 'long', 'number', 'date', 'datetime'].includes(t)) touchEdit(ctd); else if (t !== 'ro' && t !== 'check') startEdit(ctd); }
     return;

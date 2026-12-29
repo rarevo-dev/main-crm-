@@ -1986,3 +1986,4 @@ td.c .repc{display:flex;align-items:center;gap:4px;min-width:0}td.c .repc .shlin
 .inp.big{width:100%;height:auto;min-height:46px;font-size:16px;line-height:1.45;padding:10px 12px;margin-top:6px}textarea.inp.big{resize:vertical}
 @media(pointer:coarse){#box:has(#teV) footer .btn{height:44px;padding:0 18px;font-size:15px}#box:has(#teV) .row .btn{height:38px}}
 @media(max-width:820px){#newb{bottom:auto;top:62px;width:max-content;max-width:calc(100vw - 24px)}}
+.telb{background:var(--green);border-color:var(--green);color:#fff;text-decoration:none}.telb:hover{background:#15803d;color:#fff}.telb svg{width:17px;height:17px}.telb[hidden]{display:none}
