@@ -186,8 +186,18 @@
     const sheetPerm = (u, sh) => { const p = sheetPerm0(u, sh); return isViewer(u) && p === 'edit' ? 'view' : p; };
     // master sheet "Can view" (team members / viewers): every row that is in the master sheet, view only
     // master sheet access: view = sees every row there; edit = also edits every row there and adds dropdown options (never deletes, never changes access or settings)
-    const masterEdit = (u, bid) => { const x = biz(bid); return !!(x && u && u.role === 'staff' && u.businessId === bid && x.masterAccess && (x.masterAccess.edit || []).includes(u.id)); };
-    const masterView = (u, bid) => { const x = biz(bid); return !!(x && x.masterAccess && (x.masterAccess.view || []).includes(u.id)) || masterEdit(u, bid); };
+    const inMA = (x, k, id) => !!(x && x.masterAccess && (x.masterAccess[k] || []).includes(id));
+    const masterEdit = (u, bid) => { const x = biz(bid); return !!(x && u && u.role === 'staff' && u.businessId === bid && inMA(x, 'edit', u.id) && !inMA(x, 'none', u.id)); };
+    const masterView = (u, bid) => { const x = biz(bid); return (inMA(x, 'view', u.id) && !inMA(x, 'none', u.id)) || masterEdit(u, bid); };
+    // master sheet for one person: none / view / edit. While team members see only their own leads, everybody may open it for the own
+    // leads, unless the admin chose No access (list none) or View (list ro = read-only)
+    function masterLevel(x, t) { if (['owner', 'manager', 'super'].includes(t.role)) return 'edit'; if (inMA(x, 'none', t.id)) return 'none'; if (t.role === 'staff' && x.staffAll !== true) return inMA(x, 'ro', t.id) ? 'view' : 'edit'; return t.role === 'staff' && inMA(x, 'edit', t.id) ? 'edit' : inMA(x, 'edit', t.id) || inMA(x, 'view', t.id) ? 'view' : 'none'; }
+    function setMaster(x, t, lvl) {
+      const m = x.masterAccess = x.masterAccess || {}, was = masterLevel(x, t); if (!['none', 'view', 'edit'].includes(lvl) || lvl === was || !['staff', 'viewer'].includes(t.role)) return false;
+      for (const k of ['view', 'edit', 'none', 'ro']) m[k] = (m[k] || []).filter(i => i !== t.id);
+      if (lvl === 'none') m.none.push(t.id); else if (lvl === 'view' || t.role === 'viewer') { m.view.push(t.id); if (t.role === 'staff') m.ro.push(t.id); } else m[x.staffAll === true ? 'edit' : 'view'].push(t.id);   // "own leads only": Edit means the own leads, never all rows
+      return true;
+    }
     const inMasterR = r => { const sh = sheet(r.sheetId); return !sh || !sh.master || sh.master.on !== false; };
     // team members see and change only the leads assigned to them, whatever sheet or master access they have.
     // The admin can open this up per business (Permissions & access → Team members see: all leads in their sheets).
@@ -635,7 +645,7 @@
       need(!(t.role === 'super' && db.users.filter(x => x.role === 'super').length < 2), 400, 'Keep at least one system admin');
       db.users = db.users.filter(x => x.id !== t.id);
       db.rows.forEach(r => { if (r.owner === t.id) { r.owner = ''; syncBack(r, ['owner']); } });
-      db.businesses.forEach(b => { if (b.assign) b.assign.pool = (b.assign.pool || []).filter(x => x !== t.id); if (b.masterAccess) b.masterAccess.view = (b.masterAccess.view || []).filter(x => x !== t.id); b.masterAccess.edit = (b.masterAccess.edit || []).filter(x => x !== t.id); });
+      db.businesses.forEach(b => { if (b.assign) b.assign.pool = (b.assign.pool || []).filter(x => x !== t.id); if (b.masterAccess) b.masterAccess.view = (b.masterAccess.view || []).filter(x => x !== t.id); b.masterAccess.edit = (b.masterAccess.edit || []).filter(x => x !== t.id); ['none', 'ro'].forEach(k => { if (b.masterAccess[k]) b.masterAccess[k] = b.masterAccess[k].filter(x => x !== t.id); }); });
       db.sheets.forEach(s => { s.access.view = s.access.view.filter(x => x !== t.id); s.access.edit = s.access.edit.filter(x => x !== t.id); });
       db.requests = db.requests.filter(q => q.userId !== t.id);
       return { ok: true };
@@ -851,7 +861,8 @@
       sh.access = { view, edit }; return sh;
     });
     on('PUT', '/businesses/:id/master-access', (u, p, b) => {
-      const x = manage(u, p.id); const isStaff = id => (db.users.find(t => t.id === id) || {}).role === 'staff', ed = [...new Set((b.edit || []).filter(id => bizMember(x.id, id) && isStaff(id)))]; b.view = [...(b.view || []), ...(b.edit || []).filter(id => !ed.includes(id))]; x.masterAccess = { view: [...new Set((b.view || []).filter(id => bizMember(x.id, id) && !ed.includes(id)))], edit: ed }; return pubBiz(x);
+      const x = manage(u, p.id); if (b.levels && typeof b.levels === 'object') { for (const id in b.levels) { const t = userById(id); if (t && t.businessId === x.id) setMaster(x, t, b.levels[id]); } return pubBiz(x); }
+      const isStaff = id => (db.users.find(t => t.id === id) || {}).role === 'staff', ed = [...new Set((b.edit || []).filter(id => bizMember(x.id, id) && isStaff(id)))]; b.view = [...(b.view || []), ...(b.edit || []).filter(id => !ed.includes(id))]; { const vw = [...new Set((b.view || []).filter(id => bizMember(x.id, id) && !ed.includes(id)))], old = x.masterAccess || {}, given = new Set([...vw, ...ed]); x.masterAccess = { view: vw, edit: ed, none: (old.none || []).filter(i => !given.has(i)), ro: (old.ro || []).filter(i => vw.includes(i)) }; } return pubBiz(x);
     });
     on('POST', '/requests', (u, p, b) => {
       const x = see(u, b.businessId); const target = b.sheetId === 'master' ? 'master' : (sheet(b.sheetId) && sheet(b.sheetId).businessId === x.id ? b.sheetId : null);
@@ -867,7 +878,7 @@
       q.status = b.status === 'approved' ? 'approved' : 'denied'; q.decidedBy = u.name; q.decidedAt = now();
       const level = b.level === 'edit' ? 'edit' : b.level === 'view' ? 'view' : q.level;
       if (q.status === 'approved') {
-        if (q.sheetId === 'master') { const x = biz(q.businessId), k = level === 'edit' && (db.users.find(t => t.id === q.userId) || {}).role === 'staff' ? 'edit' : 'view'; x.masterAccess.edit = (x.masterAccess.edit || []).filter(i => i !== q.userId); x.masterAccess.view = (x.masterAccess.view || []).filter(i => i !== q.userId); x.masterAccess[k].push(q.userId); }
+        if (q.sheetId === 'master') { const x = biz(q.businessId), k = level === 'edit' && (db.users.find(t => t.id === q.userId) || {}).role === 'staff' ? 'edit' : 'view'; x.masterAccess.edit = (x.masterAccess.edit || []).filter(i => i !== q.userId); x.masterAccess.view = (x.masterAccess.view || []).filter(i => i !== q.userId); x.masterAccess[k].push(q.userId); ['none', 'ro'].forEach(z => { x.masterAccess[z] = (x.masterAccess[z] || []).filter(i => i !== q.userId); }); }
         else { const sh = sheet(q.sheetId); if (sh) { sh.access.view = sh.access.view.filter(i => i !== q.userId); sh.access.edit = sh.access.edit.filter(i => i !== q.userId); sh.access[level === 'edit' ? 'edit' : 'view'].push(q.userId); } }
       }
       return { request: q, sheet: q.sheetId !== 'master' ? sheet(q.sheetId) : null, business: pubBiz(biz(q.businessId)) };
@@ -1213,7 +1224,7 @@
     on('POST', '/rows/cells', (u, p, b) => {
       const out = [];
       deniedCount = 0; let blocked = 0; const m = new Map();
-      for (const ch of (b.changes || []).slice(0, 20000)) { const r = row(ch.id); if (!r) continue; if (!canRow(u, r) || !can(u, r.businessId, 'lead.edit') || (b.via === 'master' && !canWork(u, r.businessId) && !masterEdit(u, r.businessId) && !(ownOnly(u, r.businessId) && r.owner === u.id))) { blocked++; continue; } patchRow(r, ch.patch || {}, u); if (!m.has(r.sheetId)) m.set(r.sheetId, colMask(u, sheet(r.sheetId)).hide); out.push(maskRow(r, m.get(r.sheetId))); }
+      for (const ch of (b.changes || []).slice(0, 20000)) { const r = row(ch.id); if (!r) continue; if (!canRow(u, r) || !can(u, r.businessId, 'lead.edit') || (b.via === 'master' && !canWork(u, r.businessId) && !masterEdit(u, r.businessId) && !(ownOnly(u, r.businessId) && r.owner === u.id && masterLevel(biz(r.businessId), u) === 'edit'))) { blocked++; continue; } patchRow(r, ch.patch || {}, u); if (!m.has(r.sheetId)) m.set(r.sheetId, colMask(u, sheet(r.sheetId)).hide); out.push(maskRow(r, m.get(r.sheetId))); }
       return { rows: out, denied: deniedCount + blocked };
     });
 
@@ -1853,7 +1864,7 @@
     // one screen for one employee: action permissions + sheet access + column access (hidden / view / edit)
     on('PUT', '/businesses/:id/employee-access', (u, p, b) => {
       const x = manage(u, p.id), t = userById(b.uid); need(t && t.businessId === x.id && ['manager', 'staff', 'viewer'].includes(t.role), 400, 'Choose a team member of this business');
-      const ro = t.role === 'viewer', ch = [];
+      const ro = t.role === 'viewer', ch = []; if (b.master !== undefined && setMaster(x, t, b.master)) ch.push('master sheet → ' + b.master);
       if (b.perms && typeof b.perms === 'object') {
         x.perms = x.perms || { role: {}, user: {} }; x.perms.user = x.perms.user || {}; const o = {};
         for (const k of ACT_KEYS) { const v = b.perms[k]; if (v === true || v === false) o[k] = ro && WRITE_ACT(k) ? false : v; }
