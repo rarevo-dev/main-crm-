@@ -264,7 +264,7 @@
       const o = clone(b);
       if (o.rarevo) { o.rarevo.keyHint = hint(o.rarevo.key); delete o.rarevo.key; delete o.rarevo.password; }
       if (o.meta) { o.meta.tokenHint = hint(o.meta.token); delete o.meta.token; }
-      o.contactCount = (db.contacts[b.id] || []).length;
+      delete o.waGone; o.contactCount = (db.contacts[b.id] || []).length;
       o.summary = db.summaries[b.id] || null;
       return o;
     };
@@ -415,21 +415,20 @@
     }
     const emptyV = v => v == null || v === '' || (Array.isArray(v) && !v.length);
     // which keys of a patch this person may not change (column permissions + required columns)
-    // Settings → Admin options → Team members can: "Update only" (default). A team member updates comments, status, priority,
-    // follow-ups, category and so on, but cannot empty a filled field, and cannot change who the lead is (name, phone, email,
-    // source, dates, POC columns) once it is filled in. Empty fields can be filled.
-    const updateOnly = (u, bid) => { const x = biz(bid); return !!u && u.role === 'staff' && !!x && x.staffFull !== true; };
+    // What a team member may change on a lead (Settings → Admin options, or per person in Permissions & access): empty fields can always be
+    // filled; changing who the lead is (name, phone, email, source, dates) needs lead.who; emptying a filled field needs lead.clear.
+    // Deleting a lead is only for the business admin.
     const WHO_KEYS = ['name', 'phone', 'email', 'source', 'added'];
     const WHO_COL = /phone|mobile|whats ?app|^number|assignee|\bpoc\b|^(full |lead |customer |client )?name$|^(lead |enquiry )?date( added)?$/i;
     function protectedKeys(r, p, u) {
-      if (!updateOnly(u, r.businessId)) return [];
+      if (!u || u.role !== 'staff' || !biz(r.businessId)) return []; const who = can(u, r.businessId, 'lead.who'), clr = can(u, r.businessId, 'lead.clear'), asg = can(u, r.businessId, 'lead.assign');
       const out = [], sh = sheet(r.sheetId), map = (sh && sh.master && sh.master.map) || {}, dc = (mcols(r.businessId).find(c => c.fx === 'date') || {}).id, same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
-      const bad = (cur, val, who) => !emptyV(cur) && !same(cur, val) && (who || emptyV(val));
+      const bad = (cur, val, w) => !emptyV(cur) && !same(cur, val) && ((w && !who) || (emptyV(val) && !clr));
       for (const k of Object.keys(p)) {
-        if (k === 'data' && p.data && typeof p.data === 'object') { for (const c in p.data) { const col = sh && (sh.columns || []).find(x => x.id === c), t = map[c]; if (bad((r.data || {})[c], p.data[c], WHO_KEYS.includes(t) || t === 'owner' || (dc && t === 'm:' + dc) || (col && WHO_COL.test(String(col.name).trim())))) out.push('d:' + c); } }
+        if (k === 'data' && p.data && typeof p.data === 'object') { for (const c in p.data) { const col = sh && (sh.columns || []).find(x => x.id === c), t = map[c]; if ((t === 'owner' && !asg && !same((r.data || {})[c], p.data[c]) && !emptyV((r.data || {})[c])) || bad((r.data || {})[c], p.data[c], WHO_KEYS.includes(t) || t === 'owner' || (dc && t === 'm:' + dc) || (col && WHO_COL.test(String(col.name).trim())))) out.push('d:' + c); } }
         else if (k === 'm' && p.m && typeof p.m === 'object') { for (const id in p.m) if (bad((r.m || {})[id], p.m[id], id === dc)) out.push('m:' + id); }
-        else if (k === 'sheetId') { if (p.sheetId !== r.sheetId) out.push(k); }
-        else if (k === 'added') { if (r.added && parseTime(p.added) !== r.added) out.push(k); }
+        else if (k === 'sheetId') { if (p.sheetId !== r.sheetId && !(who && clr)) out.push(k); }
+        else if (k === 'added') { if (r.added && parseTime(p.added) !== r.added && (!who || (!parseTime(p.added) && !clr))) out.push(k); }
         else if (WHO_KEYS.includes(k) || ['notes', 'price', 'budget', 'closed'].includes(k)) { if (bad(r[k], p[k], WHO_KEYS.includes(k))) out.push(k); }
       }
       return out;
@@ -718,7 +717,7 @@
       if (b.work && typeof b.work === 'object') { const n = (v, lo, hi, df) => { v = Number(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : df; }; const c = workCfg(x); x.work = { newH: n(b.work.newH, 0.25, 72, c.newH), idleH: n(b.work.idleH, 0.5, 12, c.idleH), targetAll: n(b.work.targetAll, 0, 1000, c.targetAll), fuTarget: n(b.work.fuTarget, 0, 1000, c.fuTarget) }; }
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
       if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
-      if (canManage(u, x.id)) for (const k of ['staffAll', 'staffSheets', 'staffFull', 'waMonthly', 'repMark', 'repColor', 'repCopy', 'repCol']) if (typeof b[k] === 'boolean') x[k] = b[k];   // Settings → Admin options
+      if (canManage(u, x.id)) for (const k of ['staffAll', 'staffSheets', 'staffFull', 'waMonthly', 'repMark', 'repColor', 'repCopy', 'repCol']) { if (typeof b[k] === 'boolean') x[k] = b[k]; else if (k === 'staffFull' && b[k] === 'edit') delete x.staffFull; }   // Settings → Admin options
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
       return pubBiz(x);
     });
@@ -984,7 +983,7 @@
       for (const c of list) {
         try {
           const d = ph10(c.number); if (!d) { failed.push({ c, err: 'No phone number' }); continue; }
-          let ex = byPhone.get(d);
+          let ex = byPhone.get(d); if (!ex && b.waGone && b.waGone[d] && (c.lastAt || 0) <= b.waGone[d]) continue;   // deleted by the admin
           if (!ex && dm.match.includes('phone')) ex = db.rows.find(r => r.businessId === b.id && !r.deleted && inMasterR(r) && ph10(r.phone) === d) || db.rows.find(r => r.businessId === b.id && ph10(r.phone) === d) || null;
           const wa = { msg: c.lastMessage || '', at: c.lastAt || null, auto: c.automation || c.flow || c.automationName || '' };
           // same phone number already saved in another sheet of the master (an earlier month, the master, an upload): add it here marked Duplicate
@@ -1463,6 +1462,7 @@
       const toRemove = mode === 'replace' ? existing.filter(r => !used.has(r.id)) : [];
       const summary = { add: toAdd, update: toUpd, remove: toRemove.length, skip: mode === 'add' ? plan.length - toAdd : 0, total: items.length };
       if (b.preview) return { summary };
+      need(!(sh.source === 'whatsapp' && toRemove.length) || u.id === 'system' || canManage(u, sh.businessId), 403, 'WhatsApp leads stay until the business admin deletes them');
       snapshot(sh, (b.file ? b.file + ' · ' : '') + mode);
       // columns in Excel order
       const colNames = heads.filter(h => h.target === 'column').map(h => h.name);
@@ -1497,13 +1497,15 @@
           const r = makeRow(sh, { ...it, data: toData(it), fmt: toFmt(it) }, u, { pos: mode === 'replace' ? pos : ++maxPos }); db.rows.push(r); added++;
         }
       }
-      if (toRemove.length) { const rm = new Set(toRemove.map(r => r.id)); db.rows = db.rows.filter(r => !rm.has(r.id)); }
+      if (toRemove.length) { if (u.id === 'system') { const rm = new Set(toRemove.map(r => r.id)); db.rows = db.rows.filter(r => !rm.has(r.id)); } else trashRows(toRemove, u); }   // by a person: they go to Deleted rows
       sh.updated = now(); sh.lastImport = { at: now(), mode, added, updated, removed: toRemove.length, file: b.file || '' };
       return { summary: { ...summary, added, updated }, sheet: sh, rows: db.rows.filter(r => r.sheetId === sh.id) };
     }
     on('POST', '/sheets/:id/undo-import', (u, p) => {
       const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); work(u, sh.businessId); const snap = (db.snaps || {})[sh.id]; need(snap, 400, 'Nothing to undo');
-      db.rows = db.rows.filter(r => r.sheetId !== sh.id).concat(snap.rows);
+      const back = new Set(snap.rows.map(r => r.id)), now2 = db.rows.filter(r => r.sheetId === sh.id && !back.has(r.id)), stay = now2.filter(r => String(r.ref || '').startsWith('wa:')), out = now2.filter(r => !stay.includes(r));
+      if (out.length) trashRows(out, u);   // rows that came in by that import; WhatsApp leads that arrived meanwhile stay
+      db.trash = (db.trash || []).filter(t => !back.has(t.rid)); db.rows = db.rows.filter(r => r.sheetId !== sh.id && !back.has(r.id)).concat(snap.rows, stay);
       Object.assign(sh, snap.sheet); delete sh.undo; delete db.snaps[sh.id]; sh.updated = now();
       return { sheet: sh, rows: db.rows.filter(r => r.sheetId === sh.id) };
     });
@@ -1511,7 +1513,8 @@
       const sh = sheet(p.id); need(sh, 404, 'Sheet not found'); work(u, sh.businessId);
       const junk = db.rows.filter(r => r.sheetId === sh.id && isJunk(r));
       if (b.preview) return { count: junk.length, sample: junk.slice(0, 8).map(r => r.name) };
-      if (junk.length) { snapshot(sh, 'remove junk rows'); const rm = new Set(junk.map(r => r.id)); db.rows = db.rows.filter(r => !rm.has(r.id)); }
+      need(sh.source !== 'whatsapp' || !junk.length || canManage(u, sh.businessId), 403, 'WhatsApp leads stay until the business admin deletes them');
+      if (junk.length) { snapshot(sh, 'remove junk rows'); trashRows(junk, u); }
       return { removed: junk.length, sheet: sh };
     });
 
@@ -1533,6 +1536,8 @@
       db.trash = db.trash || []; const at = now(), del = new Set(list.map(r => r.id));
       list.forEach(r => { const c = clone(r); db.trash.unshift({ id: uid(), rid: r.id, businessId: r.businessId, sheetId: r.sheetId, row: c, at, by: u.name, byId: u.id }); });
       db.rows = db.rows.filter(r => !del.has(r.id));
+      // a WhatsApp lead the admin deleted stays deleted: the sync adds this number again only when the person writes again
+      list.forEach(r => { const x = biz(r.businessId); if (x && String(r.ref || '').startsWith('wa:')) (x.waGone = x.waGone || {})[r.ref.slice(3)] = at; });
       // deleted rows are kept until an admin presses “Delete forever”: no time limit, no number limit
     }
     const canDel = (u, r) => canManage(u, r.businessId);   // only the business admin (or RAREVO admin) deletes records
@@ -1556,7 +1561,7 @@
       list.forEach(t => { if (!(t.byId === u.id && t.at > now() - DAY && canSeeBiz(u, t.businessId))) manage(u, t.businessId); });
       list.forEach(t => ids.add(t.id));
       const out = [];
-      for (const t of list) { const r = t.row; if (!sheet(r.sheetId)) { const first = db.sheets.find(s => s.businessId === r.businessId); if (!first) continue; r.sheetId = first.id; } if (!row(r.id)) { log(r, u, 'Restored from deleted rows'); db.rows.push(r); out.push(r); } }
+      for (const t of list) { const r = t.row; if (!sheet(r.sheetId)) { const first = db.sheets.find(s => s.businessId === r.businessId); if (!first) continue; r.sheetId = first.id; } if (!row(r.id)) { log(r, u, 'Restored from deleted rows'); db.rows.push(r); out.push(r); { const x = biz(r.businessId); if (x && x.waGone && String(r.ref || '').startsWith('wa:')) delete x.waGone[r.ref.slice(3)]; } } }
       db.trash = db.trash.filter(t => !ids.has(t.id)); return { rows: out };
     });
     on('POST', '/trash/purge', (u, p, b) => { need(!isViewer(u) && (isSuper(u) || u.role === 'owner'), 403, 'Only an admin can permanently remove deleted rows'); const ids = new Set(b.ids || []); need(ids.size, 400, 'Choose the rows to remove'); need((db.trash || []).some(t => ids.has(t.id)), 404, 'Rows not found'); (db.trash || []).filter(t => ids.has(t.id)).forEach(t => manage(u, t.businessId)); db.trash = (db.trash || []).filter(t => !ids.has(t.id)); return { ok: true }; });
@@ -1730,7 +1735,7 @@
        ===================================================================================== */
     // action permissions: [key, label, group, default for manager, team member, viewer]
     const ACTIONS = [
-      ['lead.add', 'Add leads', 'Leads', 1, 1, 0], ['lead.edit', 'Edit leads', 'Leads', 1, 1, 0], ['lead.bulk', 'Bulk update', 'Leads', 1, 0, 0],
+      ['lead.add', 'Add leads', 'Leads', 1, 1, 0], ['lead.edit', 'Edit leads', 'Leads', 1, 1, 0], ['lead.who', 'Change filled name, phone, email and date', 'Leads', 1, 1, 0], ['lead.clear', 'Clear filled cells', 'Leads', 1, 0, 0], ['lead.bulk', 'Bulk update', 'Leads', 1, 0, 0],
       ['lead.assign', 'Assign / reassign leads', 'Leads', 1, 0, 0], ['lead.import', 'Import Excel / CSV', 'Leads', 1, 0, 0], ['lead.export', 'Export', 'Leads', 1, 1, 0],
       ['appt.create', 'Arrange appointments', 'Appointments', 1, 1, 0], ['appt.edit', 'Edit appointments & outcomes', 'Appointments', 1, 1, 0], ['appt.changeBy', 'Change “Appointed by”', 'Appointments', 1, 0, 0],
       ['conv.create', 'Mark converted', 'Conversions', 1, 1, 0], ['conv.changeBy', 'Change “Converted by”', 'Conversions', 1, 0, 0], ['conv.reverse', 'Reverse a conversion', 'Conversions', 0, 0, 0],
@@ -1754,6 +1759,9 @@
       if (uo === true || uo === false) return uo;
       if (LEGACY[key] && u.perms && typeof u.perms === 'object' && !Array.isArray(u.perms) && LEGACY[key] in u.perms) return !!u.perms[LEGACY[key]];
       const rd = ((P.role || {})[u.role] || {})[key]; if (rd === true || rd === false) return rd;
+      // not set for this person or role: Settings → Admin options → Team members can (not set = edit without clearing, false = update only, true = everything)
+      if (u.role === 'staff' && key === 'lead.who') return b.staffFull !== false;
+      if (u.role === 'staff' && key === 'lead.clear') return b.staffFull === true;
       const a = ACTIONS.find(x => x[0] === key); if (!a) return false;
       return !!a[{ manager: 3, staff: 4, viewer: 5 }[u.role]];
     }
@@ -2058,9 +2066,9 @@
     function workHit(u, r, p, st0) {
       if (!u || u.id === 'system' || !r || !r.businessId || !biz(r.businessId)) return; rollover();
       const t = now(), w = workRec(r.businessId, u.id, t); w.last = t; w.upd++; if (!w.leads.includes(r.id) && w.leads.length < 3000) w.leads.push(r.id);
-      if (!r.touch && (!r.owner || r.owner === u.id) && !(Object.keys(p || {}).length === 1 && p.owner !== undefined)) { r.touch = { at: t, by: u.id }; w.contacted++; }
-      if (p && p.fuDone) w.fuDone++; if (p && p.note) w.notes++;
-      if (r.status !== st0) { if (r.status === 'Won') w.won++; else if (r.status === 'Lost') w.lost++; }
+      if (!r.touch && (!r.owner || r.owner === u.id) && !(Object.keys(p || {}).length === 1 && p.owner !== undefined)) { r.touch = { at: t, by: u.id }; w.contacted++; (w.cIds = w.cIds || []).push(r.id); }
+      if (p && p.fuDone) { w.fuDone++; (w.fIds = w.fIds || []).push(r.id); } if (p && p.note) w.notes++;
+      if (r.status !== st0) { if (r.status === 'Won') { w.won++; (w.wIds = w.wIds || []).push(r.id); } else if (r.status === 'Lost') { w.lost++; (w.lIds = w.lIds || []).push(r.id); } }
     }
     on('GET', '/businesses/:id/work', (u, p, b, q) => {
       see(u, p.id); rollover(); const x = biz(p.id), cfg = workCfg(x), td = dayKey(now());
@@ -2070,6 +2078,9 @@
       const people = workMembers(p.id).filter(t => all || t.id === u.id).map(t => { const w = W[t.id] || {}, mine = rows.filter(r => r.owner === t.id);
         return { id: t.id, name: t.name, role: t.role, first: w.first || null, last: w.last || null, upd: w.upd || 0, worked: (w.leads || []).length, contacted: w.contacted || 0, fuDone: w.fuDone || 0, won: w.won || 0, lost: w.lost || 0, notes: w.notes || 0,
           assigned: mine.filter(r => { const a = (r.asg && r.asg.at) || r.added || 0; return a >= ds && a < de; }).length,
+          ids: { assigned: mine.filter(r => { const a = (r.asg && r.asg.at) || r.added || 0; return a >= ds && a < de; }).map(r => r.id), worked: (w.leads || []).slice(0, 3000),
+            contacted: [...new Set([...(w.cIds || []), ...rows.filter(r => r.touch && r.touch.by === t.id && r.touch.at >= ds && r.touch.at < de).map(r => r.id)])], fuDone: [...new Set([...(w.fIds || []), ...rows.filter(r => r.fuDone >= ds && r.fuDone < de && r.fuDoneBy === t.name).map(r => r.id)])],
+            won: w.won ? [...new Set([...(w.wIds || []), ...rows.filter(r => r.status === 'Won' && r.closed >= ds && r.closed < de && (r.owner === t.id || r.eBy === t.name)).map(r => r.id)])] : [], lost: w.lost ? [...new Set([...(w.lIds || []), ...rows.filter(r => r.status === 'Lost' && r.closed >= ds && r.closed < de && (r.owner === t.id || r.eBy === t.name)).map(r => r.id)])] : [] },
           pend: today ? pendOf(mine, cfg, now()) : (W._snap && W._snap.per[t.id]) || null };
       });
       return { date: d, today, all, cfg, people, unassigned: today ? rows.filter(r => !r.owner && workable(r)).length : (W._snap ? W._snap.unassigned : null), snap: !!W._snap,
@@ -2782,7 +2793,7 @@
       const tx = db.imports.find(x => x.id === p.id); need(tx, 404, 'Import not found'); see(u, tx.bid); need(canWork(u, tx.bid), 403, 'Only the business admin or a manager can roll back an import');
       need(!tx.rolledBack, 400, 'This import was already rolled back');
       const later = db.imports.find(x => x.srcId === tx.srcId && x.at > tx.at && !x.rolledBack); need(!later, 400, 'Roll back the newer import from this source first');
-      const rm = new Set(tx.created); const removed = db.rows.filter(r => rm.has(r.id)).length; db.rows = db.rows.filter(r => !rm.has(r.id));
+      const rm = new Set(tx.created), gone = db.rows.filter(r => rm.has(r.id)), removed = gone.length; if (removed) trashRows(gone, u);
       let restored = 0; for (const x of tx.updated) { const r = row(x.id); if (!r) continue; const keepLog = r.log; Object.keys(r).forEach(k => delete r[k]); Object.assign(r, x.before); r.log = keepLog; log(r, u, 'Import rolled back'); r.updated = now(); restored++; }
       tx.rolledBack = { at: now(), by: u.name, removed, restored }; tx.updated = []; tx.created = [];
       const s = src(tx.srcId); if (s) srcHist(s, u, 'rollback', `Rolled back import: ${removed} removed, ${restored} restored`);

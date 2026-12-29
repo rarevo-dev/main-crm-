@@ -1976,3 +1976,5 @@ td.c .repc{display:flex;align-items:center;gap:4px;min-width:0}td.c .repc .shlin
 .eamp{display:flex;align-items:center;gap:10px;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:3px;background:var(--surface);font:inherit;color:var(--ink);text-align:left}button.eamp{cursor:pointer}button.eamp:hover{background:var(--soft)}.eamp.on{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
 .eamp .tx{flex:1;min-width:0}.eamp .tx b,.eamp .tx small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.eamp small{color:var(--mute);font-size:12px}
 .eamr{background:var(--pribg)}.eamt{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}.eamt svg.i{width:15px;height:15px}
+.eafl{gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}.eafl .seg{margin:0}
+.rpx .kpi.go span u{text-underline-offset:2px;color:color-mix(in srgb,var(--k) 75%,var(--ink))}.wkn.cnt{color:var(--pri);font-variant-numeric:tabular-nums}td b .wkn.cnt{font-weight:700}

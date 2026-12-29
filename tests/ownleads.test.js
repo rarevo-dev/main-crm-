@@ -42,7 +42,8 @@ const RealNow = Date.now; let T = Date.UTC(2026, 11, 20, 6); Date.now = () => T;
   { const r = (await S1('POST', '/rows', { sheetId: dec.id, name: 'Mine', phone: '9111111199' })).body; ok(r.owner === s1.id && (await seen(S1)).includes('99'), 'a lead they add themselves is theirs'); db.rows = db.rows.filter(q => q.id !== r.id); }
   ok((await S1('PUT', `/businesses/${b.id}`, { staffAll: true })).status >= 400 && (await M('PUT', `/businesses/${b.id}`, { staffAll: true })).status >= 400 && !x.staffAll, 'only the admin can change the rule');
   await O('PUT', `/businesses/${b.id}`, { staffAll: true }); ok(await seen(S1) === '01,02,03,04', 'admin can open it up'); await O('PUT', `/businesses/${b.id}`, { staffAll: false }); ok(await seen(S1) === '01,03', 'and close it again');
-  // update only: comments and status yes, clearing and changing who the lead is no
+  // update only (chosen by the admin): comments and status yes, clearing and changing who the lead is no
+  await O('PUT', `/businesses/${b.id}`, { staffFull: false });
   { const sh9 = (await O('POST', '/sheets', { businessId: b.id, name: 'Nov', columns: [{ name: 'Comments', type: 'text' }, { name: 'Number', type: 'text' }] })).body, [cc, cn] = db.sheets.find(q => q.id === sh9.id).columns.map(c => c.id);
     const id = (await O('POST', '/rows', { sheetId: sh9.id, name: 'Ravi', phone: '9222222201', email: '', notes: 'first note', owner: s1.id, source: 'Google Sheet', data: { [cc]: 'called', [cn]: '9222222201' } })).body.id, r = db.rows.find(q => q.id === id), mid = (x.masterCols.find(c => c.type === 'text') || {}).id; if (mid) r.m = { ...(r.m || {}), [mid]: 'kept' };
     const cell = async (patch, via) => (await S1('POST', '/rows/cells', { changes: [{ id, patch }], via })).body;
@@ -53,7 +54,9 @@ const RealNow = Date.now; let T = Date.UTC(2026, 11, 20, 6); Date.now = () => T;
     ok((await S1('DELETE', '/rows/' + id)).status === 403, 'cannot delete own lead'); ok((await S1('PUT', '/rows/' + id, { name: r.name, phone: r.phone, notes: 'ok', email: 'r@x.co' })).status === 200 && r.email === 'r@x.co', 'unchanged details pass, an empty email can be filled');
     ok((await S1('PUT', '/rows/' + id, { followUp: T + 9e7 })).status === 200 && r.followUp, 'sets a follow-up');
     await M('PUT', '/rows/' + id, { notes: '', name: 'Ravi K' }); ok(r.notes === '' && r.name === 'Ravi K', 'a manager still changes and clears everything');
-    await S1('PUT', `/businesses/${b.id}`, { staffFull: true }); ok(!x.staffFull, 'a team member cannot switch it'); await O('PUT', `/businesses/${b.id}`, { staffFull: true }); await cell({ data: { [cc]: '' }, name: 'Y' }); ok(r.data[cc] === '' && r.name === 'Y', 'admin can allow everything'); await O('PUT', `/businesses/${b.id}`, { staffFull: false });
+    await S1('PUT', `/businesses/${b.id}`, { staffFull: true }); ok(!x.staffFull, 'a team member cannot switch it');
+    await O('PUT', `/businesses/${b.id}`, { staffFull: 'edit' }); await cell({ name: 'Ravi E', phone: '9222222209', notes: 'n2', data: { [cn]: '9222222209' } }); ok(x.staffFull === undefined && r.name === 'Ravi E' && r.phone === '9222222209' && r.data[cn] === '9222222209', 'edit, no clearing: name and phone can be changed'); await cell({ notes: '' }); await cell({ name: '' }); await cell({ data: { [cc]: '' } }); ok(r.notes === 'n2' && r.name === 'Ravi E' && r.data[cc] !== '', 'edit, no clearing: nothing can be emptied'); ok((await S1('DELETE', '/rows/' + id)).status === 403, 'edit, no clearing: cannot delete');
+    await O('PUT', `/businesses/${b.id}`, { staffFull: true }); await cell({ data: { [cc]: '' }, name: 'Y' }); ok(r.data[cc] === '' && r.name === 'Y', 'admin can allow everything'); await O('PUT', `/businesses/${b.id}`, { staffFull: false });
     db.rows = db.rows.filter(q => q.id !== id); }
   await S1('PUT', `/businesses/${b.id}`, { staffSheets: false }); ok(x.staffSheets === undefined, 'a team member cannot switch the sheets option'); await O('PUT', `/businesses/${b.id}`, { staffSheets: false }); ok(x.staffSheets === false, 'admin switches it'); await O('PUT', `/businesses/${b.id}`, { staffSheets: true });
   // new month
@@ -68,6 +71,12 @@ const RealNow = Date.now; let T = Date.UTC(2026, 11, 20, 6); Date.now = () => T;
   ok(rep && rep.status === 'Repeated' && rep.dupOf === a1.id && rep.owner === s1.id && rep.priority === 'Hot' && rep.email === 'a@b.co', 'who wrote again is Repeated with the first lead’s details: ' + JSON.stringify(rep && [rep.status, rep.owner, rep.priority]));
   ok(a1.status === 'Contacted' && a1.sheetId === dec.id, 'the first lead stays as it was'); await sync(); ok(inJan().length === 2, 'the next sync adds nothing twice');
   ok(await seen(S2) === '02,04' && (await seen(S1)) === '01,01,03', 'the repeat goes to the same person only');
+  // WhatsApp leads stay until the admin deletes them, and then stay deleted until the person writes again
+  { const n0 = db.rows.length; ok((await M('POST', `/sheets/${jan.id}/sync`, { mode: 'replace', heads: [{ name: 'Name', target: 'name' }], rows: [{ name: 'Z' }] })).status === 403 && db.rows.length === n0, 'a manager cannot replace the WhatsApp sheet');
+    list.push(C('55')); await sync(); const q = inJan().find(r => r.phone.endsWith('55')); ok((await S1('DELETE', '/rows/' + q.id)).status === 403 && (await M('DELETE', '/rows/' + q.id)).status === 403 && db.rows.includes(q), 'only the admin deletes a WhatsApp lead');
+    await O('DELETE', '/rows/' + q.id); await sync(); await sync(); ok(!inJan().some(r => r.phone.endsWith('55')) && db.trash.some(t => t.rid === q.id), 'deleted by the admin: stays deleted, a copy is kept');
+    await O('POST', '/trash/restore', { ids: [db.trash.find(t => t.rid === q.id).id] }); await sync(); ok(inJan().filter(r => r.phone.endsWith('55')).length === 1, 'restored: there once'); await O('DELETE', '/rows/' + q.id);
+    T += 6e4; list = list.map(c => c.number.endsWith('55') ? C('55', { lastMessage: 'new message' }) : c); await sync(); ok(inJan().filter(r => r.phone.endsWith('55')).length === 1, 'writes again: a new lead'); db.rows = db.rows.filter(r => !r.phone.endsWith('55')); list = list.filter(c => !c.number.endsWith('55')); }
   // admin options really work
   await S1('PUT', `/businesses/${b.id}`, { repMark: false }); ok(x.repMark === undefined, 'a team member cannot change admin options');
   ok(!nw.owner, 'new leads are unassigned by default'); await O('PUT', `/businesses/${b.id}`, { assign: { mode: 'round', pool: [s1.id, s2.id], idx: 0 } });
