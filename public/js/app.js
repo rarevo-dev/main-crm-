@@ -559,6 +559,8 @@ function vSheets(b, mode) {
     if (isViewer()) note = `<div class="xlnote">${ic('eye')} Read-only account — you can look, search, filter and export, but not change anything.</div>`;
     else if (sh && perm === 'none') note = ownOnly(b.id) ? `<div class="xlnote">${ownN === 1 ? 'This lead is' : `These ${ownN} leads are`} assigned to you${CAN(b.id, 'lead.edit') ? ': you can edit them here' : ' (view only)'}. ${CAN(b.id, 'lead.edit') ? 'Your changes also show in the master sheet.' : 'Ask your admin if you need to edit.'}</div>` : `<div class="xlnote">You only see the ${ownN} records assigned to you. ${myReq(sub) ? '<b>Access requested — waiting for approval.</b>' : `<button class="lnk" data-act="reqaccess" data-id="${b.id}" data-v="${sh.id}" data-l="view">Request access to the whole sheet</button>`}</div>`;
     else if (sh && perm === 'view') note = `<div class="xlnote">${ic('eye')} View only — you can edit only the records assigned to you. ${myReq(sub) ? '<b>Edit access requested.</b>' : `<button class="lnk" data-act="reqaccess" data-id="${b.id}" data-v="${sh.id}" data-l="edit">Request edit access</button>`}</div>`;
+    if (lockAll()) note = `<div class="xlnote lockn" role="status">${ic('lock')} <b>View only.</b> ${isViewer() ? 'Your login can look, search and filter, but not change anything.' : onMaster() ? 'You can read the master sheet, but not edit in it. Open the lead’s own sheet to edit your leads.' : 'Editing leads is switched off for your login. Ask your admin.'}</div>`;
+    else if (S.me.role === 'staff') note += `<div class="lockk"><i></i>Red cells: you cannot edit them. ${byTouch() ? 'Tap' : 'Double-click'} a cell to ${byTouch() ? 'edit it, or to see why it is locked' : 'edit it or to see why it is locked'}.</div>`;
     body = note + grid(sc);
   }
   return `<div class="xl ${UI.fs ? 'fs' : ''}">${UI.fs ? '' : cats2}${body}${tabs}</div>`;
@@ -757,7 +759,7 @@ function grid(sc) {
   ${fOpen ? `<div class="xlfilt">${sel('dr', [['today', g.wt ? 'New or chatted today' : 'Added today'], ['yday', 'Yesterday'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['custom', 'Custom dates…']], 'Any date')}${g.dr === 'custom' ? `<input type="date" class="inp sm" style="width:135px" data-act="gdate" data-g="${esc(k)}" data-v="df" value="${esc(g.df || '')}" aria-label="From"><input type="date" class="inp sm" style="width:135px" data-act="gdate" data-g="${esc(k)}" data-v="dt" value="${esc(g.dt || '')}" aria-label="To">` : ''}${sel('st', STATUSES.map(s => [s, s]), 'Status')}${sel('pr', PRIOS.map(s => [s, s]), 'Priority')}${sel('src', SOURCES.map(s => [s, s]), 'Source')}${m ? sel('ow', [['-', 'Unassigned'], ...(sc.bid ? assignable(sc.bid) : S.users).map(u => [u.id, u.name])], 'Assigned to') : ''}${!single && sc.bid ? sel('shf', sheetsOf(sc.bid).map(x => [x.id, 'Sheet: ' + x.name]), 'All sheets') : ''}${cfFilters(sc, cols, sel)}
    <div class="colors" role="group" aria-label="Colour label">${colorsOf(sc.bid).map(c => `<button class="${g.col === c ? 'on' : ''}" data-act="gcol" data-g="${esc(k)}" data-v="${c}" title="${esc(lab[c] || c)}" aria-label="Colour: ${esc(lab[c] || c)}"><i class="cd" style="--c:var(--c-${c})"></i><span>${esc(lab[c] || c)}</span></button>`).join('')}${sc.bid && canManage(sc.bid) ? `<button data-act="addcolor" data-id="${esc(sc.bid)}" title="Add more colours">＋</button><button data-act="editcolors" data-id="${esc(sc.bid)}" title="Rename or recolour these labels">✎</button>` : ''}</div>
    ${!single ? `<label class="sw small"><input type="checkbox" data-act="allcols" data-g="${esc(k)}" ${g.allCols ? 'checked' : ''}>All columns</label>` : ''}</div>` : ''}
-  <div class="toolrow"><div class="ribbon" role="toolbar" aria-label="Tools">${RIBBON.map(([gname, icn], i) => `<button class="rbn" data-act="rbn" data-v="${i}" title="${esc(gname)}">${ic(icn)}<span>${esc(gname)}</span><i>▾</i></button>`).join('')}</div><div class="fbar"><div class="fmt">${[['fmtb', 'bold', 'Bold (Ctrl+B)'], ['fmti', 'italic', 'Italic (Ctrl+I)'], ['fmtu', 'und', 'Underline (Ctrl+U)'], ['fmta', 'alg', 'Align left / centre / right'], ['fmtc', 'txtc', 'Text colour'], ['fmtfill', 'fill', 'Row fill colour'], ['fmtclearall', 'clear', 'Clear all formatting (whole sheet)']].map(([a, i2, t2]) => `<button class="fb" data-act="${a}" title="${t2}" aria-label="${t2}">${ic(i2)}</button>`).join('')}</div><input class="namebox" id="nameBox" readonly value="" aria-label="Cell"><span class="fx">fx</span><input class="fxin" id="fx" placeholder="Select a cell — double-click or start typing to edit" aria-label="Cell value"></div><div class="pres" id="presBar">${presHtml(sc)}</div></div>
+  <div class="toolrow"><div class="ribbon" role="toolbar" aria-label="Tools">${RIBBON.map(([gname, icn], i) => `<button class="rbn" data-act="rbn" data-v="${i}" title="${esc(gname)}">${ic(icn)}<span>${esc(gname)}</span><i>▾</i></button>`).join('')}</div><div class="fbar"><div class="fmt">${[['fmtb', 'bold', 'Bold (Ctrl+B)'], ['fmti', 'italic', 'Italic (Ctrl+I)'], ['fmtu', 'und', 'Underline (Ctrl+U)'], ['fmta', 'alg', 'Align left / centre / right'], ['fmtc', 'txtc', 'Text colour'], ['fmtfill', 'fill', 'Row fill colour'], ['fmtclearall', 'clear', 'Clear all formatting (whole sheet)']].map(([a, i2, t2]) => `<button class="fb" data-act="${a}" title="${t2}" aria-label="${t2}">${ic(i2)}</button>`).join('')}</div><input class="namebox" id="nameBox" readonly value="" aria-label="Cell"><span class="fx">fx</span><input class="fxin" id="fx" placeholder="${byTouch() ? 'Tap a cell to edit it' : 'Select a cell — double-click or start typing to edit'}" aria-label="Cell value"></div><div class="pres" id="presBar">${presHtml(sc)}</div></div>
   <div class="sheetwrap ${UI.wrap ? 'wrapon' : ''} ${UI.frz ? 'frz' : ''}"><table class="gs" style="width:${tw}px"><colgroup><col style="width:46px">${cols.map(c => `<col data-k="${esc(c.k)}" style="width:${c.w}px">`).join('')}</colgroup>
    <thead><tr class="lt"><th class="corner" data-act="selallcells" title="Select all"></th>${cols.map(c => `<th class="${c.letter ? 'lc' : 'nol'}${FK.has(c.k) ? ' fcol' : ''}" ${c.letter ? `data-ci="${UI.dcols.indexOf(c)}" title="Click to select column · drag to move · right-click for options"` : ''}>${c.letter || ''}${c.k !== 'act' && c.k !== 'color' ? `<span class="rz" data-rk="${esc(c.k)}"></span>` : ''}</th>`).join('')}${single && m ? '<th></th>' : ''}</tr>
    <tr class="hd"><th class="rnh" data-act="selallrows" data-g="${esc(k)}" title="Select all rows" aria-label="Select all rows">${allSel ? '✓' : ''}</th>${cols.map(c => {
@@ -881,11 +883,37 @@ function repWhy(r) {
   if (r.status !== 'Repeated' || !r.dupOf) return null; const o = RW(r.dupOf), n = digits(r.phone);
   return { o, n, text: o ? `Same phone number ${n} as “${o.name || 'no name'}” in ${(SH(o.sheetId) || {}).name || 'another sheet'} (${o.status || 'New'})` : `Same phone number ${n} as another lead` };
 }
+// why this person cannot change this cell ('' = they can). Columns the CRM fills in by itself are not "locked", they are the same for everybody.
+function lockWhy(r, c) {
+  if (!r || !c || (canWork(r.businessId) && canEdit(r) && colEditable(r, c.k))) return ''; if (cellType(c) === 'ro' || ['rep', 'act', 'color', 'sheet'].includes(c.k)) return '';
+  if (isViewer()) return 'Your login is view only.';
+  if (onMaster() && mLevel(B(r.businessId) || {}, S.me.id) === 'view') return 'You can only view the master sheet. Open the lead’s own sheet to edit it.';
+  if (!CAN(r.businessId, 'lead.edit')) return 'Editing leads is switched off for your login. Ask your admin.';
+  if (!canEdit(r)) return r.owner && r.owner !== S.me.id ? 'This lead is given to ' + (uname(r.owner) || 'someone else') + '.' : 'This lead is not assigned to you.';
+  if (colEditable(r, c.k)) return '';
+  if (c.k === 'owner' || (c.k.startsWith('d:') && !canAsg(r.businessId) && (((SH(r.sheetId) || {}).master || {}).map || {})[c.k.slice(2)] === 'owner')) return 'Only the admin or a manager changes who the lead is given to.';
+  if (['name', 'phone', 'email', 'source', 'added'].includes(c.k) && r[c.k] && updOnly(r.businessId)) return 'This is already filled in, and your login may only add to leads. Ask your admin to change it.';
+  if (c.k === 'price') return 'Only people with the right to change deal values can edit this.';
+  return 'Your admin locked this column for you.';
+}
+const lockAll = () => { const b = S && S.me && B(R && R.bid); return !!b && (isViewer() || (onMaster() && !canWork(b.id) && mLevel(b, S.me.id) === 'view') || (S.me.role === 'staff' && !CAN(b.id, 'lead.edit'))); };
+const lockToast = td => { const tr = td.closest('tr[data-rid]'), w = tr && lockWhy(RW(tr.dataset.rid), UI.cols[td.dataset.k]); if (w) toast('You cannot edit this cell', w, 1); return !!w; };
+/* phones and tablets: one tap on a cell opens a large box to type in */
+let lastPT = ''; document.addEventListener('pointerdown', e => { lastPT = e.pointerType; }, true);
+const byTouch = () => lastPT === 'touch' || (window.matchMedia && matchMedia('(pointer:coarse)').matches);
+function touchEdit(td) {
+  const r = RW(td.parentElement.dataset.rid), c = UI.cols[td.dataset.k]; if (!r || !c) return; const t = cellType(c), raw = rawVal(r, c); UI.tE = { rid: r.id, k: c.k };
+  const f = t === 'datetime' ? `<input class="inp big" id="teV" type="datetime-local" value="${inDT(raw)}">` : t === 'date' ? `<input class="inp big" id="teV" type="date" value="${esc(c.k === 'closed' ? inD(raw) : raw)}">` : t === 'number' ? `<input class="inp big" id="teV" type="text" inputmode="decimal" value="${esc(raw ?? '')}">` : `<textarea class="inp big" id="teV" rows="${Math.min(9, Math.max(2, Math.ceil(String(raw ?? '').length / 34) + 1))}" ${/phone|number|mobile/i.test(c.l || '') && String(raw || '').length < 20 ? 'inputmode="tel"' : ''}>${esc(raw ?? '')}</textarea>`;
+  const at = (d, hh) => { const x = new Date(); x.setDate(x.getDate() + d); x.setHours(hh, 0, 0, 0); return x.getTime(); };
+  const quick = t !== 'datetime' ? '' : `<div class="row" style="margin-top:10px;gap:8px">${[['In 1 hour', q15(Date.now() + 36e5)], ['Today 6 pm', at(0, 18)], ['Tomorrow 10 am', at(1, 10)], ['In 3 days', at(3, 10)], ['Next week', at(7, 10)]].filter(q => q[1] > Date.now()).map(([l, ms]) => `<button class="btn" data-act="tequick" data-v="${ms}">${l}</button>`).join('')}</div>`;
+  modal(c.l || 'Edit', `<label class="f">${esc(r.name || rowPhone(r) || 'Lead')}${f}</label>${quick}`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="tesave">Save</button>`, { nofocus: true, nodraft: true });
+  const el = $('#teV'); el.focus(); if (el.tagName === 'TEXTAREA') el.setSelectionRange(el.value.length, el.value.length);   // at once, so the phone opens its keyboard
+}
 function cellHtml(r, c) {
   const t = cellType(c), ed = canEdit(r) && t !== 'ro' && colEditable(r, c.k), ddc = DDC(r, c);
   const fm = (r.fmt || {})[c.k] || {};
   const xs = (fm.bg ? `background:${fm.bg};` : '') + (fm.fg ? `color:${fm.fg};` : '');
-  const base = `class="c t-${t}${c.k === 'name' || fm.b ? ' bold' : ''}${fm.i ? ' ital' : ''}${fm.u ? ' und' : ''}${fm.a ? ' al-' + fm.a : ''}${fm.c ? ' tc-' + fm.c : ''}${c.k === 'followUp' && r.followUp && r.followUp < Date.now() ? ' over' : ''}" data-k="${esc(c.k)}" data-c="${c.letter || ''}"${ed ? '' : ' data-ro="1"'}${xs ? ` style="${xs}"` : ''}`;
+  const base = `class="c t-${t}${c.k === 'name' || fm.b ? ' bold' : ''}${fm.i ? ' ital' : ''}${fm.u ? ' und' : ''}${fm.a ? ' al-' + fm.a : ''}${fm.c ? ' tc-' + fm.c : ''}${c.k === 'followUp' && r.followUp && r.followUp < Date.now() ? ' over' : ''}" data-k="${esc(c.k)}" data-c="${c.letter || ''}"${ed ? '' : ' data-ro="1"'}${!ed && lockWhy(r, c) ? ' data-lock="1"' : ''}${xs ? ` style="${xs}"` : ''}`;
   if (c.k === 'color') return `<td class="c cc" data-k="color" data-ro="1"><button class="cbtn" data-act="color" data-id="${r.id}" ${canEdit(r) && !isViewer() ? '' : 'disabled'} title="${esc(labelsOf(r.businessId)[r.color] || 'No colour')} — click to change"><i class="cd" ${r.color ? `style="--c:var(--c-${r.color})"` : ''}></i></button></td>`;
   if (c.k === 'sheet') { const s0 = SH(r.sheetId); return `<td ${base}>${s0 ? (canOpenSheet(s0) ? `<button class="shlink" data-act="rowsheet" data-id="${r.id}" title="Open this row in “${esc(s0.name)}”">${esc(s0.name)} <span aria-hidden="true">↗</span></button>` : `<span class="muted" title="You do not have access to this sheet">${esc(s0.name)}</span>`) : ''}</td>`; }
   if (c.k === 'rep') { const L = sameNo(r), tx = sameText(r); return `<td class="c t-ro" data-k="rep" data-c="${c.letter || ''}" data-ro="1"${tx ? ` title="${esc(tx.split(' | ').join('\n'))}"` : ''}><div class="repc">${L.slice(0, 1).map(x => canOpenSheet(SH(x.sheetId)) ? `<button class="shlink" data-act="rowsheet" data-id="${x.id}" title="${esc('Same number ' + digits(r.phone) + ': ' + sameTx(x))}. Click to open that row">${esc((SH(x.sheetId) || {}).name || '')} · ${esc(x.name || 'no name')} <span aria-hidden="true">↗</span></button>` : `<span class="muted">${esc((SH(x.sheetId) || {}).name || 'Another lead')}</span>`).join('') || (tx ? `<span class="muted">${esc(tx)}</span>` : '')}${L.length > 1 ? `<button class="repb" data-act="reprows" data-id="${r.id}" title="Show all ${L.length + 1} rows with this number">+${L.length - 1}</button>` : ''}</div></td>`; }
@@ -2535,7 +2563,7 @@ async function waImport(bid, numbers) {
    fill handle) is stopped before it starts. The server refuses master-sheet edits from these people as well. */
 const RO_OK = new Set(['idgo', 'reprows', 'cmst', 'cmview', 'cmclr', 'cmhist', 'allsheets', 'rowhist', 'chat', 'colfilt', 'colmenu', 'export', 'ftoggle', 'gf', 'gq', 'help', 'menu', 'moreopts', 'moclose', 'open', 'prefs', 'rbn', 'rowsheet', 'gosheet', 'gomaster', 'sbclose', 'sbopen', 'sbtoggle', 'selallcells', 'sortmenu', 'viewmenu', 'vwsave', 'themecycle', 'ctxcopy', 'cellhist', 'close', 'copyv', 'logout', 'pw', 'ucred', 'reqaccess', 'notif', 'bell', 'closepop', 'tabmenu', 'search', 'find', 'findnext', 'freeze', 'frz', 'wrap', 'wraptoggle', 'print', 'fs', 'fullscreen']);
 const roOk = a => RO_OK.has(a) || /^(sort|vw|view|go|exp|hist|xf|gs|gr|filt|flt|cf|tz|zoom|theme|req)/i.test(a) && !/del|clear|purge|save(?!view)|apply-?dd/i.test(a);
-const roNow = () => { try { const sc = UI.scopes && UI.scopes[UI.curScope]; return onMaster() && sc && masterRO(sc.bid); } catch (e) { return false; } };
+const roNow = () => { try { const sc = UI.scopes && UI.scopes[UI.curScope]; return onMaster() && sc && masterRO(sc.bid) && mLevel(B(sc.bid) || {}, S.me.id) !== 'edit'; } catch (e) { return false; } };
 const roStop = (e, why) => { e.preventDefault(); e.stopImmediatePropagation(); toast('View only', why || 'You can look at the master sheet but not change it — ask your admin for edit access'); };
 document.addEventListener('click', e => { if (!roNow()) return; const el = e.target.closest && e.target.closest('[data-act]'); if (!el || e.target.closest('.sb, .top, header')) return; const act = el.dataset.act === 'mo' ? el.dataset.a : el.dataset.act; if (!roOk(act)) roStop(e); }, true);
 document.addEventListener('mousedown', e => { if (!roNow() || e.button !== 0) return; const t = e.target; if (!t.closest) return;
@@ -2551,7 +2579,9 @@ document.addEventListener('click', e => {
   const ctd = e.target.closest('.gs td.c');
   if (ctd && !e.target.closest('button,input:not(.ed),a,select,textarea')) {
     if (ctd.classList.contains('editing')) return;
+    if (ctd.dataset.lock && (byTouch() || e.target.closest('.chip2'))) { lockToast(ctd); return; }
     if ((e.target.closest('.chip2') || ctd.classList.contains('t-multi') || ctd.classList.contains('cv')) && !ctd.dataset.ro && !e.shiftKey) startEdit(ctd);
+    else if (byTouch() && !ctd.dataset.ro && !UI.editing) { const c = UI.cols[ctd.dataset.k], t = c ? cellType(c) : 'ro'; if (['text', 'long', 'number', 'date', 'datetime'].includes(t)) touchEdit(ctd); else if (t !== 'ro' && t !== 'check') startEdit(ctd); }
     return;
   }
   if (el && el.tagName === 'INPUT' && !['selrow', 'selall', 'wasel', 'chk', 'webon', 'mergedup', 'waauto'].includes(el.dataset.act)) return;
@@ -2606,7 +2636,7 @@ document.addEventListener('input', e => {
   if (['mS', 'mDur', 'mG', 'mTi', 'mDe'].includes(el.id) && $('#gLink')) $('#gLink').href = gUrl();
 });
 document.addEventListener('dblclick', e => {
-  const ctd = e.target.closest('.gs td.c'); if (ctd && !ctd.classList.contains('editing') && !e.target.closest('button,input,a')) { startEdit(ctd); return; }
+  const ctd = e.target.closest('.gs td.c'); if (ctd && !ctd.classList.contains('editing') && !e.target.closest('button,input,a')) { if (ctd.dataset.lock) lockToast(ctd); else if (!byTouch()) startEdit(ctd); return; }
   const th = e.target.closest('th[data-ren]'); if (!th) return; clearTimeout(UI.sortT);
   const sh = SH(th.dataset.sid), k = th.dataset.ren; if (!sh || th.querySelector('.hin')) return;
   const cur = k.startsWith('d:') ? (sh.columns.find(c => c.id === k.slice(2)) || {}).name : ((sh.labels || {})[k] || BLABEL[k]);
@@ -2713,6 +2743,7 @@ document.addEventListener('keydown', e => {
     if (ctrl && key === 'd') { e.preventDefault(); const R2 = UI.rng; if (R2 && R2.r2 > R2.r1) return fillDown(R2.r2); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return clearRange(); }
     const c = UI.cols[td.dataset.k], ty = c ? cellType(c) : 'ro';
+    if (e.key.length === 1 && !ctrl && !e.altKey && td.dataset.lock) { e.preventDefault(); lockToast(td); return; }
     if (e.key.length === 1 && !ctrl && !e.altKey && !td.dataset.ro) { if (['text', 'long', 'number'].includes(ty)) { e.preventDefault(); return startEdit(td, e.key); } if (ty === 'select') { e.preventDefault(); return startEdit(td); } }
   }
   if (e.key === 'Enter' && t.classList && t.classList.contains('cell') && t.tagName === 'INPUT') t.blur();
@@ -5126,6 +5157,8 @@ document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.p
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
 A.mdclear = mdClear;
+A.tequick = el => { $('#teV').value = inDT(+el.dataset.v); };
+A.tesave = async () => { const E = UI.tE, i = $('#teV'); if (!E || !i) return; const r = RW(E.rid), c = UI.cols[E.k]; let val = i.value; if (!r || !c) return closeModal(); const t = cellType(c), old = rawVal(r, c); if (t === 'number') val = val.replace(/[^\d.-]/g, ''); closeModal(); const same = t === 'datetime' ? inDT(old) === val : t === 'date' && c.k === 'closed' ? inD(old) === val : String(old ?? '') === val; if (same) return; if (await saveCell(r, c, val)) toast('Saved'); };
 /* commissions: select, delete, restore, delete forever */
 UI.cmSel = new Set();
 const cmShown = () => $$('[data-act="cmsel"]').map(x => x.dataset.id);
