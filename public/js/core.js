@@ -1550,7 +1550,7 @@
     on('GET', '/businesses/:id/trash', (u, p, b, q) => { manage(u, p.id); const g = k => String((q && q.get(k)) || '').trim(), s = g('q').toLowerCase(), all = (db.trash || []).filter(t => t.businessId === p.id), n = Math.min(2000, Math.max(1, +g('n') || 2000)), off = Math.max(0, +g('off') || 0);
       const day = t => new Date(t.at + 198e5).toISOString().slice(0, 10), shOf = t => sheet(t.sheetId) ? t.sheetId : '-', F = { sheet: shOf, by: t => t.by || '', day };
       const live = g('only') === 'new' ? new Set(db.rows.filter(r => r.businessId === p.id).map(r => ph10(r.phone)).filter(Boolean)) : null, seen = new Set();
-      const base = all.filter(t => { if (s && ![t.row.name, t.row.phone, t.row.email].join(' ').toLowerCase().includes(s)) return false; return true; });
+      const base = all.filter(t => { if (s && ![t.row.name, t.row.phone, t.row.email].join(' ').toLowerCase().includes(s) && !(/^[+\d\s().-]+$/.test(s) && digits(s).length >= 4 && String(t.row.phone || '').replace(/\D/g, '').includes(digits(s)))) return false; return true; });
       // "numbers not in the CRM now": each number once, its newest deleted row
       const pass = (t, skip) => Object.keys(F).every(k => k === skip || !g(k) || F[k](t) === g(k)), fresh = L => !live ? L : L.filter(t => { const d = ph10(t.row.phone); if (d.length < 7 || live.has(d) || seen.has(d)) return false; seen.add(d); return true; });
       const facet = k => { const m = {}; base.forEach(t => { if (pass(t, k)) { const v = F[k](t); m[v] = (m[v] || 0) + 1; } }); return Object.entries(m).sort((a, c) => k === 'day' ? (a[0] < c[0] ? 1 : -1) : c[1] - a[1]).slice(0, 200); };

@@ -1978,3 +1978,4 @@ td.c .repc{display:flex;align-items:center;gap:4px;min-width:0}td.c .repc .shlin
 .eamr{background:var(--pribg)}.eamt{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}.eamt svg.i{width:15px;height:15px}
 .eafl{gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line)}.eafl .seg{margin:0}
 .rpx .kpi.go span u{text-underline-offset:2px;color:color-mix(in srgb,var(--k) 75%,var(--ink))}.wkn.cnt{color:var(--pri);font-variant-numeric:tabular-nums}td b .wkn.cnt{font-weight:700}
+#newb{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--surface);color:var(--ink);border:1px solid var(--line2);border-radius:3px;box-shadow:var(--sh2)}

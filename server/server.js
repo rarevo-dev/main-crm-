@@ -53,6 +53,8 @@ function sysInfo() {
 }
 // containers on the VPS: the setup script writes `docker stats` into data/containers.json every minute (the CRM never touches Docker itself)
 function containers() { try { const f = path.join(DATA_DIR, 'containers.json'), st = fs.statSync(f); const list = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); return { at: st.mtimeMs, list }; } catch (e) { return null; } }
+// the version of the page files (?v=… in index.html): open pages compare it with their own and update themselves
+const BUILD = (() => { try { return (/js\/app\.js\?v=([\w.-]+)/.exec(fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8')) || [])[1] || ''; } catch (e) { return ''; } })();
 const backups = require('./backups.js')({ dir: process.env.BACKUP_DIR || path.join(DATA_DIR, '..', 'backups'), dataDir: DATA_DIR });
 const core = createCore(db, { host: 'vps', syncMin: SYNC_MIN, sysInfo, containers, backups,
   save, integrations, hash, check, ms: { id: process.env.MS_CLIENT_ID || '', secret: process.env.MS_CLIENT_SECRET || '' },
@@ -118,7 +120,7 @@ async function api(req, res, p) {
   if (p !== '/health') { const inB = +req.headers['content-length'] || 0; let outB = 0; const w = res.write.bind(res), e = res.end.bind(res);
     res.write = (c, ...a) => { if (c) outB += c.length || 0; return w(c, ...a); }; res.end = (c, ...a) => { if (c && typeof c !== 'function') outB += c.length || 0; return e(c, ...a); };
     res.on('finish', () => { try { const me = req.__me; core.countReq(method, p, { uid: me && me.id, bid: me && me.businessId, inB, outB }); } catch (x) {} }); }
-  if (p === '/health') return send(res, 200, { ok: true, mode: 'server', app: 'rarevo-crm', version: require('../package.json').version.replace(/\.0$/, '') });
+  if (p === '/health') return send(res, 200, { ok: true, mode: 'server', app: 'rarevo-crm', build: BUILD, version: require('../package.json').version.replace(/\.0$/, '') });
   const body = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) ? await readBody(req) : {};
   if (method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' }); return res.end(); }
   // ---- public intake (no login): website plugin, embed.js, public forms ----

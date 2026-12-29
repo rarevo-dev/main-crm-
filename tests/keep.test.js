@@ -33,6 +33,7 @@ let ok = 0, bad = 0; const is = (n, c) => { if (c) ok++; else { bad++; console.l
   T = await A('GET', `/businesses/${biz.id}/trash?by=nobody`); is('filter without a match', T.found === 0 && T.total === 9001);
   db.trash.push({ id: 'n1', rid: 'n1', businessId: biz.id, sheetId: 'gone', at: 5, by: 'Q', row: { id: 'n1', sheetId: 'gone', businessId: biz.id, name: 'Lost', phone: '9123456780', data: {}, log: [] } }, { id: 'n2', rid: 'n2', businessId: biz.id, sheetId: 'gone', at: 4, by: 'Q', row: { id: 'n2', sheetId: 'gone', businessId: biz.id, name: 'Lost', phone: '919123456780', data: {}, log: [] } });
   T = await A('GET', `/businesses/${biz.id}/trash?only=new&sheet=-`); is('numbers not in the CRM, each once', T.found === 1 && T.items[0].id === 'n1'); db.trash.splice(-2);
+  db.trash.push({ id: 'sp', rid: 'sp', businessId: biz.id, sheetId: sh.id, at: 3, by: 'Q', row: { id: 'sp', sheetId: sh.id, businessId: biz.id, name: 'Sp', phone: '99636 34738', data: {}, log: [] } }); for (const q of ['9963634738', '+91 99636-34738', '99636 34738']) { T = await A('GET', `/businesses/${biz.id}/trash?q=${encodeURIComponent(q)}`); is('number with a space is found: ' + q, T.found === 1); } db.trash.pop();
   await A('POST', '/trash/restore', { ids: ['t5'] }); is('restore an old one', db.rows.some(q => q.id === 'x5') && db.trash.length === 9000);
   // commissions
   const l = await A('POST', '/rows', { sheetId: sh.id, name: 'Client', phone: '9876543210' }), cv = await A('POST', '/convs', { rid: l.id, value: 10000, by: 's' }), id = cv.comm.id;

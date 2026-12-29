@@ -67,6 +67,17 @@ async function api(m, p, b) {
   return j;
 }
 const loadScript = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('Could not load ' + src)); document.head.append(s); });
+/* a new version of the CRM: an open page loads it by itself as soon as nobody is typing in it; until then a small bar offers it */
+const MY_BUILD = (() => { const x = document.querySelector('script[src*="js/app.js?v="]'); return x ? (/\?v=([\w.-]+)/.exec(x.src) || [])[1] || '' : ''; })();
+let lastTouch = Date.now(); ['keydown', 'pointerdown'].forEach(t => document.addEventListener(t, () => { lastTouch = Date.now(); }, true));
+const busyNow = () => { const a = document.activeElement, m = document.querySelector('#modal'); return !!(UI.editing || (m && !m.hidden) || document.querySelector('td.editing') || (a && a.matches && a.matches('input:not([type=checkbox]),textarea,select,[contenteditable=true]') && (a.value || a.isContentEditable))); };
+async function buildCheck() {
+  if (MODE !== 'server' || !MY_BUILD || document.hidden && UI.newBuild) return; let j = {}; try { j = await (await fetch('/api/health', { cache: 'no-store' })).json(); } catch (e) { return; }
+  if (!j.build || j.build === MY_BUILD) return; UI.newBuild = j.build;
+  let tried = ''; try { tried = sessionStorage.getItem('rarevo-build'); } catch (e) {} if (tried !== j.build && !busyNow() && Date.now() - lastTouch > 8000) { try { sessionStorage.setItem('rarevo-build', j.build); } catch (e) {} return location.reload(); }
+  if (!document.querySelector('#newb')) { const d = document.createElement('div'); d.id = 'newb'; d.setAttribute('role', 'status'); d.innerHTML = '<span>The CRM was updated</span><button class="btn sm pri" type="button">Refresh now</button>'; d.querySelector('button').onclick = () => location.reload(); document.body.append(d); }
+}
+setInterval(buildCheck, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) buildCheck(); });
 async function boot() {
   try { const r = await fetch('/api/health', { cache: 'no-store' }); const j = await r.json(); MODE = j && j.mode === 'server' ? 'server' : 'demo'; } catch (e) { MODE = 'demo'; }
   if (MODE === 'demo') await loadScript('js/demo.js');
@@ -146,7 +157,7 @@ const colHidden = (sh, k) => !!sh && !!sh.myCols && sh.myCols.hide.includes(k);
 // "Update only" (Settings → Admin options): a team member cannot change who the lead is once it is filled in; the server checks everything again
 const updOnly = bid => S.me.role === 'staff' && !(((S.can || {})[bid] || {})['lead.who'] ?? ((B(bid) || {}).staffFull !== false));
 const staffDef = (b, k) => k === 'lead.who' ? b.staffFull !== false : k === 'lead.clear' ? b.staffFull === true : null;   // a team member's right when nothing is set for the person or role
-const colEditable = (r, k) => { if (['name', 'phone', 'email', 'source', 'added'].includes(k) && r[k] && updOnly(r.businessId)) return false; if (k === 'price' && !CAN(r.businessId, 'fin.editDeal')) return false; if (k === 'owner' && !canAsg(r.businessId)) return false; const sh = SH(r.sheetId), m = sh && sh.myCols; if (!m) return true; return !m.view.includes('*') && !m.view.includes(k) && !m.hide.includes(k); };
+const colEditable = (r, k) => { if (['name', 'phone', 'email', 'source', 'added'].includes(k) && r[k] && updOnly(r.businessId)) return false; if (k === 'price' && !CAN(r.businessId, 'fin.editDeal')) return false; if (k === 'owner' && !canAsg(r.businessId)) return false; const sh = SH(r.sheetId), m = sh && sh.myCols; if (k.startsWith('d:') && !canAsg(r.businessId) && (((sh || {}).master || {}).map || {})[k.slice(2)] === 'owner') return false; if (!m) return true; return !m.view.includes('*') && !m.view.includes(k) && !m.hide.includes(k); };
 // id -> index of S.rows, rebuilt only when the array is replaced or changes length
 let RIX = null, RREF = null, RLEN = -1;
 const rix = () => { if (RREF !== S.rows || RLEN !== S.rows.length) { RIX = new Map(); S.rows.forEach((r, i) => RIX.set(r.id, i)); RREF = S.rows; RLEN = S.rows.length; } return RIX; };
@@ -546,7 +557,7 @@ function vSheets(b, mode) {
   } else {
     let note = '';
     if (isViewer()) note = `<div class="xlnote">${ic('eye')} Read-only account — you can look, search, filter and export, but not change anything.</div>`;
-    else if (sh && perm === 'none') note = ownOnly(b.id) ? `<div class="xlnote">${ic('eye')} ${ownN === 1 ? 'This lead is' : `These ${ownN} leads are`} assigned to you. Your changes here also show in the master sheet.</div>` : `<div class="xlnote">You only see the ${ownN} records assigned to you. ${myReq(sub) ? '<b>Access requested — waiting for approval.</b>' : `<button class="lnk" data-act="reqaccess" data-id="${b.id}" data-v="${sh.id}" data-l="view">Request access to the whole sheet</button>`}</div>`;
+    else if (sh && perm === 'none') note = ownOnly(b.id) ? `<div class="xlnote">${ownN === 1 ? 'This lead is' : `These ${ownN} leads are`} assigned to you${CAN(b.id, 'lead.edit') ? ': you can edit them here' : ' (view only)'}. ${CAN(b.id, 'lead.edit') ? 'Your changes also show in the master sheet.' : 'Ask your admin if you need to edit.'}</div>` : `<div class="xlnote">You only see the ${ownN} records assigned to you. ${myReq(sub) ? '<b>Access requested — waiting for approval.</b>' : `<button class="lnk" data-act="reqaccess" data-id="${b.id}" data-v="${sh.id}" data-l="view">Request access to the whole sheet</button>`}</div>`;
     else if (sh && perm === 'view') note = `<div class="xlnote">${ic('eye')} View only — you can edit only the records assigned to you. ${myReq(sub) ? '<b>Edit access requested.</b>' : `<button class="lnk" data-act="reqaccess" data-id="${b.id}" data-v="${sh.id}" data-l="edit">Request edit access</button>`}</div>`;
     body = note + grid(sc);
   }
@@ -660,6 +671,8 @@ function sameNo(r) {
 }
 const sameTx = x => `${(SH(x.sheetId) || {}).name || ''} · ${x.name || 'no name'} · ${fDs(leadDate(x))} · ${x.status || 'New'}`;
 const sameText = r => { const L = sameNo(r); return L.length ? L.map(sameTx).join(' | ') : r.status === 'Repeated' && r.dupOf && !RW(r.dupOf) ? 'Another lead (not yours)' : ''; };
+// a search for a phone number: 9963634738, 99636 34738, +91 99636-34738 and 099636 34738 all find the same lead
+const telHit = (q, ...vals) => { if (!/^[+\d\s().-]+$/.test(q)) return false; let d = q.replace(/\D/g, ''); if (d.length > 10) d = d.slice(-10); return d.length >= 4 && vals.some(x => { const t = String(x ?? ''); return !/[a-z]/i.test(t) && t.replace(/\D/g, '').length >= 7 && t.replace(/\D/g, '').includes(d); }); };
 function sval(r, k, col) {
   if (k === 'rep') return sameText(r);
   if (k.startsWith('m:')) return (r.m || {})[k.slice(2)] ?? '';
@@ -684,7 +697,7 @@ function gfilter(sc) {
   const g = gs(sk(sc)), q = g.q.trim().toLowerCase();
   const dr = dateRange(g);
   let rows = scopeRows(sc).filter(r => (!dr || inDays(r, dr, g.wt)) && (!g.st || r.status === g.st) && (!g.pr || r.priority === g.pr) && (!g.col || r.color === g.col) && (!g.src || r.source === g.src) && (!g.sg || srcGroup(r) === g.sg) && (!g.shf || r.sheetId === g.shf) && (!sc.fu || fuMatch(r, g.fw || 'all')) && (g.ow === '' || (g.ow === '-' ? !r.owner : r.owner === g.ow)) && (!g.vw || vwMatch(r, g.vw)));
-  if (q) rows = rows.filter(r => [r.name, r.phone, r.email, r.notes, r.source, r.status, uname(r.owner), ...Object.values(r.data || {})].join(' ').toLowerCase().includes(q));
+  if (q) rows = rows.filter(r => [r.name, r.phone, r.email, r.notes, r.source, r.status, uname(r.owner), ...Object.values(r.data || {})].join(' ').toLowerCase().includes(q) || telHit(q, r.phone, ...Object.values(r.data || {})));
   const cols = gcols(sc), col = cols.find(c => c.k === g.sort);
   // “Lead date”: the real date of the lead (the Date column), not the day it was imported; same day → newest entry
   if (g.sort === 'added') { const kd = new Map(rows.map(r => [r, sod(leadDate(r) || 0)])); rows.sort((a, b) => ((kd.get(a) - kd.get(b)) || ((a.added || 0) - (b.added || 0))) * g.dir); }
@@ -994,6 +1007,7 @@ function ddPick(val) {
   td.innerHTML = `<select class="ed"><option value="${esc(val)}" selected></option></select>`; commitEdit(false);
 }
 function startEdit(td, init) {
+  if (UI.editing && !UI.editing.td.isConnected) UI.editing = null;   // that cell is gone (the sheet was drawn again): never block editing
   if (!td || td.dataset.ro || UI.editing) return;
   if (td.dataset.k === 'owner' && !canAsg((RW(td.parentElement.dataset.rid) || {}).businessId)) return toast('You do not have permission to assign leads');
   const r = RW(td.parentElement.dataset.rid), c = UI.cols[td.dataset.k]; if (!r || !c) return;
@@ -1077,8 +1091,11 @@ async function commitEdit(move) {
   const t = cellType(c), old = rawVal(r, c);
   if (t === 'number') val = val.replace(/[^\d.-]/g, '');
   const same = t === 'datetime' ? inDT(old) === val : t === 'date' && c.k === 'closed' ? inD(old) === val : String(old ?? '') === String(val);
-  if (same) { E.td.innerHTML = E.html; } else await saveCell(r, c, val);
+  // show the new text and go to the next cell at once; the save runs behind it, so fast typing is never lost
+  if (same) E.td.innerHTML = E.html; else if (t !== 'select' && el.tagName !== 'SELECT') E.td.innerHTML = `<div class="cx">${esc(val)}</div>`;
+  const saved = same ? null : saveCell(r, c, val);
   if (move) moveSel(move[0], move[1]);
+  if (saved) await saved;
 }
 function patchFor(r, c, val) {
   if (c.k.startsWith('m:')) return { m: { [c.k.slice(2)]: val } };
@@ -1242,7 +1259,13 @@ function redrawRow(id) {
   const tr = document.querySelector(`.gs tr[data-rid="${CSS.escape(id)}"]`), r = RW(id); if (!tr || !r) return;
   const i = vIdx(id) >= 0 ? vIdx(id) : (+(tr.querySelector('.rn span') || {}).textContent - 1 || 0), cols = Object.values(UI.cols), extra = UI.extra || 0;
   const wasCur = UI.cur && UI.cur.rid === id ? UI.cur.k : null;
-  tr.outerHTML = rowHtml(r, i, cols, extra);
+  const E = UI.editing, html = rowHtml(r, i, cols, extra);
+  if (E && E.rid === id && tr.contains(E.td)) {   // somebody is typing in this row: every other cell is renewed, the open one stays
+    const t = document.createElement('tbody'); t.innerHTML = html; const nw = [...t.rows[0].cells], old = [...tr.cells], at = old.indexOf(E.td);
+    if (nw.length === old.length) { old.forEach((td, k) => { if (k === at) E.html = nw[k].innerHTML; else td.replaceWith(nw[k]); }); }
+    return;
+  }
+  tr.outerHTML = html;
   if (wasCur) { const td = document.querySelector(`.gs tr[data-rid="${CSS.escape(id)}"] td[data-k="${CSS.escape(wasCur)}"]`); if (td) selCell(td, true); }
   const k = UI.curScope, cn = k && document.getElementById('cnt-' + k); if (cn && UI.scopes[k]) cn.innerHTML = rowsInfo(UI.scopes[k]);
 }
@@ -1594,7 +1617,7 @@ function vClients(b) {
   let L = V8L(S.convs).filter(c => c.bid === b.id && c.status === 'active').map(c => { const r = RW(c.rid) || {}, paid = c.paidFull ? c.value : (c.payInit || 0), rem = c.paidFull ? 0 : (c.payRem != null ? c.payRem : Math.max(0, (c.value || 0) - paid));
     return { c, r, paid, rem, late: rem > 0 && c.payRemAt && c.payRemAt < now, dlate: c.deadline && c.deadline < now && c.proj !== 'Delivered' }; });
   const q = U2.q.trim().toLowerCase();
-  if (q) L = L.filter(x => [x.r.name, x.r.phone, fB && (x.r.m || {})[fB.id], uname(x.c.by), uname(x.c.apptBy)].join(' ').toLowerCase().includes(q));
+  if (q) L = L.filter(x => [x.r.name, x.r.phone, fB && (x.r.m || {})[fB.id], uname(x.c.by), uname(x.c.apptBy)].join(' ').toLowerCase().includes(q) || telHit(q, x.r.phone));
   const allL = L; if (U2.nm) L = L.filter(x => x.c.rid === U2.nm);
   if (U2.ps) L = L.filter(x => (x.c.proj || 'Not started') === U2.ps);
   if (U2.by) L = L.filter(x => x.c.by === U2.by || x.c.apptBy === U2.by);
@@ -1753,7 +1776,7 @@ function vFollow(bid) {
 }
 function vFollowAll(bid) {
   const now = Date.now(), t = sod(now), f = UI.fu, biz = bid || f.biz, q = String(f.q || '').toLowerCase().trim();
-  const base = S.rows.filter(r => r.followUp && (!biz || r.businessId === biz) && (!f.ow || (f.ow === '-' ? !r.owner : r.owner === f.ow)) && (canEdit(r) || isViewer()) && (!q || (r.name + ' ' + r.phone + ' ' + r.email + ' ' + r.notes).toLowerCase().includes(q)));
+  const base = S.rows.filter(r => r.followUp && (!biz || r.businessId === biz) && (!f.ow || (f.ow === '-' ? !r.owner : r.owner === f.ow)) && (canEdit(r) || isViewer()) && (!q || (r.name + ' ' + r.phone + ' ' + r.email + ' ' + r.notes).toLowerCase().includes(q) || telHit(q, r.phone)));
   const done = base.filter(r => r.fuDone).sort((a, b) => b.fuDone - a.fuDone).slice(0, 50);
   const items = base.filter(r => !r.fuDone).sort((a, b) => a.followUp - b.followUp);
   const G = [['Overdue', r => r.followUp < now], ['Next 30 minutes', r => r.followUp < now + 30 * MIN], ['Later today', r => r.followUp < t + DAY], ['Tomorrow', r => r.followUp < t + 2 * DAY], ['This week', r => r.followUp < t + 7 * DAY], ['Later', () => true]];
@@ -3637,7 +3660,7 @@ function vwMatch(r, w) {
   if (w === 'ids') return !UI.idv || UI.idv.ids.has(r.id);
   if (w === 'give') return !r.owner && wkWork(r); if (w === 'late') return wkLate(r); if (w === 'over') return !!r.followUp && !r.fuDone && r.followUp < Date.now();
   if (w === 'cmp' || w === 'cmpaid') { const m = I.cmR.get(r.id); return !!m && (w === 'cmpaid' ? m.status === 'Paid' : ['Draft', 'Pending approval', 'Approved', 'Partially paid'].includes(m.status)); }
-  if (w.startsWith('cv:')) { const sv = ((B(r.businessId) || {}).views || []).find(x => x.id === w.slice(3)); if (!sv) return true; const f = sv.f || {}; return (!f.st || r.status === f.st) && (!f.ow || (f.ow === '-' ? !r.owner : r.owner === f.ow)) && (!f.src || r.source === f.src) && (!f.vw || vwMatch(r, f.vw)) && (!f.q || [r.name, r.phone, r.email, r.notes].join(' ').toLowerCase().includes(f.q.toLowerCase())); }
+  if (w.startsWith('cv:')) { const sv = ((B(r.businessId) || {}).views || []).find(x => x.id === w.slice(3)); if (!sv) return true; const f = sv.f || {}; return (!f.st || r.status === f.st) && (!f.ow || (f.ow === '-' ? !r.owner : r.owner === f.ow)) && (!f.src || r.source === f.src) && (!f.vw || vwMatch(r, f.vw)) && (!f.q || [r.name, r.phone, r.email, r.notes].join(' ').toLowerCase().includes(f.q.toLowerCase()) || telHit(f.q, r.phone)); }
   return true;
 }
 function viewBar(b, sc) {
@@ -3878,7 +3901,7 @@ function cmList(bid, skip) {
   const f = UI.cm, q = f.q.toLowerCase().trim();
   const L = V8L(S.comms).filter(c => c.bid === bid).map(cmCalc).filter(x => (skip === 'st' || !f.st || x.c.status === f.st) && (!f.who || x.c.lines.some(l => l.uid === f.who)) && (!f.cmo || x.mo === f.cmo) && (!f.by || x.by === f.by)
     && (!f.mny || (f.mny === 'due' ? x.due > 0 : f.mny === 'wait' ? !x.off && x.left > 0 : f.mny === 'full' ? x.val > 0 && x.left === 0 : !x.off && x.paid > 0))
-    && (!q || [x.r.name, x.r.phone, x.by, ...x.c.lines.map(l => uname(l.uid))].join(' ').toLowerCase().includes(q)));
+    && (!q || [x.r.name, x.r.phone, x.by, ...x.c.lines.map(l => uname(l.uid))].join(' ').toLowerCase().includes(q) || telHit(q, x.r.phone)));
   const by = { new: (a, c) => c.at - a.at, old: (a, c) => a.at - c.at, big: (a, c) => c.total - a.total, due: (a, c) => c.due - a.due || c.at - a.at, name: (a, c) => String(a.r.name || '').localeCompare(String(c.r.name || '')) };
   return L.sort(by[f.sort] || by.new);
 }
@@ -5168,13 +5191,7 @@ A.signoutgo = el => run(async () => { const r = await api('POST', `/businesses/$
 A.mddraft = () => { if (!UI.mKeep) return; UI.mKeep(); mdTag('draft'); toast('Draft saved', 'It comes back when you open this form again'); };
 // open a lead in the master sheet (its row is scrolled to and highlighted); without master access, the record opens as before
 // all rows with this phone number, together in the master sheet (or in this sheet for people without the master)
-A.reprows = el => {
-  const r = RW(el.dataset.id); if (!r) return; const n = digits(r.phone), m = canMaster(r.businessId), g = gs(sk({ bid: r.businessId, sid: m ? 'master' : r.sheetId, cat: '' }));
-  if (!$('#modal').hidden) closeModal(); if (UI.cat) UI.cat[r.businessId] = '';
-  Object.keys(g).forEach(x => { if (['st', 'pr', 'src', 'sg', 'ow', 'col', 'dr', 'shf', 'vw', 'df', 'dt'].includes(x) || x.startsWith('cf:')) g[x] = ''; else if (x.startsWith('xf:')) delete g[x]; }); g.merge = false; g.q = n;
-  const p = m ? `/b/${r.businessId}/master` : ''; if (p && location.hash !== '#' + p) go(p); else render();
-  toast(`Rows with the number ${n}`, 'Press Clear next to the search to see all rows again');
-};
+A.reprows = el => { const r = RW(el.dataset.id); if (!r) return; if (!$('#modal').hidden) closeModal(); openIds(r.businessId, 'Same number ' + digits(r.phone), [r, ...sameNo(r)].map(x => x.id)); };
 A.opm = el => { const r = RW(el.dataset.id); if (r && canMaster(r.businessId)) jumpTo(`/b/${r.businessId}/master`, r.id); else A.open(el); };
 A.watoday = el => { const g = gs(el.dataset.g); g.dr = g.dr === 'today' ? '' : 'today'; render(); };
 A.clmpaid = el => run(async () => { const c = V8L(S.convs).find(x => x.id === el.dataset.id); if (!c) return; const k = el.dataset.k, mp = [...new Set([...(c.monthlyPaid || []), k])], at = { ...(c.monthlyPaidAt || {}), [k]: Date.now() }; const res = await api('PUT', '/convs/' + c.id + '/plan', { monthlyPaid: mp, monthlyPaidAt: at }); putIn('convs', res.conv); UI.fin = {}; render(); }, 'Monthly payment received');
