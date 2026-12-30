@@ -411,6 +411,7 @@
     function recTouch(u, r, list, counted) {
       const ch = list.filter(([k, o, n]) => JSON.stringify(o ?? '') !== JSON.stringify(n ?? '')); if (!r || !ch.length) return;
       const t = now(); ch.forEach(([k, o, n]) => histPush({ at: t, bid: r.businessId, sid: r.sheetId, rid: r.id, uid: u ? u.id : 'system', by: u ? u.name : 'System', k, o: o ?? null, n: n ?? null }));
+      if (u && u.id !== 'system') delete r.repNew;
       r.updated = t; if (u && u.id !== 'system') { r.eBy = u.name; r.eAt = t; if (!counted) try { workHit(u, r, {}, r.status); } catch (e) {} }
     }
     const emptyV = v => v == null || v === '' || (Array.isArray(v) && !v.length);
@@ -475,6 +476,7 @@
         den.forEach(k => { if (k.startsWith('d:')) delete p.data[k.slice(2)]; else if (k.startsWith('m:')) delete p.m[k.slice(2)]; else delete p[k]; });
         deniedCount += den.length;
       }
+      if (r.repNew && u && u.id !== 'system' && Object.keys(p).some(k => !['pos', 'h', 'fmt'].includes(k))) delete r.repNew;   // somebody works on it: from now on it has the colour of Repeated
       const hist = !!u;
       const before = hist ? HIST_KEYS.reduce((m, k) => { m[k] = r[k]; return m; }, {}) : null, bdata = { ...(r.data || {}) }, bm = { ...(r.m || {}) }, bDone = r.fuDone || null;
       const sh = sh0, mBefore = mSnap(r), wSt0 = r.status;
@@ -957,7 +959,7 @@
     }
     function copyFromOrig(r, o) { const k = []; if ((biz(r.businessId) || {}).repCopy === false) return k;   // Settings → Admin options
       { const t = commentsOf(o), at = (sheet(o.sheetId) || {}).name || 'the first lead', own = String(r.notes || '').trim(); if (t && !own.includes(t)) { r.notes = ((own ? own + '\n' : '') + `From the first lead (${at}): ${t}`).slice(0, 5000); k.push('notes'); } }
-      if (o.owner && r.owner && r.owner !== o.owner && r.asg && r.asg.how === 'Round-robin') r.owner = '';   // a repeat goes to the person who has the first lead
+      if (o.owner && r.owner && r.owner !== o.owner && r.asg && ['Round-robin', 'From Google Sheet', 'Whole sheet', 'Automation'].includes(r.asg.how)) r.owner = '';   // a repeat goes to the person who has the first lead
       for (const f of ['owner', 'email', 'priority', 'color', 'budget', 'price', 'followUp']) if (o[f] && (!r[f] || (f === 'priority' && r[f] === 'Warm' && o[f] !== 'Warm'))) { r[f] = o[f]; k.push(f); if (f === 'owner') r.asg = { by: '', at: now(), how: 'Repeat of an earlier lead' }; }
       if (o.m) { r.m = r.m || {}; for (const c in o.m) if (o.m[c] != null && o.m[c] !== '' && (r.m[c] == null || r.m[c] === '')) { r.m[c] = o.m[c]; if (!k.includes('m')) k.push('m'); } }
       return k; }
@@ -1003,7 +1005,7 @@
           if (ex && thisMonth && ex.sheetId !== sh.id && !ex.deleted && inMasterR(ex) && !(sheet(ex.sheetId) || {}).deleted) {
             const os = sheet(ex.sheetId);
             const r = makeRow(sh, { name: c.name || ex.name || '', phone: c.number, source: 'WhatsApp', status: 'Repeated', added: c.lastAt || c.firstAt || null, ref: 'wa:' + d, wa, notes: `Repeat contact — already in “${os ? os.name : 'another sheet'}” (status ${ex.status || 'New'})` }, WEB_SYS);
-            r.dupOf = ex.id; { const ck = copyFromOrig(r, ex); if (ck.length) syncBack(r, ck); } waInfo(b, r, c); waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
+            r.dupOf = ex.id; r.repNew = 1; { const ck = copyFromOrig(r, ex); if (ck.length) syncBack(r, ck); } waInfo(b, r, c); waDate(b, r, c.lastAt || c.firstAt); db.rows.push(r); byPhone.set(d, r); added++;
             continue;
           }
           if (ex && dm.mode !== 'new') { if (waDate(b, ex, c.firstAt || c.lastAt)) ex.updated = now(); if (!ex.deleted && waInfo(b, ex, c)) { ex.updated = now(); updated++; }
@@ -1094,7 +1096,7 @@
       for (const r of db.rows) { const g = keys.get(r.businessId + '|' + ph10(r.phone)); if (g && inMst(r)) g.push(r); }
       for (const r of reps.sort(earlier)) { const g = ph10(r.phone).length < 7 ? [] : keys.get(r.businessId + '|' + ph10(r.phone)), f = g.filter(x => x !== r && x.status !== 'Repeated').sort(earlier)[0];
         if (f && inMst(r)) { if (!g.some(x => x.id === r.dupOf && x !== r)) r.dupOf = f.id; continue; }
-        r.status = oldStatus(r); delete r.dupOf; r.updated = now(); n++; log(r, null, `Status Repeated → ${r.status} (this number is no longer twice in the master sheet)`); syncBack(r, ['status']); }
+        r.status = oldStatus(r); delete r.dupOf; delete r.repNew; r.updated = now(); n++; log(r, null, `Status Repeated → ${r.status} (this number is no longer twice in the master sheet)`); syncBack(r, ['status']); }
       return n;
     }
     // once: earlier marks compared upload times, so sometimes the older lead was marked. Where the newer lead is still New the
@@ -1120,10 +1122,10 @@
         if (!o || o.id === r.id) { if (!o) first.set(k, r); continue; }
         if ((biz(r.businessId) || {}).repMark === false) continue;   // switched off in Settings
         // an older lead that came in later (an upload of last month): it is the first one, the newer lead becomes Repeated if nobody works on it yet
-        if (leadDay(r) < leadDay(o) && o.status === 'New' && r.status !== 'Repeated') { first.set(k, r); log(o, null, `Status New → Repeated (same number as “${r.name || r.phone}” in ${(sheet(r.sheetId) || {}).name || 'another sheet'})`); const w0 = [o.status, o.notes, o.owner]; o.status = 'Repeated'; o.dupOf = r.id; const ck = copyFromOrig(o, r); recTouch(SAME_NO, o, [['status', w0[0], o.status], ['notes', w0[1], o.notes], ['owner', w0[2], o.owner]]); n++; syncBack(o, ['status', ...ck]); continue; }
+        if (leadDay(r) < leadDay(o) && o.status === 'New' && r.status !== 'Repeated') { first.set(k, r); log(o, null, `Status New → Repeated (same number as “${r.name || r.phone}” in ${(sheet(r.sheetId) || {}).name || 'another sheet'})`); const w0 = [o.status, o.notes, o.owner]; o.status = 'Repeated'; o.dupOf = r.id; if (!o.touch) o.repNew = 1; const ck = copyFromOrig(o, r); recTouch(SAME_NO, o, [['status', w0[0], o.status], ['notes', w0[1], o.notes], ['owner', w0[2], o.owner]]); n++; syncBack(o, ['status', ...ck]); continue; }
         if (r.status && r.status !== 'New' && r.status !== 'Junk') continue;
         const os = sheet(o.sheetId); log(r, null, `Status ${r.status || 'New'} → Repeated (same number as “${o.name || o.phone}” in ${os ? os.name : 'another sheet'})`);
-        const w1 = [r.status, r.notes, r.owner]; r.status = 'Repeated'; r.dupOf = o.id; const ck = copyFromOrig(r, o); recTouch(SAME_NO, r, [['status', w1[0], r.status], ['notes', w1[1], r.notes], ['owner', w1[2], r.owner]]); n++; syncBack(r, ['status', ...ck]); }
+        const w1 = [r.status, r.notes, r.owner]; r.status = 'Repeated'; r.dupOf = o.id; r.repNew = 1; const ck = copyFromOrig(r, o); recTouch(SAME_NO, r, [['status', w1[0], r.status], ['notes', w1[1], r.notes], ['owner', w1[2], r.owner]]); n++; syncBack(r, ['status', ...ck]); }
       return n;
     }
     // once (asked for by the admin, 29 Dec 2026): repeats found earlier whose status was set back to New are marked Repeated again.
@@ -2836,6 +2838,8 @@
     // rows from before the Edited column: take first / last person from the row's activity log
     db.rows.forEach(r => { if (r.cBy || !Array.isArray(r.log) || !r.log.length) return; const pp = r.log.filter(x => x.by && x.by !== 'System' && x.by !== 'Automation' && x.by !== 'Auto-sync'); const f = r.log[r.log.length - 1], l = pp[0]; r.cBy = f.by || ''; r.cAt = f.t || r.added || null; if (l) { r.eBy = l.by; r.eAt = l.t; } });
     const SET_FIELD = (r, f, v, u, bid) => {
+      // a repeat that went to the first lead's person is not taken away again by the name in its Google Sheet; a person can still change it
+      if (f === 'owner' && u && u.id === 'system' && r.owner && r.status === 'Repeated' && r.asg && r.asg.how === 'Repeat of an earlier lead') return;
       if (f === 'owner') { const o = v ? (ownerFrom(v, bid) || '') : ''; if (o !== r.owner) { r.owner = o; r.asg = { by: '', at: now(), how: o ? 'From Google Sheet' : 'Unassigned' }; } return; }
       if (['added', 'followUp', 'closed'].includes(f)) { const t = v == null || v === '' ? null : typeof v === 'number' ? v : parseTime(v); if (f === 'added') { if (t) r.added = t; } else r[f] = t; return; }
       if (f === 'price' || f === 'budget') { r[f] = num(v); return; }
