@@ -857,8 +857,8 @@ function gbody(sc, rows, cols) {
   return shown.map((r, i) => rowHtml(r, i, cols, extra)).join('');
 }
 // colour of the whole row by its status; the admin chooses it (Settings → Row colours). A colour given to one row by hand wins.
-const ST_COL = { Interested: 'orange', 'Meeting set': 'blue', Negotiation: 'yellow', Won: 'green', Lost: 'red', Junk: 'grey', Repeated: 'purple' };
-const stColor = (b, st) => { const c = ((b || {}).stColors || {})[st]; return c !== undefined ? c : st === 'Repeated' && b && b.repColor === false ? '' : ST_COL[st] || ''; };
+const ST_COL = { New: '', Contacted: 'blue', Interested: 'orange', 'Meeting set': '#0D9488', Negotiation: 'yellow', Won: 'green', Lost: 'red', Junk: 'grey', Repeated: 'purple' };
+const stColor = (b, st) => { const c = ((b || {}).stColors || {})[st]; return c !== undefined ? c : st === 'Repeated' && b && b.repColor === false ? '' : ST_COL[st] !== undefined ? ST_COL[st] : '#6366F1'; };   // only New is white; a status the admin added gets a colour too
 const colCss = c => !c ? '' : c[0] === '#' ? `color-mix(in srgb,${esc(c)} 20%,var(--surface))` : `var(--t-${c})`;
 const isFirst = r => r.status !== 'Repeated' && sameNo(r).some(x => x.status === 'Repeated');
 // only the status decides the colour; stCell = colour only the Status cell instead of the whole row (Settings → Row colours by status)
