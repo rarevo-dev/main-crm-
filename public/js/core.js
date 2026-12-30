@@ -455,6 +455,15 @@
     const mSnap = r => M_KEYS.map(k => r[k] ?? null);
     const mChanged = (r, before) => M_KEYS.filter((k, i) => String(before[i] ?? '') !== String(r[k] ?? ''));
     function syncBack(r, keys) { try { const sh = sheet(r.sheetId); if (sh && sh.master && sh.master.raw && sh.master.map) masterBack(sh, r, keys || M_KEYS.concat('m')); } catch (e) {} }
+    // repeats of this lead that nobody has go to the same person (Settings: Copy from the first lead); a repeat somebody already has stays
+    const SAME_OWN = { id: 'system', name: 'Same number (automatic)', role: 'super', businessId: '' };
+    function ownRepeats(first, u) {
+      if ((biz(first.businessId) || {}).repCopy === false) return 0; let n = 0;
+      for (const q of db.rows) if (q.dupOf === first.id && q.status === 'Repeated' && !q.owner && ph10(q.phone) === ph10(first.phone)) { q.owner = first.owner; q.asg = { by: (u && u.id !== 'system' && u.id) || '', at: now(), how: 'Same person as the first lead' }; log(q, u || SAME_OWN, 'Assigned to ' + uname(q.owner) + ' (same person as the first lead with this number)'); recTouch(SAME_OWN, q, [['owner', '', q.owner]]); syncBack(q, ['owner']); n++; }
+      return n;
+    }
+    // once (asked for by the admin, 30 Dec 2026): repeats without a person get the person of the first lead
+    function repOwnUpgrade() { if (db.repOwn) return; db.repOwn = 1; let n = 0; const ids = new Set(db.rows.filter(r => r.status === 'Repeated' && r.dupOf && !r.owner).map(r => r.dupOf)); for (const f of db.rows.filter(r => ids.has(r.id) && r.owner)) n += ownRepeats(f, null); if (n) console.log('gave ' + n + ' repeated leads to the person of the first lead'); try { save(); } catch (e) {} }
     function patchRow(r, p, u, o) {
       o = o || {}; if (p && p.phone !== undefined) p = { ...p, phone: fixPhone(p.phone) };
       if (p && p.data) { const shp = sheet(r.sheetId); const pd = { ...p.data }; let ch = false; for (const c of (shp && shp.columns) || []) if (pd[c.id] != null && /phone|mobile|whats ?app|contact (no|number)|^number$|^tel|cell/i.test(c.name)) { const v = fixPhone(pd[c.id]); if (v !== pd[c.id]) { pd[c.id] = v; ch = true; } } if (ch) p = { ...p, data: pd }; }
@@ -472,7 +481,7 @@
       for (const k of Object.keys(p)) {
         const v = p[k];
         if (k === 'data') { for (const c in v) if (sh && sh.columns.some(x => x.id === c)) r.data[c] = v[c]; continue; }
-        if (k === 'owner') { if (!can(u, r.businessId, 'lead.assign')) continue; if (!canAssignTo(r.businessId, v)) throw E(400, 'That person is not part of this business'); if (r.owner !== v) { r.owner = v || ''; r.asg = { by: u && u.id || '', at: now(), how: o.how || (r.owner ? 'By hand' : 'Unassigned') }; log(r, u, 'Assigned to ' + uname(r.owner)); } continue; }
+        if (k === 'owner') { if (!can(u, r.businessId, 'lead.assign')) continue; if (!canAssignTo(r.businessId, v)) throw E(400, 'That person is not part of this business'); if (r.owner !== v) { r.owner = v || ''; r.asg = { by: u && u.id || '', at: now(), how: o.how || (r.owner ? 'By hand' : 'Unassigned') }; log(r, u, 'Assigned to ' + uname(r.owner)); if (r.owner && r.status !== 'Repeated') ownRepeats(r, u); } continue; }
         if (k === 'status') { const s = normStatus(v); if (!s || s === r.status) continue; log(r, u, `Status: ${r.status} → ${s}`); r.status = s; if (['Won', 'Lost'].includes(s)) { if (!r.closed) r.closed = now(); } else r.closed = null; if (['Won', 'Lost', 'Junk'].includes(s) && r.followUp) { r.followUp = null; try { fuSync(r, u); } catch (e) {} } try { applyRules(r, 'status'); } catch (e) {} continue; }
         if (k === 'followUp') { if (u && u.id !== 'system' && r.businessId && biz(r.businessId) && !can(u, r.businessId, 'fu.edit')) { deniedCount++; continue; } r.followUp = parseTime(v); if (r.followUp) delete r.fuDone; try { fuSync(r, u); } catch (e) {} log(r, u, r.followUp ? 'Follow-up set: ' + new Date(r.followUp).toLocaleString('en-IN') : 'Follow-up cleared'); continue; }
         if (k === 'closed' || k === 'added') { r[k] = parseTime(v); continue; }
@@ -3024,7 +3033,7 @@
     }
     async function handle(method, path, body, u) {
       try {
-        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); if (db.rcMig) { repBack(); repSwap(); } if (!db.asnMig) { db.asnMig = 1; db.businesses.forEach(b => { if (b.assign && b.assign.mode === 'round') b.assign.mode = 'manual'; }); } dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
+        ensureFixed(); kwUpgrade2(); waDateUpgrade(); dateUpgrade(); webUpgrade(); selUpgrade(); noteUpgrade(); asgUpgrade(); unasgUpgrade(); if (db.rcMig) { repBack(); repSwap(); repOwnUpgrade(); } if (!db.asnMig) { db.asnMig = 1; db.businesses.forEach(b => { if (b.assign && b.assign.mode === 'round') b.assign.mode = 'manual'; }); } dupFix(); dupUpgrade(); dupRename(); if (!db.rcMig) markRepeats(); phoneUpgrade(); autoMarkUpgrade();
         need(u, 401, 'Please sign in');
         const clean = path.split('?')[0].replace(/\/+$/, '') || '/';
         for (const [m, re, f] of R) {

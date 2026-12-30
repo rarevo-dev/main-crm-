@@ -221,7 +221,30 @@ function mDraft(title, foot) {
 // Clear all: back to how the form looked when it opened (dates default to today, amounts empty) and the draft is forgotten
 function mdClear() { const t = UI.mTitle, D = UI.mDef || {}; mdFields().forEach(x => { if (x.type === 'checkbox' || x.type === 'radio') x.checked = !!D[x.id]; else x.value = x.tagName === 'SELECT' ? (D[x.id] ?? x.value) : ''; /* typed fields emptied, dropdowns as opened */ delete x.dataset.typed; x.dispatchEvent(new Event('input', { bubbles: true })); }); if (t) { const all = mdAll(); all[t] = undefined; mdPut(all); } mdTag(''); }
 function mdSaved(t) { if (!t) return; const all = mdAll(); all[t] = undefined; mdPut(all); if (UI.mTitle === t) mdTag('ok'); }
-const closeModal = () => { if ($('#modal').dataset.lock) return; $('#modal').hidden = true; UI.mTitle = null; $('#box').innerHTML = ''; UI.imp = null; };
+const closeModal = () => { if ($('#modal').dataset.lock) return; $('#modal').hidden = true; UI.mTitle = null; $('#box').innerHTML = ''; UI.imp = null; if (UI.ownRes) { const f = UI.ownRes; UI.ownRes = null; f(null); } };
+/* giving a lead to somebody: if it, or another lead with the same number, already has a person, show who and ask first.
+   Gives back the rows to change and the person, or null when nothing should change */
+function askOwner(ids, to) {
+  const rows = [...new Set(ids)].map(RW).filter(Boolean); if (!to || !rows.length) return Promise.resolve({ ids, to });
+  const sib = r => sameNo(r).filter(x => x.owner && x.owner !== to && !ids.includes(x.id)), hit = rows.filter(r => (r.owner && r.owner !== to) || (r.owner !== to && sib(r).length)); if (!hit.length) return Promise.resolve({ ids, to });
+  const since = r => { const a = r.asg; return a && a.at ? `given ${esc(rel(a.at))}${a.by && U(a.by) ? ' by ' + esc(uname(a.by)) : a.how ? ' · ' + esc(a.how) : ''}` : ''; };
+  const line = (r, tag) => `<div class="owl ${tag === 'now' ? 'now' : ''}"><div class="tx"><b>${esc(r.name || rowPhone(r) || '(no name)')}</b><small>${esc(rowPhone(r))} · ${esc((SH(r.sheetId) || {}).name || '')} · ${esc(fDs(leadDate(r)))}</small></div>${stPill(r.status)}<div class="who"><b>${r.owner ? esc(uname(r.owner)) : 'Nobody yet'}</b><small>${r.owner ? since(r) : ''}</small></div></div>`;
+  let body, foot, opt = {};
+  if (rows.length === 1) {
+    const r = rows[0], S2 = sameNo(r), others = S2.filter(x => x.owner !== to), prev = r.owner && r.owner !== to ? r.owner : (sib(r)[0] || {}).owner;
+    opt = { keep: r.owner ? null : { ids: [r.id], to: prev }, one: { ids: [r.id], to }, all: { ids: [r.id, ...others.map(x => x.id)], to } };
+    body = `<p style="margin:0 0 10px">${r.owner ? `This lead is already with <b>${esc(uname(r.owner))}</b>.` : `The same number is already with <b>${esc(uname(prev))}</b>.`} Give it to <b>${esc(uname(to))}</b>?</p>${line(r, 'now')}${S2.length ? `<div class="small muted" style="margin:12px 0 6px">Same number, ${S2.length} other lead${S2.length > 1 ? 's' : ''}</div>${S2.slice(0, 5).map(x => line(x)).join('')}` : ''}`;
+    foot = `<button class="btn" data-act="ownpick" data-v="${opt.keep ? 'keep' : ''}">${opt.keep ? 'Give to ' + esc(uname(prev)) : 'Keep ' + esc(uname(r.owner))}</button><span class="sp"></span><button class="btn ${others.length ? '' : 'pri'}" data-act="ownpick" data-v="one">${others.length ? 'Only this lead' : 'Yes, give'} to ${esc(uname(to))}</button>${others.length ? `<button class="btn pri" data-act="ownpick" data-v="all">All ${others.length + 1} to ${esc(uname(to))}</button>` : ''}`;
+  } else {
+    const free = rows.filter(r => !hit.includes(r)).map(r => r.id), by = {}; hit.forEach(r => { const k = r.owner && r.owner !== to ? r.owner : sib(r)[0].owner; (by[k] = by[k] || []).push(r); });
+    opt = { free: { ids: free, to }, one: { ids: rows.map(r => r.id), to } };
+    body = `<p style="margin:0 0 10px"><b>${num(hit.length)} of ${num(rows.length)}</b> leads already have another person, or the same number is with another person.</p>${Object.entries(by).map(([k, l]) => `<div class="owl"><div class="tx"><b>${esc(uname(k))}</b><small>${esc(l.slice(0, 4).map(r => r.name || rowPhone(r) || 'no name').join(', '))}${l.length > 4 ? ` and ${num(l.length - 4)} more` : ''}</small></div><b>${num(l.length)}</b></div>`).join('')}`;
+    foot = `<button class="btn" data-act="close">Cancel</button><span class="sp"></span>${free.length ? `<button class="btn" data-act="ownpick" data-v="free">Only the ${num(free.length)} without a person</button>` : ''}<button class="btn pri" data-act="ownpick" data-v="one">Give all ${num(rows.length)} to ${esc(uname(to))}</button>`;
+  }
+  if (UI.ownRes) { const f = UI.ownRes; UI.ownRes = null; f(null); }
+  return new Promise(res => { UI.ownOpt = opt; modal('Already assigned', body, foot, { nofocus: true, nodraft: true, wide: rows.length === 1 }); UI.ownRes = res; });
+}
+const stPill = st => `<span class="chip2 st-${esc(String(st || 'New').split(' ')[0])}">${esc(st || 'New')}</span>`;
 const v = id => { const e = document.getElementById(id); return e ? (e.type === 'checkbox' ? e.checked : e.value) : ''; };
 function confirmBox(title, msg, act, data) { modal(title, `<p style="margin:0">${esc(msg)}</p>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="${act}" ${Object.entries(data || {}).map(([k, x]) => `data-${k}="${esc(x)}"`).join(' ')}>Confirm</button>`); }
 
@@ -834,19 +857,21 @@ function gbody(sc, rows, cols) {
   return shown.map((r, i) => rowHtml(r, i, cols, extra)).join('');
 }
 // colour of the whole row by its status; the admin chooses it (Settings → Row colours). A colour given to one row by hand wins.
-const ST_COL = { Interested: 'orange', 'Meeting set': 'blue', Negotiation: 'yellow', Won: 'green', Lost: 'red', Junk: 'grey', Repeated: 'purple' };
+const ST_COL = { Interested: 'orange', 'Meeting set': 'blue', Negotiation: 'yellow', Won: 'green', Lost: 'red', Junk: 'grey', Repeated: 'purple', '+first': '#06B6D4' };
 const stColor = (b, st) => { const c = ((b || {}).stColors || {})[st]; return c !== undefined ? c : st === 'Repeated' && b && b.repColor === false ? '' : ST_COL[st] || ''; };
 const colCss = c => !c ? '' : c[0] === '#' ? `color-mix(in srgb,${esc(c)} 20%,var(--surface))` : `var(--t-${c})`;
-const stRow = r => { const c = colCss(stColor(B(r.businessId), r.status || 'New')); return c ? `--rb:${c};` : ''; };
+const FIRST = '+first';   // the first lead of a number that came again
+const isFirst = r => r.status !== 'Repeated' && sameNo(r).some(x => x.status === 'Repeated');
+const stRow = r => { const b = B(r.businessId), c = (isFirst(r) ? colCss(stColor(b, FIRST)) : '') || colCss(stColor(b, r.status || 'New')); return c ? `--rb:${c};` : ''; };
 const ST_PAL = [['', 'No colour'], ['grey', 'Grey'], ['red', 'Red'], ['orange', 'Orange'], ['yellow', 'Yellow'], ['green', 'Green'], ['blue', 'Blue'], ['purple', 'Purple']];
 function stColBox(b) {
-  const L = [...new Set([...(CFG(b.id).status || STATUSES), 'Repeated'])], n = {}; S.rows.forEach(r => { if (r.businessId === b.id) n[r.status || 'New'] = (n[r.status || 'New'] || 0) + 1; });
-  return `<div class="stcs">${L.map(st => { const c = stColor(b, st), own = c && c[0] === '#'; return `<div class="stc" style="--rb:${colCss(c) || 'var(--surface)'}"><div class="smp"><b>${esc(st)}</b><small>${num(n[st] || 0)} lead${n[st] === 1 ? '' : 's'}</small></div><div class="sws" role="group" aria-label="Row colour for ${esc(st)}">${ST_PAL.map(([k, l]) => `<button class="sw2 ${c === k ? 'on' : ''} ${k ? '' : 'no'}" style="--c:${colCss(k) || 'var(--surface)'}" data-act="stcol" data-id="${b.id}" data-s="${esc(st)}" data-v="${k}" title="${l}" aria-label="${esc(st)}: ${l}" aria-pressed="${c === k}"></button>`).join('')}<label class="sw2 own ${own ? 'on' : ''}" title="Any other colour" ${own ? `style="--c:${esc(c)}"` : ''}><input type="color" data-stown="${esc(st)}" data-id="${b.id}" value="${own ? esc(c) : '#0d9488'}" aria-label="${esc(st)}: any other colour"></label></div></div>`; }).join('')}</div>`;
+  const L = [...new Set([...(CFG(b.id).status || STATUSES), 'Repeated', FIRST])], n = {}; S.rows.forEach(r => { if (r.businessId === b.id && isFirst(r)) n[FIRST] = (n[FIRST] || 0) + 1; if (r.businessId === b.id) n[r.status || 'New'] = (n[r.status || 'New'] || 0) + 1; });
+  return `<div class="stcs">${L.map(st => { const c = stColor(b, st), own = c && c[0] === '#'; return `<div class="stc" style="--rb:${colCss(c) || 'var(--surface)'}"><div class="smp"><b>${st === FIRST ? 'Connected: old lead whose number came again' : esc(st)}</b><small>${num(n[st] || 0)} lead${n[st] === 1 ? '' : 's'}${st === FIRST ? ' · No colour = colour of its status' : ''}</small></div><div class="sws" role="group" aria-label="Row colour for ${esc(st)}">${ST_PAL.map(([k, l]) => `<button class="sw2 ${c === k ? 'on' : ''} ${k ? '' : 'no'}" style="--c:${colCss(k) || 'var(--surface)'}" data-act="stcol" data-id="${b.id}" data-s="${esc(st)}" data-v="${k}" title="${l}" aria-label="${esc(st)}: ${l}" aria-pressed="${c === k}"></button>`).join('')}<label class="sw2 own ${own ? 'on' : ''}" title="Any other colour" ${own ? `style="--c:${esc(c)}"` : ''}><input type="color" data-stown="${esc(st)}" data-id="${b.id}" value="${own ? esc(c) : '#0d9488'}" aria-label="${esc(st)}: any other colour"></label></div></div>`; }).join('')}</div>`;
 }
 const stColSave = (bid, st, v2) => run(async () => { putBiz(await api('PUT', '/businesses/' + bid, { stColors: { [st]: v2 } })); const m = $('#stcM'); if (m) m.innerHTML = stColBox(B(bid)); (onSheetTab() ? softRender : render)(); });
 function stColModal(bid) { modal('Row colours by status', `<p class="hint" style="margin-top:0">The whole row gets this colour in the master sheet and in every sheet, for the whole team. A colour you give to one row by hand stays on that row.</p><div id="stcM">${stColBox(B(bid))}</div>`, `<button class="btn" data-act="stcolreset" data-id="${bid}">Back to standard colours</button><span class="sp"></span><button class="btn pri" data-act="close">Done</button>`, { wide: true, nofocus: true, nodraft: true }); }
 function rowHtml(r, i, cols, extra) {
-  return `<tr data-rid="${r.id}" class="${UI.sel.has(r.id) ? 'chk' : ''}" style="${r.color ? `--rb:var(--t-${r.color});` : stRow(r)}${r.h ? `height:${r.h}px` : ''}"><td class="rn"><span class="rnum2" title="Click to select · drag to select more · Shift / Ctrl+click">${i + 1}</span><span class="rzr" title="Drag to change row height · double-click to reset"></span></td>${cols.map(c => cellHtml(r, c)).join('')}${extra ? '<td class="c" data-ro="1"></td>' : ''}</tr>`;
+  return `<tr data-rid="${r.id}" class="${UI.sel.has(r.id) ? 'chk' : ''}${r.status === 'Repeated' && r.dupOf ? ' dupn' : isFirst(r) ? ' dupo' : ''}" style="${r.color ? `--rb:var(--t-${r.color});` : stRow(r)}${r.h ? `height:${r.h}px` : ''}"><td class="rn">${r.status === 'Repeated' && r.dupOf ? '<i class="dpt" title="Repeated: this number came before">New</i>' : isFirst(r) ? '<i class="dpt o" title="First lead: this number came again">Old</i>' : ''}<span class="rnum2" title="Click to select · drag to select more · Shift / Ctrl+click">${i + 1}</span><span class="rzr" title="Drag to change row height · double-click to reset"></span></td>${cols.map(c => cellHtml(r, c)).join('')}${extra ? '<td class="c" data-ro="1"></td>' : ''}</tr>`;
 }
 function cellType(c) {
   if (['status', 'priority', 'owner', 'source', 'sheet'].includes(c.k)) return 'select';
@@ -1152,6 +1177,10 @@ function patchFor(r, c, val) {
 }
 function mergeP(a, b) { if (!b) return a; const o = { ...a, ...b }; if (a.data || b.data) o.data = { ...(a.data || {}), ...(b.data || {}) }; if (a.m || b.m) o.m = { ...(a.m || {}), ...(b.m || {}) }; return o; }
 async function applyChanges(changes, label, noUndo) {
+  // a new person: ask first when the lead or its number already has one
+  if (!noUndo) { const own = changes.filter(x => x.c && x.c.k === 'owner' && x.val && x.r), tos = [...new Set(own.map(x => x.val))];
+    for (const to of tos) { const mine = own.filter(x => x.val === to), c = mine[0].c, a = await askOwner(mine.map(x => x.r.id), to); changes = changes.filter(x => !mine.includes(x)); if (a) changes = changes.concat(a.ids.map(id => ({ r: RW(id), c, val: a.to }))); else mine.forEach(x => { try { redrawRow(x.r.id); } catch (e) {} }); }
+    if (tos.length && !changes.length) { paint(); toast('Nothing was changed'); return 0; } }
   const after = {}, before = {};
   for (const { r, c, val } of changes) {
     if (!r || !c || !canEdit(r)) continue;
@@ -1203,6 +1232,7 @@ async function undoRedo(redo) {
 const undoPush = e => { UI.undo = (UI.undo || []).concat([e]).slice(-60); UI.redo = []; };
 const pickP = (r, patch) => { const o = {}; for (const k in patch) { if (k === 'data') { o.data = {}; for (const c in patch.data) o.data[c] = (r.data || {})[c] ?? ''; } else o[k] = r[k] ?? (k === 'owner' || k === 'color' ? '' : null); } return o; };
 async function batchU(body, label) {
+  { const to = (body.action === 'assign' || body.action === 'update') && body.patch && body.patch.owner; if (to && !body.sure) { const a = await askOwner(body.ids || [], to); if (!a) throw new Error('Nothing was changed'); body = { ...body, ids: a.ids, patch: { ...body.patch, owner: a.to } }; } }
   const ids = body.ids || [], rows0 = ids.map(id => S.rows.find(r => r.id === id)).filter(Boolean);
   const before = body.action === 'update' || body.action === 'assign' ? rows0.map(r => ({ id: r.id, patch: pickP(r, body.action === 'assign' ? { owner: 1 } : body.patch || {}) })) : null;
   const res = await api('POST', '/rows/batch', body);
@@ -2152,6 +2182,7 @@ function mustChangeCheck() {
 }
 /* ---------------- actions ---------------- */
 async function updateRow(id, patch, hard) {
+  if (patch && patch.owner) { const a = await askOwner([id], patch.owner); if (!a) { softRender(); return toast('Nothing was changed'); } if (a.ids.length > 1 || a.to !== patch.owner) { try { const r = await api('POST', '/rows/batch', { ids: a.ids, action: 'assign', patch: { owner: a.to } }); r.rows.forEach(putRow); softRender(); toast('Given to ' + uname(a.to)); } catch (e) { toast(e.message, '', 1); } return; } }
   try { const r = await api('PUT', '/rows/' + id, patch); putRow(r); if (hard) softRender(); }
   catch (e) { toast(e.message, '', 1); softRender(); }
 }
@@ -5204,6 +5235,7 @@ document.addEventListener('change', e => { if (e.target.id === 'xfAll') { $$('.p
 A.clproj = () => {};
 A.clmode = el => { UI.cl2.mode = el.dataset.v; render(); };
 A.mdclear = mdClear;
+A.ownpick = el => { const f = UI.ownRes, r = (UI.ownOpt || {})[el.dataset.v] || null; UI.ownRes = null; closeModal(); if (f) f(r); };
 A.stcolors = el => { closePop(); stColModal(el.dataset.id); };
 A.stcol = el => stColSave(el.dataset.id, el.dataset.s, el.dataset.v);
 A.stcolreset = el => run(async () => { const bid = el.dataset.id, o = {}; Object.keys((B(bid) || {}).stColors || {}).forEach(k => { o[k] = null; }); putBiz(await api('PUT', '/businesses/' + bid, { stColors: o, repColor: true })); const m = $('#stcM'); if (m) m.innerHTML = stColBox(B(bid)); (onSheetTab() ? softRender : render)(); }, 'Standard colours');

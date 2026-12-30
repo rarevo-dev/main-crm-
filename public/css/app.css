@@ -2000,3 +2000,9 @@ td.c .repc{display:flex;align-items:center;gap:4px;min-width:0}td.c .repc .shlin
 @media(max-width:640px){.stc{flex-wrap:wrap}.stc .smp{flex-basis:100%}.sws{padding:0 10px 9px}.sw2{width:30px;height:30px}}
 /* locked cells: stripes, so they are clear also in a coloured row */
 .gs td.c[data-lock]{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 16%,var(--surface)) 0 5px,color-mix(in srgb,var(--red) 6%,var(--surface)) 5px 10px)!important}.lockk i{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 32%,var(--surface)) 0 3px,color-mix(in srgb,var(--red) 10%,var(--surface)) 3px 6px)}
+/* repeated number: the new and the old row are marked at the row number */
+.gs tr.dupn>td.rn{box-shadow:inset 4px 0 0 #7C3AED}.gs tr.dupo>td.rn{box-shadow:inset 4px 0 0 #06B6D4}.gs td.rn .dpt{position:absolute;left:5px;top:1px;font-style:normal;font-size:9.5px;line-height:12px;font-weight:700;color:#7C3AED}.gs td.rn .dpt.o{color:#0E7490}[data-theme=dark] .gs td.rn .dpt{color:#C4B5FD}[data-theme=dark] .gs td.rn .dpt.o{color:#67E8F9}
+/* already assigned */
+.owl{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:3px;padding:10px 12px;margin-bottom:6px}.owl.now{background:var(--pribg);border-color:color-mix(in srgb,var(--pri) 35%,var(--surface))}.owl .tx{flex:1;min-width:0}.owl .tx b,.owl .tx small,.owl .who b,.owl .who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.owl small{font-size:12px;color:var(--mute)}.owl .who{width:170px;text-align:right;flex:none;min-width:0}
+@media(max-width:640px){.owl{flex-wrap:wrap}.owl .tx{flex-basis:60%}.owl .who{width:100%;text-align:left}}
+.gs tr.dupn>td.rn .rnum2,.gs tr.dupo>td.rn .rnum2{padding-left:16px}
