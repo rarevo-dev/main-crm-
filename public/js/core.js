@@ -718,6 +718,8 @@
       if (Array.isArray(b.rules) && canManage(u, x.id)) x.rules = cleanRules(x, b.rules);
       if (Array.isArray(b.masterOrder) && canManage(u, x.id)) { x.masterOrder = b.masterOrder.map(String).slice(0, 300); x.ordAt = now(); }
       if (canManage(u, x.id)) for (const k of ['staffAll', 'staffSheets', 'staffFull', 'waMonthly', 'repMark', 'repColor', 'repCopy', 'repCol']) { if (typeof b[k] === 'boolean') x[k] = b[k]; else if (k === 'staffFull' && b[k] === 'edit') delete x.staffFull; }   // Settings → Admin options
+      // the colour of the whole row by status: a palette name, grey, an own colour (#rrggbb) or '' for none
+      if (canManage(u, x.id) && b.stColors && typeof b.stColors === 'object') { x.stColors = x.stColors || {}; for (const k of Object.keys(b.stColors).slice(0, 60)) { const v = b.stColors[k], n = String(k).slice(0, 60); if (['__proto__', 'constructor', 'prototype'].includes(n)) continue; if (v === null) delete x.stColors[n]; else if (v === '' || v === 'grey' || COLORS.includes(v) || /^#[0-9a-f]{6}$/i.test(String(v))) x.stColors[n] = v; } }
       if (b.slug !== undefined && sp(u, 'businesses') && String(b.slug).trim()) x.slug = uniqueSlug(b.slug, x.id);
       return pubBiz(x);
     });
@@ -2120,10 +2122,15 @@
     const PRES = new Map();
     on('GET', '/presence', (u, p, b, q) => {
       const where = String((q && q.get('where')) || '').slice(0, 80), t = now();
-      if (where) PRES.set(u.id, { where, at: t, name: u.name, role: u.role, bid: u.businessId || '' });
+      { const wb = where.split(':')[0]; if (wb && wb !== 'x' && !canSeeBiz(u, wb)) return { rev: db.rev || 0, here: [] }; }   // only inside the own business
+      const g = k => String((q && q.get(k)) || '').slice(0, 90), rr = g('rid') && row(g('rid')), cell = rr && canSeeRow(u, rr) ? { rid: rr.id, k: g('k'), ed: g('ed') === '1' } : null;
+      // an admin looking at the CRM as somebody else (as=1) is not that person
+      if (where && g('as') !== '1') PRES.set(u.id, { where, at: t, name: u.name, role: u.role, bid: u.businessId || '', cell });
       for (const [k, v] of PRES) if (t - v.at > 70000) PRES.delete(k);
       const bid = where.split(':')[0];
-      return { rev: db.rev || 0, here: [...PRES.entries()].filter(([k, v]) => k !== u.id && v.where.split(':')[0] === bid).map(([k, v]) => ({ id: k, name: v.name, role: v.role, where: v.where, at: v.at })) };
+      // the cell somebody is in is told only to people who may see that lead; the last change only to admins and managers
+      const boss = bid && biz(bid) && canWork(u, bid), last = id => { const H = db.hist || []; for (let i = H.length - 1, n = 0; i >= 0 && n < 6000; i--, n++) if (H[i].uid === id && H[i].bid === bid && H[i].rid && row(H[i].rid)) return { rid: H[i].rid, k: H[i].k, at: H[i].at }; return null; };
+      return { rev: db.rev || 0, here: [...PRES.entries()].filter(([k, v]) => k !== u.id && v.where.split(':')[0] === bid).map(([k, v]) => { const c = v.cell && row(v.cell.rid); return { id: k, name: v.name, role: v.role, where: v.where, at: v.at, cell: c && canSeeRow(u, c) ? v.cell : null, last: boss ? last(k) : null }; }) };
     });
     on('GET', '/businesses/:id/perf', (u, p, b, q) => { see(u, p.id); const from = +(q && q.get('from')) || 0, to = +(q && q.get('to')) || now(); return { people: perfOf(u, p.id, from, to), from, to }; });
     on('GET', '/businesses/:id/finance', (u, p, b, q) => {

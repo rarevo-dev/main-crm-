@@ -26,6 +26,7 @@ node tests/history.test.js
 node tests/keep.test.js
 node tests/repeat.test.js
 node tests/masteraccess.test.js
+node tests/presence.test.js
 node tests/sync.test.js
 if node -e "require(process.env.PLAYWRIGHT || 'playwright')" 2>/dev/null; then
   node tests/seed.js test-data/ui 3000 > /dev/null
